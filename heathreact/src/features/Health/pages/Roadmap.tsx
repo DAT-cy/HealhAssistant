@@ -28,6 +28,7 @@ import { notify } from '@/utils/notify';
 import { personalAssistantService } from '@/api/services/personal-assistant.service';
 import { roadmapReadiness } from '@/utils/roadmapReadiness';
 import RoadmapSetupCard from '@/features/Health/components/RoadmapSetupCard';
+import { MAX_SKIPS_PER_DAY, skippedCountExcluding } from '@/utils/skipRule';
 
 function localDateIso() {
   const today = new Date();
@@ -75,6 +76,7 @@ export default function RoadmapPage() {
   const [actualDurationInput, setActualDurationInput] = useState('');
   const [activityNotesInput, setActivityNotesInput] = useState('');
   const [skipReasonInput, setSkipReasonInput] = useState('');
+  const [skipConfirmSlotId, setSkipConfirmSlotId] = useState<number | null>(null);
   const [trackingSlot, setTrackingSlot] = useState<RoadmapPlanSlot | null>(null);
   const [gymSlot, setGymSlot] = useState<RoadmapPlanSlot | null>(null);
   const [dailyReviewBusy, setDailyReviewBusy] = useState(false);
@@ -94,6 +96,7 @@ export default function RoadmapPage() {
       catch (error) { if (error instanceof ApiError && error.status === 404) return null; throw error; }
     },
   });
+  const rebuildRequired = activeQuery.data?.status === 'REBUILD_REQUIRED';
   const roadmapDays = (activeQuery.data?.durationWeeks ?? 0) * 7;
   const todayOffset = activeQuery.data?.startDate ? differenceInDays(activeQuery.data.startDate, localDateIso()) : 0;
   const currentDayIndex = roadmapDays > 0 ? Math.max(0, Math.min(roadmapDays - 1, todayOffset)) : 0;
@@ -186,6 +189,13 @@ export default function RoadmapPage() {
       setScheduleMessage('Thời lượng thực tế phải từ 1 đến 1.440 phút.');
       return;
     }
+    if (action === 'skip' && skipConfirmSlotId !== slot.id
+      && skippedCountExcluding(dayQuery.data?.slots, slot.id) >= MAX_SKIPS_PER_DAY - 1) {
+      setSkipConfirmSlotId(slot.id);
+      setScheduleMessage(`Hôm nay bạn đã bỏ qua 1 hoạt động. Bỏ qua thêm lần nữa thì lộ trình này sẽ dừng và bạn phải lập lộ trình mới. Nhấn "Xác nhận bỏ qua" nếu vẫn muốn bỏ qua.`);
+      return;
+    }
+    setSkipConfirmSlotId(null);
     setSlotBusyId(slot.id);
     setScheduleMessage('');
     try {
@@ -211,6 +221,12 @@ export default function RoadmapPage() {
         }
       }
       await refreshActivityQueries();
+      if (action === 'skip') {
+        const refreshed = await activeQuery.refetch();
+        if (refreshed.data?.status === 'REBUILD_REQUIRED') {
+          notify.warning('Cần lập lộ trình mới', `Bạn đã bỏ qua ${MAX_SKIPS_PER_DAY} hoạt động trong một ngày nên lộ trình này đã dừng.`);
+        }
+      }
       if (action === 'complete' || action === 'skip' || action === 'cancel') {
         setActualDurationInput('');
         setActivityNotesInput('');
@@ -364,7 +380,7 @@ export default function RoadmapPage() {
           <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 9 }}>
             <View style={{ minWidth: 92 }}><Text style={{ color: palette.text, fontWeight: '800', fontSize: 12 }}>{slot.startTime}–{slot.endTime}</Text><Text style={{ color: palette.textMuted, fontSize: 10, marginTop: 3 }}>{slot.durationMinutes} phút</Text></View>
             <View style={{ flex: 1 }}><Text style={{ color: palette.text, fontSize: 13, fontWeight: '700' }}>{slot.activity}</Text><Text style={{ color: palette.textMuted, fontSize: 10, marginTop: 3 }}>{activityTypes.find((item) => item.key === slot.activityType)?.label ?? slot.activityType} · {slotStatusLabels[slot.status]}</Text></View>
-            <Pressable onPress={() => { setExpandedSlotId(expanded ? null : slot.id); setActualDurationInput(slot.actualDurationMinutes?.toString() ?? ''); setActivityNotesInput(slot.notes ?? ''); setSkipReasonInput(slot.skipReason ?? ''); setScheduleMessage(''); }} accessibilityRole="button" accessibilityState={{ expanded }} style={{ minHeight: 34, paddingHorizontal: 8, justifyContent: 'center', borderRadius: 6, borderWidth: 1, borderColor: palette.border }}><Text style={{ color: palette.primary, fontSize: 10, fontWeight: '700' }}>{expanded ? 'Thu gọn' : 'Hướng dẫn'}</Text></Pressable>
+            <Pressable onPress={() => { setExpandedSlotId(expanded ? null : slot.id); setActualDurationInput(slot.actualDurationMinutes?.toString() ?? ''); setActivityNotesInput(slot.notes ?? ''); setSkipReasonInput(slot.skipReason ?? ''); setSkipConfirmSlotId(null); setScheduleMessage(''); }} accessibilityRole="button" accessibilityState={{ expanded }} style={{ minHeight: 34, paddingHorizontal: 8, justifyContent: 'center', borderRadius: 6, borderWidth: 1, borderColor: palette.border }}><Text style={{ color: palette.primary, fontSize: 10, fontWeight: '700' }}>{expanded ? 'Thu gọn' : 'Hướng dẫn'}</Text></Pressable>
           </View>
           {expanded ? <View style={{ marginTop: 10, padding: 10, borderRadius: 8, backgroundColor: palette.surfaceRaised }}>
             <Text style={{ color: palette.text, fontSize: 11, fontWeight: '800' }}>Mục tiêu tuần</Text>
@@ -380,7 +396,7 @@ export default function RoadmapPage() {
               {slot.skipReason ? <Text style={{ color: palette.textMuted, fontSize: 11, lineHeight: 17, marginTop: 4 }}>Lý do bỏ qua: {slot.skipReason}</Text> : null}
             </> : null}
             {slot.status === 'CANCELLED' && slot.actualDurationMinutes ? <Text style={{ color: palette.textMuted, fontSize: 11, marginTop: 8 }}>Đã tập {slot.actualDurationMinutes} phút trước khi hủy.</Text> : null}
-            {slot.status === 'UPCOMING' || slot.status === 'IN_PROGRESS' ? <>
+            {!rebuildRequired && (slot.status === 'UPCOMING' || slot.status === 'IN_PROGRESS') ? <>
               <View style={{ flexDirection: 'row', gap: 8, marginTop: 10 }}>
                 <View style={{ flex: 1 }}><Text style={{ color: palette.textMuted, fontSize: 10, marginBottom: 4 }}>Phút thực tế</Text><TextInput value={actualDurationInput} onChangeText={setActualDurationInput} placeholder={`${slot.durationMinutes}`} keyboardType="number-pad" maxLength={4} accessibilityLabel="Thời lượng thực tế phút" style={{ minHeight: 38, paddingHorizontal: 9, color: palette.text, backgroundColor: palette.surface, borderRadius: 6 }} /></View>
                 <View style={{ flex: 2 }}><Text style={{ color: palette.textMuted, fontSize: 10, marginBottom: 4 }}>Ghi chú</Text><TextInput value={activityNotesInput} onChangeText={setActivityNotesInput} placeholder="Cảm nhận hoặc kết quả" maxLength={500} accessibilityLabel="Ghi chú hoạt động" style={{ minHeight: 38, paddingHorizontal: 9, color: palette.text, backgroundColor: palette.surface, borderRadius: 6 }} /></View>
@@ -390,7 +406,7 @@ export default function RoadmapPage() {
                 {slot.status === 'UPCOMING' && ['GYM', 'STRENGTH', 'MOBILITY', 'OTHER'].includes(slot.activityType) ? <Pressable disabled={busy} onPress={() => setGymSlot(slot)} accessibilityRole="button" style={{ flex: 1.25, minHeight: 38, flexDirection: 'row', gap: 5, justifyContent: 'center', alignItems: 'center', borderRadius: 7, backgroundColor: palette.accentSoft, opacity: busy ? 0.5 : 1 }}><Ionicons name="barbell-outline" size={15} color={palette.accent} /><Text style={{ color: palette.text, fontSize: 10, fontWeight: '800' }}>Mở coach</Text></Pressable> : null}
                 {slot.status === 'UPCOMING' ? <Pressable disabled={busy} onPress={() => void runActivityAction(slot, 'start')} accessibilityRole="button" style={{ flex: 1, minHeight: 38, justifyContent: 'center', alignItems: 'center', borderRadius: 7, borderWidth: 1, borderColor: palette.primary, opacity: busy ? 0.5 : 1 }}><Text style={{ color: palette.primary, fontSize: 10, fontWeight: '800' }}>Bắt đầu</Text></Pressable> : null}
                 <Pressable disabled={busy} onPress={() => void runActivityAction(slot, 'complete')} accessibilityRole="button" style={{ flex: 1, minHeight: 38, justifyContent: 'center', alignItems: 'center', borderRadius: 7, backgroundColor: palette.primary, opacity: busy ? 0.5 : 1 }}><Text style={{ color: palette.textInverse, fontSize: 10, fontWeight: '800' }}>Hoàn thành</Text></Pressable>
-                <Pressable disabled={busy} onPress={() => void runActivityAction(slot, 'skip')} accessibilityRole="button" style={{ flex: 1, minHeight: 38, justifyContent: 'center', alignItems: 'center', borderRadius: 7, borderWidth: 1, borderColor: palette.border, opacity: busy ? 0.5 : 1 }}><Text style={{ color: palette.textMuted, fontSize: 10, fontWeight: '700' }}>Bỏ qua</Text></Pressable>
+                <Pressable disabled={busy} onPress={() => void runActivityAction(slot, 'skip')} accessibilityRole="button" style={{ flex: 1, minHeight: 38, justifyContent: 'center', alignItems: 'center', borderRadius: 7, borderWidth: 1, borderColor: palette.border, opacity: busy ? 0.5 : 1 }}><Text style={{ color: skipConfirmSlotId === slot.id ? palette.danger : palette.textMuted, fontSize: 10, fontWeight: '700' }}>{skipConfirmSlotId === slot.id ? 'Xác nhận bỏ qua' : 'Bỏ qua'}</Text></Pressable>
                 {slot.status === 'IN_PROGRESS' ? <Pressable disabled={busy} onPress={() => void runActivityAction(slot, 'cancel')} accessibilityRole="button" accessibilityLabel="Hủy hoạt động" style={{ width: 38, minHeight: 38, justifyContent: 'center', alignItems: 'center', opacity: busy ? 0.5 : 1 }}><Ionicons name="close-circle-outline" size={20} color={palette.danger} /></Pressable> : null}
               </View>
               <TextInput value={skipReasonInput} onChangeText={setSkipReasonInput} placeholder="Lý do bỏ qua (không bắt buộc)" placeholderTextColor={palette.textMuted} maxLength={300} accessibilityLabel="Lý do bỏ qua" style={{ minHeight: 36, paddingHorizontal: 9, marginTop: 8, color: palette.text, backgroundColor: palette.surface, borderRadius: 6, fontSize: 11 }} />
@@ -496,14 +512,22 @@ export default function RoadmapPage() {
     {historyQuery.isPending ? <LoadingState label="Đang tải danh sách lộ trình..." /> : null}
     {roadmapList.map((item) => (
       <Pressable key={item.id} onPress={() => navigationService.navigate('Roadmap')} accessibilityRole="button" style={({ pressed }) => [{ padding: 14, borderRadius: 10, borderWidth: 1, borderColor: item.status === 'ACTIVE' ? palette.primary : palette.border, backgroundColor: palette.surface }, pressed && { opacity: 0.78 }]}>
-      <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 8 }}><Text style={{ flex: 1, color: palette.text, fontSize: 15, fontWeight: '800' }}>{item.title}</Text><Text style={{ color: item.status === 'ACTIVE' ? palette.primary : palette.textMuted, fontSize: 11, fontWeight: '700' }}>{item.status === 'ACTIVE' ? 'Đang thực hiện' : item.status === 'COMPLETED' ? 'Hoàn thành' : 'Tạm dừng'}</Text></View>
+      <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 8 }}><Text style={{ flex: 1, color: palette.text, fontSize: 15, fontWeight: '800' }}>{item.title}</Text><Text style={{ color: item.status === 'ACTIVE' ? palette.primary : palette.textMuted, fontSize: 11, fontWeight: '700' }}>{item.status === 'ACTIVE' ? 'Đang thực hiện' : item.status === 'COMPLETED' ? 'Hoàn thành' : item.status === 'REBUILD_REQUIRED' ? 'Cần lập lại' : 'Tạm dừng'}</Text></View>
       <Text style={{ color: palette.textMuted, fontSize: 12, lineHeight: 18, marginTop: 6 }}>{item.overview}</Text>
       <Text style={{ color: palette.textMuted, fontSize: 11, marginTop: 8 }}>{item.durationWeeks ?? 0} tuần · Tạo ngày {item.createdAt.slice(0, 10)}</Text>
     </Pressable>))}
+    {rebuildRequired ? <Card style={{ borderWidth: 1, borderColor: palette.warning }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+        <Ionicons name="alert-circle-outline" size={20} color={palette.warning} />
+        <Text style={{ flex: 1, color: palette.text, fontSize: 15, fontWeight: '800' }}>Cần lập lộ trình mới</Text>
+      </View>
+      <Text style={{ color: palette.textMuted, fontSize: 12, lineHeight: 18, marginTop: 6 }}>Bạn đã bỏ qua {MAX_SKIPS_PER_DAY} hoạt động trong cùng một ngày, nên lộ trình hiện tại không còn phù hợp với lịch thực tế và đã dừng lại. Hãy lập lộ trình mới với khung giờ bạn chắc chắn theo được. Kết quả đã làm vẫn được lưu trong lịch sử.</Text>
+      <View style={{ marginTop: 10 }}><AppButton label="Lập lộ trình mới" onPress={openWizard} disabled={createDisabled} /></View>
+    </Card> : null}
     {activeQuery.data?.source === 'gemini' ? <>
       <Card>
         <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
-          <Text style={{ color: palette.primary, fontSize: 12, fontWeight: '800' }}>ĐANG HOẠT ĐỘNG · PHIÊN BẢN {activeQuery.data.versionNumber ?? '—'}</Text>
+          <Text style={{ color: palette.primary, fontSize: 12, fontWeight: '800' }}>{rebuildRequired ? 'ĐÃ DỪNG' : 'ĐANG HOẠT ĐỘNG'} · PHIÊN BẢN {activeQuery.data.versionNumber ?? '—'}</Text>
           <Text style={{ color: palette.textMuted, fontSize: 11 }}>{activeQuery.data.durationWeeks ?? 0} tuần</Text>
         </View>
         <Text style={{ color: palette.text, fontSize: 18, fontWeight: '800', marginTop: 8 }}>{activeQuery.data.title}</Text>

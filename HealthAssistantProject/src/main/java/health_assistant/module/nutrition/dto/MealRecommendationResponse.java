@@ -8,4 +8,4 @@ public record MealRecommendationResponse(LocalDate mealDate, String mealType, St
                                         boolean nutritionTargetAvailable, String nutritionTarget,
                                         List<String> prioritizeFoods, List<String> limitFoods,
                                         List<String> reasons, List<MealKnowledgeSource> knowledgeSources,
-                                        String source, String limitationNote) {}
+                                        String source, String limitationNote, MealRecipe recipe) {}

@@ -30,6 +30,9 @@ import java.util.Map;
 @RequiredArgsConstructor
 public class RoadmapPlanSlotService {
     private static final List<String> TERMINAL_STATES = List.of("COMPLETED", "SKIPPED", "CANCELLED");
+    /** Bỏ qua tới mức này trong cùng một ngày thì lộ trình bị khóa và người dùng phải lập lộ trình mới. */
+    public static final int MAX_SKIPS_PER_DAY = 2;
+    public static final String REBUILD_REQUIRED = "REBUILD_REQUIRED";
 
     private final RoadmapRecordRepository roadmapRepository;
     private final RoadmapPlanSlotRepository slotRepository;
@@ -147,7 +150,21 @@ public class RoadmapPlanSlotService {
         slot.setStatus("SKIPPED");
         slot.setCompletedAt(null);
         slot.setSkipReason(blankToNull(request.reason()));
-        return toResponse(slotRepository.saveAndFlush(slot), roadmap.getStartDate());
+        RoadmapPlanSlot saved = slotRepository.saveAndFlush(slot);
+        requireRebuildIfSkippedTooOften(roadmap, saved.getDayIndex());
+        return toResponse(saved, roadmap.getStartDate());
+    }
+
+    /**
+     * Một ngày bỏ qua 1 hoạt động thì cho qua; bỏ qua lần thứ 2 trong cùng ngày nghĩa là lộ trình
+     * không còn khớp với thực tế, nên khóa lộ trình (REBUILD_REQUIRED) để người dùng lập lộ trình mới.
+     */
+    private void requireRebuildIfSkippedTooOften(RoadmapRecord roadmap, int dayIndex) {
+        long skippedToday = slotRepository.findAllByRoadmap_IdAndDayIndexOrderByStartTimeAsc(roadmap.getId(), dayIndex).stream()
+                .filter(item -> "SKIPPED".equals(normalizeStatus(item.getStatus()))).count();
+        if (skippedToday < MAX_SKIPS_PER_DAY) return;
+        roadmap.setStatus(REBUILD_REQUIRED);
+        roadmapRepository.save(roadmap);
     }
 
     @Transactional
@@ -205,6 +222,9 @@ public class RoadmapPlanSlotService {
     }
 
     private void requireActive(RoadmapRecord roadmap) {
+        if (REBUILD_REQUIRED.equals(roadmap.getStatus())) {
+            throw new IllegalArgumentException("Bạn đã bỏ qua " + MAX_SKIPS_PER_DAY + " hoạt động trong một ngày. Hãy lập lộ trình mới để tiếp tục.");
+        }
         if (!"ACTIVE".equals(roadmap.getStatus())) throw new IllegalArgumentException("Chỉ có thể cập nhật hoạt động của lộ trình đang chạy.");
     }
 

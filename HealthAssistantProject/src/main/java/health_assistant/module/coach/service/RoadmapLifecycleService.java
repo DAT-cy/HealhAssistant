@@ -56,7 +56,9 @@ public class RoadmapLifecycleService {
         RoadmapPreviewService.Selection selection = previewService.selectWithSchedule(previewId, userId, profileVersion, optionIndex);
         GeminiRoadmapResponse selected = selection.plan();
         RoadmapRecord draft = draftId == null ? null : roadmapRepository.findByIdAndUserId(draftId, userId).orElse(null);
-        RoadmapRecord previous = roadmapRepository.findFirstByUserIdAndStatusOrderByCreatedAtDesc(userId, "ACTIVE").orElse(null);
+        RoadmapRecord previous = roadmapRepository.findFirstByUserIdAndStatusOrderByCreatedAtDesc(userId, "ACTIVE")
+                .or(() -> roadmapRepository.findFirstByUserIdAndStatusOrderByCreatedAtDesc(userId, RoadmapPlanSlotService.REBUILD_REQUIRED))
+                .orElse(null);
         String title = requestedTitle == null || requestedTitle.isBlank()
                 ? (draft == null ? selected.title() : draft.getTitle()) : requestedTitle.trim();
         if (draft != null && "DRAFT".equals(draft.getStatus())) {
@@ -197,7 +199,9 @@ public class RoadmapLifecycleService {
     @Transactional(readOnly = true)
     public RoadmapResponse active() {
         Long userId = SecurityUtils.getCurrentUserId();
+        // Lộ trình bị khóa vì bỏ qua quá nhiều vẫn được trả về để màn hình hiển thị yêu cầu lập lộ trình mới.
         return roadmapRepository.findFirstByUserIdAndStatusOrderByCreatedAtDesc(userId, "ACTIVE")
+                .or(() -> roadmapRepository.findFirstByUserIdAndStatusOrderByCreatedAtDesc(userId, RoadmapPlanSlotService.REBUILD_REQUIRED))
                 .map(this::toResponse)
                 .orElseThrow(() -> new EntityNotFoundException("Tài khoản chưa có lộ trình đang hoạt động."));
     }
@@ -233,10 +237,12 @@ public class RoadmapLifecycleService {
             previous.setVersionNumber(Math.toIntExact(existingVersionCount));
             roadmapRepository.save(previous);
         }
-        roadmapRepository.findFirstByUserIdAndStatusOrderByCreatedAtDesc(userId, "ACTIVE").ifPresent(active -> {
-            active.setStatus("ARCHIVED");
-            roadmapRepository.save(active);
-        });
+        for (String current : List.of("ACTIVE", RoadmapPlanSlotService.REBUILD_REQUIRED)) {
+            roadmapRepository.findFirstByUserIdAndStatusOrderByCreatedAtDesc(userId, current).ifPresent(active -> {
+                active.setStatus("ARCHIVED");
+                roadmapRepository.save(active);
+            });
+        }
 
         RoadmapRecord record = new RoadmapRecord();
         record.setUserId(userId);

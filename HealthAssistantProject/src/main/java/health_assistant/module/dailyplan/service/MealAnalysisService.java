@@ -12,6 +12,7 @@ import health_assistant.module.dailyplan.dto.MealKnowledgeSource;
 import health_assistant.module.dailyplan.dto.MealNutritionEstimate;
 import health_assistant.module.knowledge.entity.KnowledgeChunk;
 import health_assistant.module.knowledge.repository.KnowledgeChunkRepository;
+import health_assistant.module.nutrition.dto.MealRecipe;
 import health_assistant.module.nutrition.dto.MealRecommendationResponse;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -101,12 +102,44 @@ public class MealAnalysisService {
                     sourcesUsed.stream().map(title -> availableSources.stream().filter(source -> source.title().equals(title)).findFirst().orElse(null))
                             .filter(java.util.Objects::nonNull).toList(),
                     sourcesUsed.isEmpty() ? "GENERAL_AI" : "KNOWLEDGE_BASE",
-                    textOrEmpty(result, "limitationNote", 400));
+                    textOrEmpty(result, "limitationNote", 400), parseRecipe(result.path("recipe")));
         } catch (Exception exception) {
             log.warn("Meal recommendation failed ({})", exception.getClass().getSimpleName());
             if (exception instanceof IllegalArgumentException illegalArgumentException) throw illegalArgumentException;
             throw new IllegalStateException("Không thể tạo gợi ý bữa ăn lúc này. Vui lòng thử lại.");
         }
+    }
+
+    /** Công thức là phần phụ: dữ liệu thiếu hoặc sai định dạng thì ẩn công thức chứ không làm hỏng cả gợi ý. */
+    private MealRecipe parseRecipe(JsonNode node) {
+        if (!node.isObject() || !node.path("available").asBoolean(false)) return MealRecipe.unavailable();
+        try {
+            List<MealRecipe.Ingredient> ingredients = new ArrayList<>();
+            JsonNode items = node.path("ingredients");
+            if (items.isArray()) items.forEach(item -> {
+                String name = item.path("name").asText("").trim();
+                String amount = item.path("amount").asText("").trim();
+                if (ingredients.size() < 15 && !name.isBlank() && name.length() <= 80 && amount.length() <= 60) {
+                    String note = item.path("note").asText("").trim();
+                    ingredients.add(new MealRecipe.Ingredient(name, amount, note.length() <= 120 ? note : ""));
+                }
+            });
+            List<String> steps = textList(node.path("steps"), 10, 300);
+            if (ingredients.isEmpty() || steps.isEmpty()) return MealRecipe.unavailable();
+            return new MealRecipe(true, requiredText(node, "dishName", 160),
+                    optionalInt(node, "servings", 1, 6), optionalInt(node, "prepMinutes", 0, 180),
+                    optionalInt(node, "cookMinutes", 0, 240), textOrEmpty(node, "cookingMethod", 80),
+                    ingredients, steps, textList(node.path("healthyTips"), 4, 200));
+        } catch (IllegalArgumentException invalid) {
+            return MealRecipe.unavailable();
+        }
+    }
+
+    private Integer optionalInt(JsonNode node, String field, int min, int max) {
+        JsonNode value = node.path(field);
+        if (!value.canConvertToInt()) return null;
+        int number = value.asInt();
+        return number < min || number > max ? null : number;
     }
 
     private void requireAi() {
@@ -295,6 +328,13 @@ public class MealAnalysisService {
                 Consider the user's goal, self-reported activity level, limitations, weekly focus and today's exercise times. Do not add workouts or imply every workout needs a separate meal. Consider recovery and reasonable meal timing.
                 Retrieved approved Knowledge Base passages have priority. Set nutritionTargetAvailable=true only when a retrieved passage directly supports a specific target; otherwise set it false and leave nutritionTarget empty. Return only exact Knowledge Base titles that materially support your advice. Never invent sources.
                 If the available context cannot support a useful personalized suggestion, explain the limitation rather than inventing nutritional facts. Do not diagnose or prescribe treatment.
+                Also return a home-cooking recipe for the suggested dish in "recipe", written in Vietnamese for a typical Vietnamese kitchen:
+                - dishName, servings (1 unless the meal is clearly shared), prepMinutes, cookMinutes, cookingMethod (e.g. hấp, luộc, áp chảo ít dầu, nướng, trộn).
+                - ingredients: each with name and a household amount (gram, ml, quả, thìa canh/thìa cà phê, bát); add a short note for substitutions when useful.
+                - steps: 3 to 8 short, concrete preparation and cooking steps in order, including heat level and time where it matters.
+                - healthyTips: up to 4 tips that keep the dish healthy (less oil/salt/sugar, cooking method, portion), consistent with the medical conditions and limitFoods.
+                Never include ingredients the user should limit or avoid. Use common, affordable ingredients and keep breakfast recipes quick (about 20 minutes or less).
+                If you cannot give a safe, sensible recipe, set recipe.available=false and leave the other recipe fields empty.
 
                 Meal date/type: %s / %s
                 Fitness goal: %s
@@ -366,10 +406,33 @@ public class MealAnalysisService {
         arrayOfStrings(properties, "limitFoods");
         arrayOfStrings(properties, "reasons");
         properties.putObject("limitationNote").put("type", "STRING");
+        properties.set("recipe", recipeSchema());
         knowledgeSourcesSchema(properties, sources);
         schema.putArray("required").add("suggestedMeal").add("nutritionTargetAvailable").add("nutritionTarget")
-                .add("prioritizeFoods").add("limitFoods").add("reasons").add("limitationNote").add("knowledgeSources");
+                .add("prioritizeFoods").add("limitFoods").add("reasons").add("limitationNote").add("knowledgeSources").add("recipe");
         return schema;
+    }
+
+    private ObjectNode recipeSchema() {
+        ObjectNode recipe = objectSchema();
+        ObjectNode properties = recipe.putObject("properties");
+        properties.putObject("available").put("type", "BOOLEAN");
+        properties.putObject("dishName").put("type", "STRING");
+        properties.putObject("servings").put("type", "INTEGER");
+        properties.putObject("prepMinutes").put("type", "INTEGER");
+        properties.putObject("cookMinutes").put("type", "INTEGER");
+        properties.putObject("cookingMethod").put("type", "STRING");
+        ObjectNode ingredient = properties.putObject("ingredients").put("type", "ARRAY").putObject("items");
+        ingredient.put("type", "OBJECT");
+        ObjectNode ingredientProperties = ingredient.putObject("properties");
+        ingredientProperties.putObject("name").put("type", "STRING");
+        ingredientProperties.putObject("amount").put("type", "STRING");
+        ingredientProperties.putObject("note").put("type", "STRING");
+        ingredient.putArray("required").add("name").add("amount");
+        arrayOfStrings(properties, "steps");
+        arrayOfStrings(properties, "healthyTips");
+        recipe.putArray("required").add("available").add("dishName").add("ingredients").add("steps").add("healthyTips");
+        return recipe;
     }
 
     private ObjectNode objectSchema() {

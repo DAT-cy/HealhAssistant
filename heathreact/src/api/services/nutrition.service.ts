@@ -42,6 +42,20 @@ export interface MealRecommendation {
   knowledgeSources: { title: string; url: string | null }[];
   source: 'KNOWLEDGE_BASE' | 'GENERAL_AI' | 'INSUFFICIENT_DATA';
   limitationNote: string;
+  /** Cách chế biến món gợi ý; có thể thiếu nếu backend cũ hoặc AI không đưa ra được công thức an toàn. */
+  recipe?: MealRecipe | null;
+}
+
+export interface MealRecipe {
+  available: boolean;
+  dishName: string;
+  servings: number | null;
+  prepMinutes: number | null;
+  cookMinutes: number | null;
+  cookingMethod: string;
+  ingredients: { name: string; amount: string; note: string }[];
+  steps: string[];
+  healthyTips: string[];
 }
 
 export interface MealLogEntry {

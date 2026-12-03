@@ -18,6 +18,7 @@ import org.springframework.security.core.context.SecurityContextHolder;
 
 import java.time.LocalDate;
 import java.time.LocalTime;
+import java.util.List;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -104,6 +105,39 @@ class RoadmapPlanSlotServiceTest {
         assertThat(skipped.skipReason()).isEqualTo("Thời tiết không phù hợp");
         assertThat(repeated.skipReason()).isEqualTo("Thời tiết không phù hợp");
         verify(slotRepository, times(1)).saveAndFlush(slot);
+    }
+
+    @Test
+    void oneSkipInADayKeepsTheRoadmapActive() {
+        when(slotRepository.findAllByRoadmap_IdAndDayIndexOrderByStartTimeAsc(7L, 0)).thenReturn(List.of(slot, otherSlot(16L, "UPCOMING")));
+
+        service.skip(7L, 15L, new SkipRoadmapSlotRequest("Bận việc"));
+
+        assertThat(roadmap.getStatus()).isEqualTo("ACTIVE");
+        verify(roadmapRepository, never()).save(any(RoadmapRecord.class));
+    }
+
+    @Test
+    void secondSkipInTheSameDayRequiresANewRoadmap() {
+        when(slotRepository.findAllByRoadmap_IdAndDayIndexOrderByStartTimeAsc(7L, 0)).thenReturn(List.of(slot, otherSlot(16L, "SKIPPED")));
+
+        var skipped = service.skip(7L, 15L, new SkipRoadmapSlotRequest("Bận việc"));
+
+        assertThat(skipped.status()).isEqualTo("SKIPPED");
+        assertThat(roadmap.getStatus()).isEqualTo(RoadmapPlanSlotService.REBUILD_REQUIRED);
+        verify(roadmapRepository).save(roadmap);
+        assertThatThrownBy(() -> service.start(7L, 15L))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("lộ trình mới");
+    }
+
+    private RoadmapPlanSlot otherSlot(Long id, String status) {
+        RoadmapPlanSlot other = new RoadmapPlanSlot();
+        other.setId(id);
+        other.setRoadmap(roadmap);
+        other.setDayIndex(0);
+        other.setStatus(status);
+        return other;
     }
 
     @Test

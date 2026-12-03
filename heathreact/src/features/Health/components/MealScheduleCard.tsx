@@ -7,7 +7,7 @@ import * as ImagePicker from 'expo-image-picker';
 import AppButton from '@/components/ui/AppButton';
 import Card from '@/components/ui/Card';
 import { ApiError } from '@/api/client';
-import { MealAnalysisLog, MealRecommendation, MealType, nutritionService } from '@/api/services/nutrition.service';
+import { MealAnalysisLog, MealRecipe, MealRecommendation, MealType, nutritionService } from '@/api/services/nutrition.service';
 import { palette } from '@/theme/tokens';
 
 const mealOptions: { key: MealType; label: string }[] = [
@@ -31,6 +31,45 @@ function KnowledgeSources({ sources }: { sources: { title: string; url: string |
   return <View style={{ marginTop: 7 }}>
     <Text style={{ color: palette.primary, fontSize: 10, fontWeight: '700' }}>Nguồn Knowledge Base</Text>
     {sources.map((source) => <Pressable key={`${source.title}-${source.url ?? ''}`} disabled={!source.url?.startsWith('https://')} onPress={() => { if (source.url?.startsWith('https://')) void Linking.openURL(source.url).catch(() => {}); }} accessibilityRole={source.url?.startsWith('https://') ? 'link' : undefined} style={{ paddingTop: 4 }}><Text style={{ color: source.url?.startsWith('https://') ? palette.primary : palette.textMuted, fontSize: 10, lineHeight: 15 }}>{source.title}</Text></Pressable>)}
+  </View>;
+}
+
+function recipeTiming(recipe: MealRecipe) {
+  const parts: string[] = [];
+  if (recipe.servings) parts.push(`${recipe.servings} phần`);
+  if (recipe.prepMinutes != null) parts.push(`sơ chế ${recipe.prepMinutes} phút`);
+  if (recipe.cookMinutes != null) parts.push(`nấu ${recipe.cookMinutes} phút`);
+  if (recipe.cookingMethod) parts.push(recipe.cookingMethod);
+  return parts.join(' · ');
+}
+
+/** Cách chế biến món được AI gợi ý: nguyên liệu, các bước nấu và mẹo giữ món ăn lành mạnh. */
+export function MealRecipeSection({ recipe }: { recipe: MealRecipe | null | undefined }) {
+  const [open, setOpen] = useState(false);
+  if (!recipe?.available || !recipe.steps.length) return null;
+  const timing = recipeTiming(recipe);
+  return <View style={{ marginTop: 9, paddingTop: 9, borderTopWidth: 1, borderTopColor: palette.border }}>
+    <Pressable onPress={() => setOpen((value) => !value)} accessibilityRole="button" accessibilityState={{ expanded: open }} style={{ flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 32 }}>
+      <Ionicons name="flame-outline" size={15} color={palette.primary} />
+      <Text style={{ flex: 1, color: palette.primary, fontSize: 11, fontWeight: '800' }}>{open ? 'Ẩn cách chế biến' : 'Xem cách chế biến'}</Text>
+      <Ionicons name={open ? 'chevron-up' : 'chevron-down'} size={15} color={palette.primary} />
+    </Pressable>
+    {open ? <View>
+      <Text style={{ color: palette.text, fontSize: 12, fontWeight: '800', marginTop: 4 }}>{recipe.dishName}</Text>
+      {timing ? <Text style={{ color: palette.textMuted, fontSize: 10, marginTop: 3 }}>{timing}</Text> : null}
+      <Text style={{ color: palette.text, fontSize: 11, fontWeight: '700', marginTop: 8 }}>Nguyên liệu</Text>
+      {recipe.ingredients.map((item, index) => <Text key={`${item.name}-${index}`} style={{ color: palette.textMuted, fontSize: 10, lineHeight: 16, marginTop: 3 }}>• {item.name}{item.amount ? `: ${item.amount}` : ''}{item.note ? ` (${item.note})` : ''}</Text>)}
+      <Text style={{ color: palette.text, fontSize: 11, fontWeight: '700', marginTop: 8 }}>Cách làm</Text>
+      {recipe.steps.map((step, index) => <View key={`step-${index}`} style={{ flexDirection: 'row', gap: 6, marginTop: 4 }}>
+        <Text style={{ color: palette.primary, fontSize: 10, fontWeight: '800', width: 16 }}>{index + 1}.</Text>
+        <Text style={{ flex: 1, color: palette.text, fontSize: 10, lineHeight: 16 }}>{step}</Text>
+      </View>)}
+      {recipe.healthyTips.length ? <>
+        <Text style={{ color: palette.text, fontSize: 11, fontWeight: '700', marginTop: 8 }}>Mẹo ăn lành mạnh</Text>
+        {recipe.healthyTips.map((tip) => <Text key={tip} style={{ color: palette.textMuted, fontSize: 10, lineHeight: 16, marginTop: 3 }}>• {tip}</Text>)}
+      </> : null}
+      <Text style={{ color: palette.textMuted, fontSize: 9, lineHeight: 14, marginTop: 7 }}>Công thức do AI gợi ý, định lượng mang tính tham khảo. Nếu bạn có bệnh lý hoặc dị ứng, hãy kiểm tra lại nguyên liệu.</Text>
+    </View> : null}
   </View>;
 }
 
@@ -184,6 +223,7 @@ export default function MealScheduleCard({ roadmapId, date, dayIndex, onContinue
       {recommendation.reasons.map((reason) => <Text key={reason} style={{ color: palette.textMuted, fontSize: 10, lineHeight: 15, marginTop: 5 }}>• {reason}</Text>)}
       {recommendation.knowledgeSources.length ? <KnowledgeSources sources={recommendation.knowledgeSources} /> : <Text style={{ color: palette.textMuted, fontSize: 10, lineHeight: 15, marginTop: 7 }}>{sourceLabel(recommendation.source)}</Text>}
       {recommendation.limitationNote ? <Text style={{ color: palette.warning, fontSize: 10, lineHeight: 15, marginTop: 5 }}>{recommendation.limitationNote}</Text> : null}
+      <MealRecipeSection key={`${mealType}-${date}`} recipe={recommendation.recipe} />
     </View> : null}
 
     {!analysisLog ? <>

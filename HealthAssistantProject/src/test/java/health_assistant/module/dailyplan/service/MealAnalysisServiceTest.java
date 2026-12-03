@@ -94,6 +94,42 @@ class MealAnalysisServiceTest {
         assertThat(result.limitFoods()).contains("Dưa muối");
     }
 
+    @Test
+    void mealRecommendationIncludesHowToCookTheSuggestedDish() throws Exception {
+        when(gemini.isConfigured()).thenReturn(true);
+        when(chunks.findApprovedNutritionChunks(any(Pageable.class))).thenReturn(List.of());
+        when(gemini.generateJson(anyString(), any())).thenReturn("""
+                {"suggestedMeal":"Bánh mì nguyên cám, trứng luộc, rau.","nutritionTargetAvailable":false,"nutritionTarget":"",
+                 "prioritizeFoods":["Trứng"],"limitFoods":[],"reasons":["Đủ đạm."],"limitationNote":"","knowledgeSources":[],
+                 "recipe":{"available":true,"dishName":"Bánh mì nguyên cám kẹp trứng luộc","servings":1,"prepMinutes":5,"cookMinutes":10,
+                   "cookingMethod":"luộc","ingredients":[{"name":"Trứng gà","amount":"2 quả","note":""},{"name":"Bánh mì nguyên cám","amount":"2 lát"}],
+                   "steps":["Luộc trứng 9 phút.","Ngâm nước lạnh, bóc vỏ.","Kẹp cùng rau."],"healthyTips":["Không dùng bơ."]}}
+                """);
+
+        var result = service.recommend(context());
+
+        assertThat(result.recipe().available()).isTrue();
+        assertThat(result.recipe().ingredients()).extracting("name").containsExactly("Trứng gà", "Bánh mì nguyên cám");
+        assertThat(result.recipe().steps()).hasSize(3);
+        assertThat(result.recipe().cookMinutes()).isEqualTo(10);
+    }
+
+    @Test
+    void missingOrBrokenRecipeDoesNotBreakTheRecommendation() throws Exception {
+        when(gemini.isConfigured()).thenReturn(true);
+        when(chunks.findApprovedNutritionChunks(any(Pageable.class))).thenReturn(List.of());
+        when(gemini.generateJson(anyString(), any())).thenReturn("""
+                {"suggestedMeal":"Cháo yến mạch.","nutritionTargetAvailable":false,"nutritionTarget":"",
+                 "prioritizeFoods":[],"limitFoods":[],"reasons":[],"limitationNote":"","knowledgeSources":[],
+                 "recipe":{"available":true,"dishName":"Cháo","ingredients":[],"steps":[],"healthyTips":[]}}
+                """);
+
+        var result = service.recommend(context());
+
+        assertThat(result.suggestedMeal()).isEqualTo("Cháo yến mạch.");
+        assertThat(result.recipe().available()).isFalse();
+    }
+
     private MockMultipartFile image() throws Exception {
         BufferedImage source = new BufferedImage(2, 2, BufferedImage.TYPE_INT_RGB);
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();
