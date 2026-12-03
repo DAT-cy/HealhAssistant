@@ -56,6 +56,9 @@ public class SecurityConfig {
                 )
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(WHITE_LIST).permitAll()
+                        // App gọi /auth/profile khi mở lại để khôi phục phiên đăng nhập: mọi vai trò đều cần,
+                        // nếu không Admin/Bác sĩ bị 403 và bị đăng xuất mỗi lần mở lại app.
+                        .requestMatchers(org.springframework.http.HttpMethod.GET, "/api/v1/auth/profile").authenticated()
                         .requestMatchers("/api/v1/admin/feature-entitlements/**").hasRole(Role.ROLE_ADMIN.getName())
                         // Bác sĩ được tải lên / duyệt tài liệu chuyên môn; chỉ Admin được xoá.
                         .requestMatchers(org.springframework.http.HttpMethod.DELETE, "/api/v1/admin/knowledge/**").hasRole(Role.ROLE_ADMIN.getName())
