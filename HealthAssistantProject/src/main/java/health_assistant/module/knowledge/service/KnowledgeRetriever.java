@@ -1,6 +1,7 @@
 package health_assistant.module.knowledge.service;
 
 import health_assistant.module.knowledge.entity.KnowledgeChunk;
+import health_assistant.module.knowledge.entity.KnowledgeModule;
 import health_assistant.module.knowledge.repository.KnowledgeChunkRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -30,11 +31,23 @@ public class KnowledgeRetriever {
 
     private final KnowledgeChunkRepository chunkRepository;
 
+    /** Tìm trong toàn bộ kho tri thức (mọi module). */
     public List<Match> retrieve(String question) {
+        return retrieve(question, null);
+    }
+
+    /**
+     * Tìm trong kho tài liệu RAG của riêng một module (kèm tài liệu dùng chung).
+     * module = null nghĩa là không giới hạn module.
+     */
+    public List<Match> retrieve(String question, KnowledgeModule module) {
         Set<String> terms = expand(question);
         if (terms.isEmpty()) return List.of();
+        List<KnowledgeChunk> chunks = module == null
+                ? chunkRepository.findAllApprovedWithDocument()
+                : chunkRepository.findApprovedWithDocumentByModule(module.name());
         List<Match> matches = new ArrayList<>();
-        for (KnowledgeChunk chunk : chunkRepository.findAllApprovedWithDocument()) {
+        for (KnowledgeChunk chunk : chunks) {
             Set<String> contentTerms = words(chunk.getContent());
             long matched = terms.stream().filter(contentTerms::contains).count();
             if (matched < 3) continue;

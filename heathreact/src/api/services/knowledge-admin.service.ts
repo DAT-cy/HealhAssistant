@@ -3,7 +3,9 @@ import { apiVersion } from '@/config/api.config';
 import { appendFile } from '@/utils/formFile';
 
 export type KnowledgeStatus = 'REVIEW' | 'APPROVED' | 'REJECTED';
-export interface KnowledgeCategory { id: number; code: string; name: string }
+export interface KnowledgeCategory { id: number; code: string; name: string; module?: string | null }
+/** Module có kho tài liệu RAG riêng (mỗi module một kho tài liệu). */
+export interface KnowledgeModuleInfo { code: string; name: string; description: string; approvedDocuments: number }
 export interface KnowledgeStats { total: number; awaitingReview: number; approved: number; rejected: number }
 export interface KnowledgeDocument {
   id: number;
@@ -45,14 +47,18 @@ export interface KnowledgeUpload {
   licenseName: string;
   /** Mã bệnh trong danh mục; rỗng = tài liệu chung. */
   diseaseCode?: string;
+  /** Module sở hữu tài liệu (kho RAG riêng). */
+  module?: string;
 }
 
 const path = `${apiVersion}/admin/knowledge`;
 
 export const knowledgeAdminService = {
   categories: () => apiClient.request<KnowledgeCategory[]>(`${path}/categories`),
+  modules: () => apiClient.request<KnowledgeModuleInfo[]>(`${path}/modules`),
   stats: () => apiClient.request<KnowledgeStats>(`${path}/stats`),
-  list: (status: string, query: string) => apiClient.request<KnowledgeDocument[]>(`${path}?status=${encodeURIComponent(status)}&q=${encodeURIComponent(query)}`),
+  list: (status: string, query: string, module?: string) => apiClient.request<KnowledgeDocument[]>(
+    `${path}?status=${encodeURIComponent(status)}&q=${encodeURIComponent(query)}${module ? `&module=${encodeURIComponent(module)}` : ''}`),
   get: (id: number) => apiClient.request<KnowledgeDocument>(`${path}/${id}`),
   audit: (id: number) => apiClient.request<KnowledgeAudit[]>(`${path}/${id}/audit`),
   upload: async (input: KnowledgeUpload) => {
@@ -68,6 +74,7 @@ export const knowledgeAdminService = {
     form.append('licenseName', input.licenseName);
     form.append('rightsConfirmed', 'true');
     if (input.diseaseCode) form.append('diseaseCode', input.diseaseCode);
+    if (input.module) form.append('module', input.module);
     return apiClient.request<KnowledgeDocument>(path, { method: 'POST', body: form, timeoutMs: 120000 });
   },
   importWhoGuideline: () => apiClient.request<KnowledgeDocument>(`${path}/import/who-physical-activity`, { method: 'POST', timeoutMs: 120000 }),

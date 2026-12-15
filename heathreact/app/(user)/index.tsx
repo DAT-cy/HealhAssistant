@@ -1,1 +1,1 @@
-export { default } from '@/features/Home/pages/Home';
+export { default } from '@/features/Home/pages/Dashboard';

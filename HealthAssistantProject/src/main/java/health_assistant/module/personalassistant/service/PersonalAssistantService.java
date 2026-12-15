@@ -190,7 +190,7 @@ public class PersonalAssistantService {
     private List<PersonalAssistantSource> retrieveShared(String query) {
         Set<String> terms = terms(query);
         if (terms.isEmpty()) return List.of();
-        return sharedChunkRepository.findAllApprovedChunks(org.springframework.data.domain.PageRequest.of(0, 400)).stream()
+        return sharedChunkRepository.findAllApprovedChunks(health_assistant.module.knowledge.entity.KnowledgeModule.COACH.name(), org.springframework.data.domain.PageRequest.of(0, 400)).stream()
                 .map(chunk -> new ScoredShared(chunk, score(chunk.getContent(), chunk.getDocument().getTitle(), terms)))
                 .filter(item -> item.score() > 0).sorted(Comparator.comparingLong(ScoredShared::score).reversed()).limit(4)
                 .map(item -> new PersonalAssistantSource(item.chunk().getDocument().getId(), item.chunk().getDocument().getTitle(),

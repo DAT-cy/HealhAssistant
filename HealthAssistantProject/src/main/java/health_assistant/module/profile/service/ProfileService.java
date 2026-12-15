@@ -1,5 +1,6 @@
 package health_assistant.module.profile.service;
 
+import health_assistant.module.profile.dto.NutritionProfileRequest;
 import health_assistant.module.profile.dto.ProfileRequest;
 import health_assistant.module.profile.dto.ProfileResponse;
 import health_assistant.module.profile.entity.UserProfile;
@@ -41,6 +42,11 @@ public class ProfileService {
         profile.setPainAreas(blankToNull(request.painAreas()));
         profile.setDiseaseCodes(request.diseaseCodes()); profile.setSymptoms(request.symptoms()); profile.setMedicalHistory(request.medicalHistory()); profile.setFamilyHistory(request.familyHistory()); profile.setAllergies(request.allergies()); profile.setMedications(request.medications()); profile.setLifestyleNotes(request.lifestyleNotes()); profile.setSleepHours(request.sleepHours());
         profile.setHealthMetrics(request.healthMetrics());
+        // Hồ sơ dinh dưỡng: màn hình khác không gửi các trường này nên null = giữ nguyên giá trị đã lưu.
+        if (request.targetWeightKg() != null) profile.setTargetWeightKg(request.targetWeightKg());
+        if (blankToNull(request.nutritionGoal()) != null) profile.setNutritionGoal(request.nutritionGoal().trim());
+        if (request.foodPreferences() != null) profile.setFoodPreferences(blankToNull(request.foodPreferences()));
+        if (request.dietaryRestrictions() != null) profile.setDietaryRestrictions(blankToNull(request.dietaryRestrictions()));
         if (request.consent() != null) profile.setConsent(request.consent()); // không gửi thì giữ nguyên
         profile.setUpdatedAt(Instant.now());
         UserProfile savedProfile = repository.save(profile);
@@ -67,6 +73,33 @@ public class ProfileService {
         return toResponse(repository.save(profile));
     }
 
+    /**
+     * Cập nhật Hồ sơ dinh dưỡng và các chỉ số cơ thể cơ bản (tuổi, chiều cao, cân nặng, giới tính, vận động).
+     * null = giữ nguyên, chuỗi rỗng = xoá giá trị.
+     */
+    @Transactional
+    public ProfileResponse updateNutritionProfile(NutritionProfileRequest request) {
+        UserProfile profile = repository.findByUserId(SecurityUtils.getCurrentUserId())
+                .orElseThrow(() -> new EntityNotFoundException("Chưa có hồ sơ sức khỏe. Hãy nhập hồ sơ trước."));
+        if (request.targetWeightKg() != null) profile.setTargetWeightKg(request.targetWeightKg());
+        if (request.nutritionGoal() != null) profile.setNutritionGoal(blankToNull(request.nutritionGoal()));
+        if (request.foodPreferences() != null) profile.setFoodPreferences(blankToNull(request.foodPreferences()));
+        if (request.dietaryRestrictions() != null) profile.setDietaryRestrictions(blankToNull(request.dietaryRestrictions()));
+        if (request.allergies() != null) profile.setAllergies(blankToNull(request.allergies()));
+        if (request.consent() != null) profile.setConsent(request.consent());
+        if (request.age() != null) profile.setAge(request.age());
+        if (request.heightCm() != null) profile.setHeightCm(request.heightCm());
+        if (request.gender() != null) profile.setGender(request.gender());
+        if (blankToNull(request.activityLevel()) != null) profile.setActivityLevel(blankToNull(request.activityLevel()));
+        Long userId = profile.getUserId();
+        if (request.weightKg() != null) profile.setWeightKg(request.weightKg());
+        profile.setUpdatedAt(Instant.now());
+        ProfileResponse response = toResponse(repository.save(profile));
+        // Cân nặng nhập ở đây cũng là số đo hôm nay, để lịch sử cân nặng và đánh giá dùng cùng nguồn.
+        if (request.weightKg() != null) saveCurrentWeight(userId, request.weightKg());
+        return response;
+    }
+
     @Transactional
     public ProfileResponse updateAvatar(String avatarUrl, String avatarPublicId) {
         Long userId = SecurityUtils.getCurrentUserId();
@@ -81,7 +114,8 @@ public class ProfileService {
     private ProfileResponse toResponse(UserProfile profile) {
         return new ProfileResponse(profile.getId(), profile.getUserId(), profile.getGoal(), profile.getActivityLevel(), profile.getGender(),
                 profile.getAge(), profile.getHeightCm(), profile.getWeightKg(), profile.getRestrictions(),
-                profile.getPainAreas(), profile.isConsent(), profile.getAvatarUrl(), profile.getDiseaseCodes(), profile.getSymptoms(), profile.getMedicalHistory(), profile.getFamilyHistory(), profile.getAllergies(), profile.getMedications(), profile.getLifestyleNotes(), profile.getSleepHours(), profile.getHealthMetrics());
+                profile.getPainAreas(), profile.isConsent(), profile.getAvatarUrl(), profile.getDiseaseCodes(), profile.getSymptoms(), profile.getMedicalHistory(), profile.getFamilyHistory(), profile.getAllergies(), profile.getMedications(), profile.getLifestyleNotes(), profile.getSleepHours(), profile.getHealthMetrics(),
+                profile.getTargetWeightKg(), profile.getNutritionGoal(), profile.getFoodPreferences(), profile.getDietaryRestrictions());
     }
 
     private String blankToNull(String value) {

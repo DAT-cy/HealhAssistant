@@ -9,6 +9,8 @@ spring:
       max-request-size: 6MB
   knowledge-base:
     storage-dir: ${KB_STORAGE_DIR:./data/knowledge-base}
+  nutrition-roadmap:
+    storage-dir: ${NUTRITION_ROADMAP_STORAGE_DIR:./data/nutrition-roadmap}
   personal-assistant:
     storage-dir: ${PERSONAL_ASSISTANT_STORAGE_DIR:./storage/personal-assistant}
   mail:

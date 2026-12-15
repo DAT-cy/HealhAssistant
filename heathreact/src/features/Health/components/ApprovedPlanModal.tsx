@@ -7,7 +7,7 @@ import { coachService } from '@/api/services/coach.service';
 import RoadmapReferences from '@/components/common/RoadmapReferences';
 import AppModal from '@/components/ui/AppModal';
 import { Pressable } from '@/components/ui/Pressable';
-import { palette } from '@/theme/tokens';
+import { colors, palette } from '@/theme/tokens';
 import { notify } from '@/utils/notify';
 import { stripWeekPrefix } from '@/utils/doctorReview';
 
@@ -47,9 +47,9 @@ export default function ApprovedPlanModal({ requestId, onClose, onActivated }: P
             <Text style={styles.eyebrow}>BÁC SĨ ĐÃ DUYỆT · YÊU CẦU #{requestId}</Text>
             <Text style={styles.title}>Chọn phương án để bắt đầu</Text>
           </View>
-          <Pressable testID="approved-close" onPress={onClose} accessibilityRole="button" accessibilityLabel="Đóng"><Ionicons name="close" size={24} color={palette.text} /></Pressable>
+          <Pressable testID="approved-close" onPress={onClose} accessibilityRole="button" accessibilityLabel="Đóng"><Ionicons name="close" size={24} color={colors.textPrimary} /></Pressable>
         </View>
-        {previewQuery.isLoading ? <ActivityIndicator style={{ marginTop: 40 }} color={palette.primary} /> : null}
+        {previewQuery.isLoading ? <ActivityIndicator style={{ marginTop: 40 }} color={colors.primary} /> : null}
         {errorMessage ? <Text style={styles.error}>{errorMessage}</Text> : null}
         <ScrollView contentContainerStyle={styles.list}>
           {options.map((option, index) => (
@@ -74,18 +74,18 @@ export default function ApprovedPlanModal({ requestId, onClose, onActivated }: P
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, padding: 18, gap: 12, backgroundColor: palette.bg },
+  container: { flex: 1, padding: 18, gap: 12, backgroundColor: colors.background },
   header: { flexDirection: 'row', alignItems: 'flex-start', gap: 12, paddingTop: 8 },
-  eyebrow: { color: palette.success, fontSize: 10, fontWeight: '800', letterSpacing: 0.5 },
-  title: { marginTop: 4, color: palette.text, fontSize: 18, fontWeight: '800' },
-  error: { color: palette.danger, fontSize: 13, lineHeight: 19 },
+  eyebrow: { color: colors.success, fontSize: 10, fontWeight: '800', letterSpacing: 0.5 },
+  title: { marginTop: 4, color: colors.textPrimary, fontSize: 18, fontWeight: '800' },
+  error: { color: colors.error, fontSize: 13, lineHeight: 19 },
   list: { gap: 10, paddingBottom: 20 },
-  option: { gap: 5, padding: 14, borderRadius: 14, borderWidth: 1.5, borderColor: palette.border, backgroundColor: palette.surface },
-  optionSelected: { borderColor: palette.primary, backgroundColor: palette.primarySoft },
-  optionTitle: { color: palette.text, fontSize: 14, fontWeight: '800' },
-  body: { color: palette.text, fontSize: 13, lineHeight: 19 },
-  muted: { color: palette.textMuted, fontSize: 12, lineHeight: 17 },
-  activate: { alignItems: 'center', justifyContent: 'center', height: 50, borderRadius: 14, backgroundColor: palette.primary },
+  option: { gap: 5, padding: 14, borderRadius: 14, borderWidth: 1.5, borderColor: colors.border, backgroundColor: colors.surface },
+  optionSelected: { borderColor: colors.primary, backgroundColor: colors.primarySoft },
+  optionTitle: { color: colors.textPrimary, fontSize: 14, fontWeight: '800' },
+  body: { color: colors.textPrimary, fontSize: 13, lineHeight: 19 },
+  muted: { color: colors.textSecondary, fontSize: 12, lineHeight: 17 },
+  activate: { alignItems: 'center', justifyContent: 'center', height: 50, borderRadius: 14, backgroundColor: colors.primary },
   activateText: { color: '#FFFFFF', fontSize: 15, fontWeight: '800' },
   dim: { opacity: 0.5 },
 });

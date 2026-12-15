@@ -162,7 +162,9 @@ public class CoachChatConversationService {
                             "PERSONAL_DOCUMENT", null, item.chunk().getChunkIndex(), excerpt(item.chunk().getContent())));
                         context.add("Personal source " + item.chunk().getDocument().getTitle() + ": " + excerpt(item.chunk().getContent())); });
         }
-        if (asksFood || requestWantsKnowledge(question)) sharedChunkRepository.findAllApprovedChunks(org.springframework.data.domain.PageRequest.of(0, 300)).stream()
+        if (asksFood || requestWantsKnowledge(question)) sharedChunkRepository.findAllApprovedChunks(
+                asksFood ? health_assistant.module.knowledge.entity.KnowledgeModule.NUTRITION.name() : health_assistant.module.knowledge.entity.KnowledgeModule.COACH.name(),
+                org.springframework.data.domain.PageRequest.of(0, 300)).stream()
                 .map(chunk -> new ScoredShared(chunk, score(chunk.getContent(), chunk.getDocument().getTitle(), terms)))
                 .filter(item -> item.score() > 0).sorted(Comparator.comparingLong(ScoredShared::score).reversed()).limit(4)
                 .forEach(item -> { sources.add(new PersonalAssistantSource(item.chunk().getDocument().getId(), item.chunk().getDocument().getTitle(),

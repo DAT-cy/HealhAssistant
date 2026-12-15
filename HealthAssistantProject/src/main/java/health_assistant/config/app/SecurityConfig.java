@@ -70,7 +70,9 @@ public class SecurityConfig {
                         .requestMatchers("/api/v1/admin/**").denyAll()
                         // Xem trước nguồn tham khảo của lộ trình: người dùng, bác sĩ và admin đều cần.
                         .requestMatchers("/api/v1/knowledge/**").hasAnyRole(Role.ROLE_USER.getName(), Role.ROLE_DOCTOR.getName(), Role.ROLE_ADMIN.getName())
-                        .requestMatchers("/api/v1/**").hasRole(Role.ROLE_USER.getName())
+                        // Mọi vai trò đã đăng nhập đều dùng được API chung; chỉ ADMIN / DOCTOR / USER
+                        // mới gọi được (trước đây chỉ ROLE_USER, khiến Admin/Bác sĩ bị 403 ở các API này).
+                        .requestMatchers("/api/v1/**").hasAnyRole(Role.ROLE_USER.getName(), Role.ROLE_DOCTOR.getName(), Role.ROLE_ADMIN.getName())
                         .anyRequest().authenticated()
                 )
                 .sessionManagement(session -> session

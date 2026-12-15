@@ -5,7 +5,7 @@ import health_assistant.config.response.ResponseMessage;
 import health_assistant.config.response.StatusCode;
 import health_assistant.module.workout.dto.ExerciseCatalogResponse;
 import health_assistant.module.workout.dto.GymPoseFeedbackResponse;
-import health_assistant.module.workout.dto.GymSessionFinishRequest;
+import health_assistant.module.workout.dto.GymFormGuideResponse;import health_assistant.module.workout.dto.GymSessionFinishRequest;
 import health_assistant.module.workout.dto.GymSessionStartRequest;
 import health_assistant.module.workout.dto.WorkoutSessionResponse;
 import health_assistant.module.workout.service.GymWorkoutService;
@@ -49,7 +49,7 @@ public class GymWorkoutController {
     @PostMapping("/sessions")
     public ResponseEntity<DefaultRes<WorkoutSessionResponse>> start(@Valid @RequestBody GymSessionStartRequest request) {
         return ResponseEntity.status(StatusCode.CREATED).body(DefaultRes.res(StatusCode.CREATED, ResponseMessage.CREATED,
-                service.start(SecurityUtils.getCurrentUserId(), request.roadmapId(), request.planSlotId(), request.exerciseCode())));
+                service.start(SecurityUtils.getCurrentUserId(), request.roadmapId(), request.planSlotId(), request.exerciseCode(), request.goal())));
     }
 
     @PostMapping(value = "/sessions/{sessionId}/analyze-photo", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
@@ -60,8 +60,14 @@ public class GymWorkoutController {
                 service.analyzePhoto(SecurityUtils.getCurrentUserId(), sessionId, file, cameraFacing)));
     }
 
-    @PostMapping("/sessions/{sessionId}/finish")
-    public ResponseEntity<DefaultRes<WorkoutSessionResponse>> finish(
+    /** Hướng dẫn form tập + nguồn tài liệu đã duyệt (RAG). Dùng cho màn tập realtime qua camera. */
+    @GetMapping("/exercises/{exerciseCode}/form-guide")
+    public ResponseEntity<DefaultRes<GymFormGuideResponse>> formGuide(@PathVariable String exerciseCode) {
+        return ResponseEntity.ok(DefaultRes.res(StatusCode.OK, ResponseMessage.GET_ONE,
+                service.formGuide(SecurityUtils.getCurrentUserId(), exerciseCode)));
+    }
+
+    @PostMapping("/sessions/{sessionId}/finish")    public ResponseEntity<DefaultRes<WorkoutSessionResponse>> finish(
             @PathVariable Long sessionId, @Valid @RequestBody GymSessionFinishRequest request) {
         return ResponseEntity.ok(DefaultRes.res(StatusCode.OK, ResponseMessage.UPDATED,
                 service.finish(SecurityUtils.getCurrentUserId(), sessionId, request)));

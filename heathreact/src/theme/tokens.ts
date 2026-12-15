@@ -1,5 +1,5 @@
-export { colors, palette } from './colors';
-export { spacing } from './spacing';
+export { colors, gradients, palette, fonts } from './colors';
+export { spacing, screenPadding } from './spacing';
 export { radius } from './radius';
 export { typography } from './typography';
 export { shadows } from './shadows';

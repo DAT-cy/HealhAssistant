@@ -33,6 +33,13 @@ public class ProfileController {
         return ResponseEntity.ok(DefaultRes.res(StatusCode.OK, ResponseMessage.UPDATED, profileService.updateConsent(request.consent())));
     }
 
+    /** Cập nhật riêng Hồ sơ dinh dưỡng, không đụng tới các trường hồ sơ sức khỏe khác. */
+    @PatchMapping("/me/nutrition")
+    public ResponseEntity<DefaultRes<ProfileResponse>> updateNutritionProfile(
+            @Valid @RequestBody health_assistant.module.profile.dto.NutritionProfileRequest request) {
+        return ResponseEntity.ok(DefaultRes.res(StatusCode.OK, ResponseMessage.UPDATED, profileService.updateNutritionProfile(request)));
+    }
+
     @GetMapping("/me")
     public ResponseEntity<DefaultRes<ProfileResponse>> getMine() {
         ProfileResponse profile = profileService.getMine();

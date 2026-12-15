@@ -74,7 +74,7 @@ export function Button({
       {...props}
     >
       {loading ? (
-        <ActivityIndicator size="small" color={variant === 'outline' || variant === 'ghost' || variant === 'secondary' ? '#374151' : '#ffffff'} />
+        <ActivityIndicator size="small" color={variant === 'outline' || variant === 'ghost' || variant === 'secondary' ? '#4A4048' : '#ffffff'} />
       ) : (
         <Text className={cn(buttonTextVariants({ variant }), textClassName)}>{children}</Text>
       )}

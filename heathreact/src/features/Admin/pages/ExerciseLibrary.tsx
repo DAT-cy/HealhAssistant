@@ -7,6 +7,7 @@ import { adminDiseaseService } from '@/api/services/admin.service';
 import { doctorService } from '@/api/services/doctor.service';
 import { exerciseAdminService, type ExerciseItem } from '@/api/services/exercise-admin.service';
 import AppModal from '@/components/ui/AppModal';
+import { AdminNavBar } from '@/components/ui/AdminNavBar';
 import { Pressable } from '@/components/ui/Pressable';
 import { navigationService } from '@/routes';
 import { useUserStore } from '@/stores/user';
@@ -89,7 +90,7 @@ export default function ExerciseLibraryPage() {
 
   if (!allowed) {
     return <SafeAreaView style={styles.screen}><View style={styles.denied}>
-      <Ionicons name="lock-closed-outline" size={30} color="#64748B" />
+      <Ionicons name="lock-closed-outline" size={30} color="#8B8189" />
       <Text style={styles.title}>Chỉ dành cho quản trị viên và bác sĩ</Text>
     </View></SafeAreaView>;
   }
@@ -104,12 +105,12 @@ export default function ExerciseLibraryPage() {
           <Text style={styles.identity} numberOfLines={1}>{isDoctor ? 'Bác sĩ' : 'Quản trị viên'} · {username || ''}</Text>
         </View>
         <Pressable onPress={() => void logout()} style={styles.iconButton} accessibilityRole="button" accessibilityLabel="Đăng xuất">
-          <Ionicons name="log-out-outline" size={20} color="#475569" />
+          <Ionicons name="log-out-outline" size={20} color="#6B6169" />
         </Pressable>
       </View>
 
       <ScrollView
-        contentContainerStyle={styles.content}
+        contentContainerStyle={[styles.content, { paddingBottom: Math.max(insets.bottom, 12) + 96 }]}
         refreshControl={<RefreshControl refreshing={exercises.isRefetching} onRefresh={() => void exercises.refetch()} tintColor={PRIMARY} />}
         keyboardShouldPersistTaps="handled"
       >
@@ -122,20 +123,21 @@ export default function ExerciseLibraryPage() {
           <Pressable onPress={() => navigationService.navigate(isDoctor ? 'DoctorDashboard' : 'AdminDashboard')} style={styles.secondaryButton} accessibilityRole="button" accessibilityLabel="Mở trang tổng quan">
             <Ionicons name="grid-outline" size={17} color={PRIMARY} />
           </Pressable>
+
           <Pressable onPress={openCreate} style={styles.addButton} accessibilityRole="button" accessibilityLabel="Thêm bài tập" testID="add-exercise">
             <Ionicons name="add" size={22} color="#FFFFFF" /><Text style={styles.addText}>Thêm</Text>
           </Pressable>
         </View>
 
         <View style={styles.statsRow}>
-          <Stat label="Đang dùng" value={activeCount} color="#15803D" />
-          <Stat label="Có chống chỉ định" value={withContraindication} color="#B45309" />
-          <Stat label="Tổng" value={exercises.data?.length ?? 0} color="#0F766E" />
+          <Stat label="Đang dùng" value={activeCount} color="#5EB187" />
+          <Stat label="Có chống chỉ định" value={withContraindication} color="#B58444" />
+          <Stat label="Tổng" value={exercises.data?.length ?? 0} color="#5E9E96" />
         </View>
 
         <View style={styles.searchBox}>
-          <Ionicons name="search" size={18} color="#94A3B8" />
-          <TextInput value={search} onChangeText={setSearch} placeholder="Tìm theo tên, nhóm cơ, mã" placeholderTextColor="#94A3B8" style={styles.searchInput} />
+          <Ionicons name="search" size={18} color="#B4ABB2" />
+          <TextInput value={search} onChangeText={setSearch} placeholder="Tìm theo tên, nhóm cơ, mã" placeholderTextColor="#B4ABB2" style={styles.searchInput} />
         </View>
         <View style={styles.chipRow}>
           {([['ACTIVE', 'Đang dùng'], ['INACTIVE', 'Ngừng dùng'], ['ALL', 'Tất cả']] as const).map(([value, label]) => (
@@ -147,7 +149,7 @@ export default function ExerciseLibraryPage() {
         {exercises.error ? <Text style={styles.error}>{exercises.error instanceof Error ? exercises.error.message : 'Không tải được thư viện bài tập.'}</Text> : null}
         {!exercises.isLoading && !list.length ? (
           <View style={styles.empty}>
-            <Ionicons name="barbell-outline" size={28} color="#94A3B8" />
+            <Ionicons name="barbell-outline" size={28} color="#B4ABB2" />
             <Text style={styles.emptyTitle}>Chưa có bài tập phù hợp</Text>
             <Text style={styles.emptyText}>Bấm “Thêm” để tạo bài tập đầu tiên.</Text>
           </View>
@@ -155,13 +157,13 @@ export default function ExerciseLibraryPage() {
         {list.map((item) => (
           <Pressable key={item.id} onPress={() => openEdit(item)} style={[styles.card, !item.active && styles.cardInactive]} accessibilityRole="button" accessibilityLabel={`Sửa ${item.name}`}>
             <View style={styles.cardTop}>
-              <View style={styles.cardIcon}><Ionicons name="body-outline" size={20} color="#0F766E" /></View>
+              <View style={styles.cardIcon}><Ionicons name="body-outline" size={20} color="#5E9E96" /></View>
               <View style={styles.flex}>
                 <Text style={styles.cardTitle} numberOfLines={2}>{item.name}</Text>
                 <Text style={styles.cardMeta} numberOfLines={1}>{item.muscleGroup} · {difficultyLabel(item.difficulty)}{item.equipment ? ` · ${item.equipment}` : ''}</Text>
               </View>
               <Pressable onPress={(event) => { event.stopPropagation(); confirmToggle(item); }} hitSlop={10} style={styles.rowAction} accessibilityLabel={item.active ? 'Ngừng dùng' : 'Dùng lại'}>
-                <Ionicons name={item.active ? 'pause-circle-outline' : 'play-circle-outline'} size={20} color="#64748B" />
+                <Ionicons name={item.active ? 'pause-circle-outline' : 'play-circle-outline'} size={20} color="#8B8189" />
               </Pressable>
             </View>
             <View style={styles.badgeRow}>
@@ -172,7 +174,7 @@ export default function ExerciseLibraryPage() {
             </View>
             {item.contraindicatedDiseaseCodes?.length ? (
               <View style={styles.warnRow}>
-                <Ionicons name="warning-outline" size={14} color="#B45309" />
+                <Ionicons name="warning-outline" size={14} color="#B58444" />
                 <Text style={styles.warnText} numberOfLines={2}>Không dùng cho: {item.contraindicatedDiseaseCodes.map(diseaseName).join(', ')}</Text>
               </View>
             ) : null}
@@ -180,16 +182,7 @@ export default function ExerciseLibraryPage() {
         ))}
       </ScrollView>
 
-      <View style={[styles.footer, { paddingBottom: Math.max(insets.bottom, 8) }]}>
-        <Pressable onPress={() => navigationService.navigate(isDoctor ? 'DoctorKnowledge' : 'AdminKnowledge')} style={styles.footerLink} accessibilityRole="button" accessibilityLabel="Mở kho tri thức">
-          <Ionicons name="library-outline" size={17} color="#475569" />
-          <Text style={styles.footerLinkText}>Kho tri thức</Text>
-        </Pressable>
-        <View style={styles.footerActiveIcon}><Ionicons name="barbell" size={19} color={PRIMARY} /></View>
-        <Text style={styles.footerActiveText}>Bài tập</Text>
-        <View style={styles.flex} />
-        <Text style={styles.footerRole}>{isDoctor ? 'BÁC SĨ' : 'ADMIN'}</Text>
-      </View>
+      <AdminNavBar active="exercises" isDoctor={isDoctor} />
 
       <AppModal visible={formOpen} animationType="slide" onRequestClose={() => setFormOpen(false)}>
         {/* Modal là cửa sổ native riêng: cần SafeAreaProvider để nút X không nằm dưới thanh trạng thái. */}
@@ -197,7 +190,7 @@ export default function ExerciseLibraryPage() {
           <SafeAreaView style={styles.screen} edges={['top', 'bottom']}>
             <View style={styles.modalHeader}>
               <Pressable onPress={() => setFormOpen(false)} hitSlop={10} style={styles.iconButton} accessibilityRole="button" accessibilityLabel="Đóng">
-                <Ionicons name="close" size={22} color="#17212B" />
+                <Ionicons name="close" size={22} color="#2A2429" />
               </Pressable>
               <Text style={styles.modalTitle}>{editing ? 'Sửa bài tập' : 'Thêm bài tập'}</Text>
               <View style={styles.iconButton} />
@@ -279,73 +272,73 @@ function Label({ text }: { text: string }) {
   return <Text style={styles.label}>{text}</Text>;
 }
 function Input(props: React.ComponentProps<typeof TextInput>) {
-  return <TextInput {...props} placeholderTextColor="#94A3B8" style={[styles.input, props.multiline && styles.multiline]} />;
+  return <TextInput {...props} placeholderTextColor="#B4ABB2" style={[styles.input, props.multiline && styles.multiline]} />;
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: '#F7F8FC' },
+  screen: { flex: 1, backgroundColor: '#F6F3F7' },
   flex: { flex: 1, minWidth: 0 },
   denied: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 10, padding: 24 },
-  header: { minHeight: 68, paddingHorizontal: 16, paddingBottom: 10, flexDirection: 'row', alignItems: 'center', gap: 11, backgroundColor: '#FFFFFF', borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: '#DCE4E0' },
-  brandIcon: { width: 38, height: 38, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: '#EFEEFF' },
-  brand: { color: '#20213A', fontSize: 11, fontWeight: '800' },
-  identity: { marginTop: 3, color: '#7A8099', fontSize: 11 },
-  iconButton: { width: 40, height: 40, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: '#EEF0F8' },
+  header: { minHeight: 68, paddingHorizontal: 16, paddingBottom: 10, flexDirection: 'row', alignItems: 'center', gap: 11, backgroundColor: '#FFFFFF', borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: '#E4EFE9' },
+  brandIcon: { width: 38, height: 38, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: '#FBE9F2' },
+  brand: { color: '#2A2429', fontSize: 11, fontWeight: '800' },
+  identity: { marginTop: 3, color: '#8B8189', fontSize: 11 },
+  iconButton: { width: 40, height: 40, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: '#FAF7FA' },
   content: { paddingHorizontal: 16, paddingBottom: 28, gap: 12 },
   heading: { marginTop: 16, flexDirection: 'row', alignItems: 'center', gap: 10 },
   eyebrow: { color: PRIMARY, fontSize: 10, fontWeight: '800', marginBottom: 5 },
-  title: { fontSize: 19, fontWeight: '700', color: '#20213A' },
-  subtitle: { marginTop: 2, fontSize: 12, color: '#7A8099' },
-  secondaryButton: { width: 38, height: 38, borderRadius: 10, alignItems: 'center', justifyContent: 'center', backgroundColor: '#EFEEFF' },
+  title: { fontSize: 19, fontWeight: '700', color: '#2A2429' },
+  subtitle: { marginTop: 2, fontSize: 12, color: '#8B8189' },
+  secondaryButton: { width: 38, height: 38, borderRadius: 10, alignItems: 'center', justifyContent: 'center', backgroundColor: '#FBE9F2' },
   addButton: { height: 38, paddingHorizontal: 12, borderRadius: 10, backgroundColor: PRIMARY, flexDirection: 'row', alignItems: 'center', gap: 5 },
   addText: { color: '#FFFFFF', fontSize: 13, fontWeight: '700' },
   statsRow: { flexDirection: 'row', gap: 8 },
-  stat: { flex: 1, paddingVertical: 12, alignItems: 'center', backgroundColor: '#FFFFFF', borderRadius: 14, borderWidth: 1, borderColor: '#E8EAF4' },
+  stat: { flex: 1, paddingVertical: 12, alignItems: 'center', backgroundColor: '#FFFFFF', borderRadius: 14, borderWidth: 1, borderColor: '#F1EAF1' },
   statValue: { fontSize: 20, fontWeight: '800' },
-  statLabel: { marginTop: 2, fontSize: 11, color: '#7A8099', textAlign: 'center' },
-  searchBox: { height: 46, paddingHorizontal: 12, flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: '#FFFFFF', borderRadius: 14, borderWidth: 1, borderColor: '#E8EAF4' },
-  searchInput: { flex: 1, color: '#20213A', fontSize: 14 },
+  statLabel: { marginTop: 2, fontSize: 11, color: '#8B8189', textAlign: 'center' },
+  searchBox: { height: 46, paddingHorizontal: 12, flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: '#FFFFFF', borderRadius: 14, borderWidth: 1, borderColor: '#F1EAF1' },
+  searchInput: { flex: 1, color: '#2A2429', fontSize: 14 },
   chipRow: { flexDirection: 'row', gap: 8, flexWrap: 'wrap' },
   chipWrap: { flexDirection: 'row', gap: 8, flexWrap: 'wrap' },
-  chip: { paddingHorizontal: 12, paddingVertical: 7, borderRadius: 999, backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#E2E8F0' },
-  chipActive: { backgroundColor: '#EFEEFF', borderColor: PRIMARY },
-  chipWarn: { backgroundColor: '#FEF3C7', borderColor: '#F59E0B' },
-  chipText: { color: '#475569', fontSize: 12, fontWeight: '600' },
+  chip: { paddingHorizontal: 12, paddingVertical: 7, borderRadius: 999, backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#E4D8E2' },
+  chipActive: { backgroundColor: '#FBE9F2', borderColor: PRIMARY },
+  chipWarn: { backgroundColor: '#FDF5E9', borderColor: '#E7AC5E' },
+  chipText: { color: '#6B6169', fontSize: 12, fontWeight: '600' },
   chipActiveText: { color: PRIMARY },
-  chipWarnText: { color: '#B45309' },
+  chipWarnText: { color: '#B58444' },
   loading: { marginVertical: 24 },
-  error: { color: '#B91C1C', fontSize: 13, lineHeight: 19 },
-  empty: { alignItems: 'center', paddingVertical: 36, gap: 8, backgroundColor: '#FFFFFF', borderRadius: 16, borderWidth: 1, borderColor: '#E8EAF4' },
-  emptyTitle: { color: '#363955', fontWeight: '700', fontSize: 14 },
-  emptyText: { color: '#7A8099', fontSize: 12, textAlign: 'center', paddingHorizontal: 18 },
-  card: { padding: 14, gap: 10, backgroundColor: '#FFFFFF', borderRadius: 16, borderWidth: 1, borderColor: '#E8EAF4' },
+  error: { color: '#C96A76', fontSize: 13, lineHeight: 19 },
+  empty: { alignItems: 'center', paddingVertical: 36, gap: 8, backgroundColor: '#FFFFFF', borderRadius: 16, borderWidth: 1, borderColor: '#F1EAF1' },
+  emptyTitle: { color: '#2A2429', fontWeight: '700', fontSize: 14 },
+  emptyText: { color: '#8B8189', fontSize: 12, textAlign: 'center', paddingHorizontal: 18 },
+  card: { padding: 14, gap: 10, backgroundColor: '#FFFFFF', borderRadius: 16, borderWidth: 1, borderColor: '#F1EAF1' },
   cardInactive: { opacity: 0.6 },
   cardTop: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  cardIcon: { width: 40, height: 40, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: '#E6F6F3' },
-  cardTitle: { color: '#20213A', fontSize: 15, fontWeight: '700' },
-  cardMeta: { marginTop: 2, color: '#7A8099', fontSize: 12 },
+  cardIcon: { width: 40, height: 40, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: '#EDF8F2' },
+  cardTitle: { color: '#2A2429', fontSize: 15, fontWeight: '700' },
+  cardMeta: { marginTop: 2, color: '#8B8189', fontSize: 12 },
   rowAction: { width: 34, height: 34, alignItems: 'center', justifyContent: 'center' },
   badgeRow: { flexDirection: 'row', gap: 6, flexWrap: 'wrap' },
-  badge: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 8, overflow: 'hidden', backgroundColor: '#F1F5F9', color: '#334155', fontSize: 11, fontWeight: '600' },
-  badgeMuted: { backgroundColor: '#E2E8F0', color: '#64748B' },
-  warnRow: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 10, paddingVertical: 6, borderRadius: 10, backgroundColor: '#FFFBEB' },
-  warnText: { flex: 1, color: '#92400E', fontSize: 12 },
-  footer: { minHeight: 54, paddingTop: 8, paddingHorizontal: 18, flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: '#FFFFFF', borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: '#DCE4E0' },
-  footerLink: { flexDirection: 'row', alignItems: 'center', gap: 5, marginRight: 8, paddingVertical: 6, paddingHorizontal: 10, borderRadius: 8, backgroundColor: '#F1F5F9' },
-  footerLinkText: { color: '#475569', fontSize: 12, fontWeight: '700' },
-  footerActiveIcon: { width: 30, height: 30, borderRadius: 9, alignItems: 'center', justifyContent: 'center', backgroundColor: '#EFEEFF' },
+  badge: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 8, overflow: 'hidden', backgroundColor: '#F1EAF1', color: '#3A3339', fontSize: 11, fontWeight: '600' },
+  badgeMuted: { backgroundColor: '#E4D8E2', color: '#8B8189' },
+  warnRow: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 10, paddingVertical: 6, borderRadius: 10, backgroundColor: '#FDF6E9' },
+  warnText: { flex: 1, color: '#8A6A3C', fontSize: 12 },
+  footer: { minHeight: 54, paddingTop: 8, paddingHorizontal: 18, flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: '#FFFFFF', borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: '#E4EFE9' },
+  footerLink: { flexDirection: 'row', alignItems: 'center', gap: 5, marginRight: 8, paddingVertical: 6, paddingHorizontal: 10, borderRadius: 8, backgroundColor: '#F1EAF1' },
+  footerLinkText: { color: '#6B6169', fontSize: 12, fontWeight: '700' },
+  footerActiveIcon: { width: 30, height: 30, borderRadius: 9, alignItems: 'center', justifyContent: 'center', backgroundColor: '#FBE9F2' },
   footerActiveText: { color: PRIMARY, fontSize: 13, fontWeight: '800' },
-  footerRole: { color: '#64748B', fontSize: 10, fontWeight: '800' },
-  modalHeader: { height: 56, paddingHorizontal: 12, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', backgroundColor: '#FFFFFF', borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: '#DCE4E0' },
-  modalTitle: { color: '#17212B', fontSize: 16, fontWeight: '700' },
+  footerRole: { color: '#8B8189', fontSize: 10, fontWeight: '800' },
+  modalHeader: { height: 56, paddingHorizontal: 12, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', backgroundColor: '#FFFFFF', borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: '#E4EFE9' },
+  modalTitle: { color: '#2A2429', fontSize: 16, fontWeight: '700' },
   modalContent: { padding: 16, paddingBottom: 40, gap: 8 },
-  label: { marginTop: 10, color: '#334155', fontSize: 12, fontWeight: '700' },
-  hint: { color: '#7A8099', fontSize: 11, lineHeight: 16 },
-  input: { minHeight: 44, paddingHorizontal: 12, paddingVertical: 10, borderRadius: 10, borderWidth: 1, borderColor: '#E2E8F0', backgroundColor: '#FFFFFF', color: '#20213A', fontSize: 14 },
+  label: { marginTop: 10, color: '#3A3339', fontSize: 12, fontWeight: '700' },
+  hint: { color: '#8B8189', fontSize: 11, lineHeight: 16 },
+  input: { minHeight: 44, paddingHorizontal: 12, paddingVertical: 10, borderRadius: 10, borderWidth: 1, borderColor: '#E4D8E2', backgroundColor: '#FFFFFF', color: '#2A2429', fontSize: 14 },
   multiline: { minHeight: 92, textAlignVertical: 'top' },
   row3: { flexDirection: 'row', gap: 10 },
-  switchRow: { marginTop: 12, flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12, borderRadius: 12, backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#E8EAF4' },
-  switchTitle: { color: '#20213A', fontSize: 14, fontWeight: '700' },
+  switchRow: { marginTop: 12, flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12, borderRadius: 12, backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#F1EAF1' },
+  switchTitle: { color: '#2A2429', fontSize: 14, fontWeight: '700' },
   primaryButton: { marginTop: 18, minHeight: 48, borderRadius: 12, backgroundColor: PRIMARY, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
   primaryText: { color: '#FFFFFF', fontSize: 15, fontWeight: '700' },
   disabled: { opacity: 0.6 },

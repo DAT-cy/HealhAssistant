@@ -15,7 +15,7 @@ export default function AdminLayout() {
   }, [initialized, role, token]);
 
   if (!initialized || !token || role !== 'ROLE_ADMIN') {
-    return <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: '#080C11' }}><ActivityIndicator color="#22C55E" /></View>;
+    return <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: '#F6F3F7' }}><ActivityIndicator color="#B25C8D" /></View>;
   }
 
   return <Stack screenOptions={{ headerShown: false, animation: 'slide_from_right' }} />;

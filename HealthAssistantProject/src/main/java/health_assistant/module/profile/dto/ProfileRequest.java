@@ -22,5 +22,10 @@ public record ProfileRequest(
         @Size(max = 3000) String medications,
         @Size(max = 5000) String lifestyleNotes,
         @Positive Double sleepHours,
-        @Size(max = 5000) String healthMetrics) {
+        @Size(max = 5000) String healthMetrics,
+        // Hồ sơ dinh dưỡng: null = giữ nguyên giá trị đã lưu.
+        @Positive Double targetWeightKg,
+        @Size(max = 40) String nutritionGoal,
+        @Size(max = 3000) String foodPreferences,
+        @Size(max = 3000) String dietaryRestrictions) {
 }

@@ -168,7 +168,7 @@ const styles = StyleSheet.create({
   rowValue: { color: palette.text, fontSize: 12, fontWeight: '700' },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   chip: { paddingHorizontal: 9, paddingVertical: 4, borderRadius: 8, backgroundColor: palette.warningSoft },
-  chipText: { color: '#B45309', fontSize: 11, fontWeight: '800' },
+  chipText: { color: '#B58444', fontSize: 11, fontWeight: '800' },
   body: { color: palette.text, fontSize: 13, lineHeight: 20 },
   muted: { color: palette.textMuted, fontSize: 11, lineHeight: 16 },
   link: { color: palette.primary, fontWeight: '700', fontSize: 12 },

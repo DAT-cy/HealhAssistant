@@ -12,11 +12,13 @@ import health_assistant.module.coach.entity.RoadmapPlanSlot;
 import health_assistant.module.coach.entity.RoadmapRecord;
 import health_assistant.module.coach.repository.RoadmapPlanSlotRepository;
 import health_assistant.module.coach.repository.RoadmapRecordRepository;
+import health_assistant.module.knowledge.service.KnowledgeRetriever;
 import health_assistant.module.media.service.CloudinaryUploadService;
 import health_assistant.module.profile.entity.UserProfile;
 import health_assistant.module.profile.repository.UserProfileRepository;
 import health_assistant.module.workout.dto.ExerciseCatalogResponse;
 import health_assistant.module.workout.dto.GymPoseFeedbackResponse;
+import health_assistant.module.workout.dto.GymFormGuideResponse;
 import health_assistant.module.workout.dto.GymSessionFinishRequest;
 import health_assistant.module.workout.dto.WorkoutSessionResponse;
 import health_assistant.module.workout.entity.ExerciseCatalog;
@@ -56,10 +58,17 @@ public class GymWorkoutService {
     private final ObjectMapper mapper;
     /** Tuỳ chọn (setter) để không phá các test dựng service bằng constructor cũ. */
     private health_assistant.module.doctor.repository.DiseaseRepository diseaseRepository;
+    /** Tuỳ chọn: RAG tài liệu form tập từ kho tri thức của admin. */
+    private health_assistant.module.knowledge.service.KnowledgeRetriever knowledgeRetriever;
 
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     public void setDiseaseRepository(health_assistant.module.doctor.repository.DiseaseRepository diseaseRepository) {
         this.diseaseRepository = diseaseRepository;
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setKnowledgeRetriever(health_assistant.module.knowledge.service.KnowledgeRetriever knowledgeRetriever) {
+        this.knowledgeRetriever = knowledgeRetriever;
     }
 
     @Transactional(readOnly = true)
@@ -93,19 +102,26 @@ public class GymWorkoutService {
     }
 
     @Transactional
-    public WorkoutSessionResponse start(Long userId, Long roadmapId, Long slotId, String exerciseCode) {
-        RoadmapRecord roadmap = ownedActiveRoadmap(userId, roadmapId);
-        RoadmapPlanSlot slot = ownedSlotForUpdate(roadmapId, slotId);
-        String slotStatus = normalize(slot.getStatus());
-        if (!"UPCOMING".equals(slotStatus) && !"IN_PROGRESS".equals(slotStatus)) throw new IllegalArgumentException("Khung giờ này đã kết thúc.");
-        if (!ALLOWED_SLOT_TYPES.contains(slot.getActivityType())) throw new IllegalArgumentException("Khung giờ này không phải hoạt động gym được hỗ trợ.");
+    public WorkoutSessionResponse start(Long userId, Long roadmapId, Long slotId, String exerciseCode, String goal) {
+        // Khung tập phải đi kèm Lộ trình (và ngược lại) để tránh truy vấn khung tập mồ côi / sai quyền sở hữu.
+        if ((roadmapId == null) != (slotId == null)) {
+            throw new IllegalArgumentException("Cần truyền cả lộ trình và khung tập, hoặc không truyền cả hai khi tự tập.");
+        }
+        RoadmapRecord roadmap = roadmapId == null ? null : ownedActiveRoadmap(userId, roadmapId);
+        RoadmapPlanSlot slot = optionalOwnedSlotForUpdate(roadmapId, slotId);
+        if (slot != null) {
+            String slotStatus = normalize(slot.getStatus());
+            if (!"UPCOMING".equals(slotStatus) && !"IN_PROGRESS".equals(slotStatus)) throw new IllegalArgumentException("Khung giờ này đã kết thúc.");
+            if (!ALLOWED_SLOT_TYPES.contains(slot.getActivityType())) throw new IllegalArgumentException("Khung giờ này không phải hoạt động gym được hỗ trợ.");
+        }
         ExerciseCatalog exercise = exerciseRepository.findByCodeAndActiveTrue(exerciseCode)
                 .orElseThrow(() -> new EntityNotFoundException("Không tìm thấy bài tập đang hoạt động."));
         List<String> blocked = ExerciseSafety.blockedBy(exercise, userDiseaseCodes(userId));
         if (!blocked.isEmpty()) throw new IllegalArgumentException("Bài tập \"" + exercise.getName()
                 + "\" không phù hợp với bệnh lý của bạn (" + String.join(", ", diseaseNames(blocked)) + "). Hãy chọn bài khác.");
-        WorkoutSession active = sessionRepository.findFirstByPlanSlotIdAndStatusInOrderByStartedAtDesc(slotId, List.of("IN_PROGRESS"))
-                .orElse(null);
+        WorkoutSession active = slot == null
+                ? sessionRepository.findFirstByUserIdAndExerciseAndPlanSlotIdIsNullAndStatusInOrderByStartedAtDesc(userId, exerciseCode, List.of("IN_PROGRESS")).orElse(null)
+                : sessionRepository.findFirstByPlanSlotIdAndStatusInOrderByStartedAtDesc(slotId, List.of("IN_PROGRESS")).orElse(null);
         if (active != null) return toResponse(active);
 
         Instant now = Instant.now();
@@ -114,14 +130,16 @@ public class GymWorkoutService {
         session.setExercise(exercise.getCode());
         session.setReps(0);
         session.setRepsSource("NOT_MEASURED");
-        session.setPlanSlotId(slotId);
-        session.setRoadmapId(roadmapId);
+        if (slot != null) { session.setPlanSlotId(slotId); session.setRoadmapId(roadmapId); }
+        session.setNotes(blankToNull(goal));
         session.setStartedAt(now);
         session.setStatus("IN_PROGRESS");
         session.setCompletedAt(null);
-        slot.setStatus("IN_PROGRESS");
-        if (slot.getStartedAt() == null) slot.setStartedAt(now);
-        slotRepository.saveAndFlush(slot);
+        if (slot != null) {
+            slot.setStatus("IN_PROGRESS");
+            if (slot.getStartedAt() == null) slot.setStartedAt(now);
+            slotRepository.saveAndFlush(slot);
+        }
         return toResponse(sessionRepository.saveAndFlush(session));
     }
 
@@ -140,8 +158,8 @@ public class GymWorkoutService {
 
         ExerciseCatalog exercise = exerciseRepository.findByCodeAndActiveTrue(session.getExercise())
                 .orElseThrow(() -> new EntityNotFoundException("Không tìm thấy hướng dẫn bài tập."));
-        RoadmapPlanSlot slot = ownedSlotForUpdate(session.getRoadmapId(), session.getPlanSlotId());
-        RoadmapRecord roadmap = ownedActiveRoadmap(userId, session.getRoadmapId());
+        RoadmapPlanSlot slot = session.getPlanSlotId() == null ? null : ownedSlotForUpdate(session.getRoadmapId(), session.getPlanSlotId());
+        RoadmapRecord roadmap = session.getRoadmapId() == null ? null : ownedActiveRoadmap(userId, session.getRoadmapId());
         UserProfile profile = profileRepository.findByUserId(userId).orElse(null);
 
         // Reserve the rate-limit slot before the external request so failed/retried calls cannot be spammed.
@@ -149,7 +167,7 @@ public class GymWorkoutService {
         session.setLastAiAnalysisAt(Instant.now());
         sessionRepository.saveAndFlush(session);
         try {
-            JsonNode result = mapper.readTree(gemini.generateJson(prompt(exercise, slot, roadmap, profile, cameraFacing), schema(),
+            JsonNode result = mapper.readTree(gemini.generateJson(prompt(exercise, slot, roadmap, profile, cameraFacing, formGuidance(exercise), session.getNotes()), schema(),
                     image.getContentType(), java.util.Base64.getEncoder().encodeToString(image.getBytes())));
             String confidence = enumValue(result, "confidence", Set.of("LOW", "MEDIUM", "HIGH"));
             boolean visibleBody = result.path("visibleBody").asBoolean(false);
@@ -181,7 +199,7 @@ public class GymWorkoutService {
         WorkoutSession session = lockOwnedSession(userId, sessionId);
         if ("COMPLETED".equals(session.getStatus()) || "CANCELLED".equals(session.getStatus())) return toResponse(session);
         if (!"IN_PROGRESS".equals(session.getStatus())) throw new IllegalArgumentException("Buổi tập không ở trạng thái đang tập.");
-        RoadmapPlanSlot slot = ownedSlotForUpdate(session.getRoadmapId(), session.getPlanSlotId());
+        RoadmapPlanSlot slot = session.getPlanSlotId() == null ? null : ownedSlotForUpdate(session.getRoadmapId(), session.getPlanSlotId());
         Instant endedAt = Instant.now();
         long seconds = Math.max(0, Duration.between(session.getStartedAt(), endedAt).toSeconds());
         session.setDurationSeconds(seconds);
@@ -192,18 +210,22 @@ public class GymWorkoutService {
             session.setStatus("CANCELLED");
             session.setReps(0);
             session.setRepsSource("NOT_MEASURED");
-            slot.setStatus("SKIPPED");
-            slot.setSkipReason("Người dùng báo đau hoặc cần dừng vì an toàn.");
+            if (slot != null) {
+                slot.setStatus("SKIPPED");
+                slot.setSkipReason("Người dùng báo đau hoặc cần dừng vì an toàn.");
+            }
         } else {
             session.setStatus("COMPLETED");
             session.setReps(request.repetitions() == null ? 0 : request.repetitions());
             session.setRepsSource(request.repetitions() == null ? "NOT_MEASURED" : "USER_ENTRY");
-            slot.setStatus("COMPLETED");
-            slot.setCompletedAt(endedAt);
-            slot.setActualDurationMinutes(Math.toIntExact((seconds + 59) / 60));
-            slot.setNotes(blankToNull(request.notes()));
+            if (slot != null) {
+                slot.setStatus("COMPLETED");
+                slot.setCompletedAt(endedAt);
+                slot.setActualDurationMinutes(Math.toIntExact((seconds + 59) / 60));
+                slot.setNotes(blankToNull(request.notes()));
+            }
         }
-        slotRepository.saveAndFlush(slot);
+        if (slot != null) slotRepository.saveAndFlush(slot);
         return toResponse(sessionRepository.saveAndFlush(session));
     }
 
@@ -215,7 +237,7 @@ public class GymWorkoutService {
                 .stream().map(this::toResponse).toList();
     }
 
-    private String prompt(ExerciseCatalog exercise, RoadmapPlanSlot slot, RoadmapRecord roadmap, UserProfile profile, String facing) {
+    private String prompt(ExerciseCatalog exercise, RoadmapPlanSlot slot, RoadmapRecord roadmap, UserProfile profile, String facing, String formGuidance, String goal) {
         String restrictions = profile == null ? "" : String.join("; ",
                 profile.getRestrictions() == null ? "" : profile.getRestrictions(),
                 profile.getPainAreas() == null ? "" : profile.getPainAreas());
@@ -227,14 +249,60 @@ public class GymWorkoutService {
                 Bài tập: %s (%s), nhóm cơ: %s, thiết bị: %s.
                 Hướng dẫn đã duyệt trong catalog: %s
                 Lưu ý an toàn: %s
+                Tài liệu hướng dẫn form tập đã duyệt (trích từ kho tri thức của quản trị viên; ưu tiên dùng để đánh giá đúng/sai tư thế):
+                %s
                 Mục tiêu roadmap: %s
+                Mong muốn buổi tập do người dùng nhập: %s
                 Giới hạn người dùng tự khai báo: %s
                 Camera hướng: %s
                 """.formatted(AiPromptSanitizer.sanitize(exercise.getName(), 160), AiPromptSanitizer.sanitize(exercise.getCode(), 80),
                 AiPromptSanitizer.sanitize(exercise.getMuscleGroup(), 80), AiPromptSanitizer.sanitize(exercise.getEquipment(), 120),
                 AiPromptSanitizer.sanitize(exercise.getInstructions(), 1000), AiPromptSanitizer.sanitize(exercise.getSafetyNotes(), 500),
-                AiPromptSanitizer.sanitize(roadmap.getTitle() + " " + roadmap.getOverview(), 700),
+                AiPromptSanitizer.sanitize(formGuidance, 4000),
+                AiPromptSanitizer.sanitize(roadmap == null ? "Không áp dụng (tự tập)" : roadmap.getTitle() + " " + roadmap.getOverview(), 700),
+                AiPromptSanitizer.sanitize(goal == null ? "Không có" : goal, 300),
                 AiPromptSanitizer.sanitize(restrictions, 500), facing);
+    }
+
+    /**
+     * Lấy đoạn tài liệu form tập đã duyệt từ kho tri thức (RAG) để làm căn cứ đánh giá đúng/sai.
+     * Thiếu tài liệu hoặc lỗi truy hồi không được chặn buổi tập: trả chuỗi rỗng và tiếp tục.
+     */
+    @Transactional(readOnly = true)
+    public GymFormGuideResponse formGuide(Long userId, String exerciseCode) {
+        ExerciseCatalog exercise = exerciseRepository.findByCodeAndActiveTrue(exerciseCode)
+                .orElseThrow(() -> new EntityNotFoundException("Không tìm thấy bài tập."));
+        List<String> blocked = ExerciseSafety.blockedBy(exercise, userDiseaseCodes(userId));
+        if (!blocked.isEmpty()) throw new IllegalArgumentException("Bài tập \"" + exercise.getName()
+                + "\" không phù hợp với bệnh lý của bạn (" + String.join(", ", diseaseNames(blocked)) + "). Hãy chọn bài khác.");
+        List<String> checklist = exercise.getInstructions() == null ? List.of() : exercise.getInstructions().lines()
+                .map(String::trim).filter(line -> !line.isBlank()).limit(8).toList();
+        List<String> safety = exercise.getSafetyNotes() == null ? List.of() : List.of(exercise.getSafetyNotes());
+        List<GymFormGuideResponse.Source> sources = new ArrayList<>();
+        if (knowledgeRetriever != null) {
+            try {
+                knowledgeRetriever.retrieve(exercise.getName() + " " + exercise.getMuscleGroup() + " tư thế form kỹ thuật", health_assistant.module.knowledge.entity.KnowledgeModule.TRAINING)
+                        .forEach(match -> sources.add(new GymFormGuideResponse.Source(
+                                match.chunk().getDocument().getId(), match.chunk().getDocument().getTitle())));
+            } catch (RuntimeException exception) {
+                log.warn("Gym form guide retrieval failed ({})", exception.getClass().getSimpleName());
+            }
+        }
+        return new GymFormGuideResponse(exercise.getCode(), exercise.getName(), checklist, safety,
+                sources.stream().distinct().limit(4).toList());
+    }
+
+    private String formGuidance(ExerciseCatalog exercise) {        if (knowledgeRetriever == null) return "";
+        try {
+            List<KnowledgeRetriever.Match> matches = knowledgeRetriever.retrieve(
+                    exercise.getName() + " " + exercise.getMuscleGroup() + " " + exercise.getEquipment() + " tư thế form kỹ thuật",
+                    health_assistant.module.knowledge.entity.KnowledgeModule.TRAINING);
+            return matches.stream().map(match -> match.chunk().getContent())
+                    .reduce((left, right) -> left + "\n\n" + right).orElse("");
+        } catch (RuntimeException exception) {
+            log.warn("Gym form knowledge retrieval failed ({})", exception.getClass().getSimpleName());
+            return "";
+        }
     }
 
     private JsonNode schema() {
@@ -261,6 +329,11 @@ public class GymWorkoutService {
     private RoadmapPlanSlot ownedSlotForUpdate(Long roadmapId, Long slotId) {
         return slotRepository.findByIdAndRoadmapIdForUpdate(slotId, roadmapId)
                 .orElseThrow(() -> new EntityNotFoundException("Không tìm thấy khung tập của lộ trình."));
+    }
+
+    /** Buổi tập có thể độc lập (tự tập qua camera) hoặc gắn khung giờ của Lộ trình. */
+    private RoadmapPlanSlot optionalOwnedSlotForUpdate(Long roadmapId, Long slotId) {
+        return roadmapId == null && slotId == null ? null : ownedSlotForUpdate(roadmapId, slotId);
     }
 
     private WorkoutSession lockOwnedSession(Long userId, Long sessionId) {

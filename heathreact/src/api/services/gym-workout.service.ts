@@ -50,6 +50,13 @@ export interface GymPoseFeedback {
   analyzedAt: string;
   analysesRemaining: number;
 }
+export interface GymFormGuide {
+  exerciseCode: string;
+  exerciseName: string;
+  checklist: string[];
+  safetyNotes: string[];
+  sources: { documentId: number; title: string }[];
+}
 export interface FeatureAccess { featureCode: string; enabled: boolean }
 export interface CameraPhotoAsset { uri: string; mimeType?: string | null; fileName?: string | null; file?: File | null }
 
@@ -57,7 +64,13 @@ export const gymWorkoutService = {
   exercises: () => apiClient.request<ExerciseGuide[]>(`${apiVersion}/workout/gym/exercises`),
   exerciseOptions: () => apiClient.request<GymExerciseOptions>(`${apiVersion}/workout/gym/exercises/options`),
   premiumAccess: () => apiClient.request<FeatureAccess>(`${apiVersion}/features/access?featureCode=AI_GYM_CAMERA`),
-  start: (roadmapId: number, planSlotId: number, exerciseCode: string) =>
+  formGuide: (exerciseCode: string) =>
+    apiClient.request<GymFormGuide>(`${apiVersion}/workout/gym/exercises/${encodeURIComponent(exerciseCode)}/form-guide`),
+  /** Tự tập qua camera: không cần Lộ trình (roadmapId/planSlotId bỏ trống). */
+  startFree: (exerciseCode: string, goal?: string) =>
+    apiClient.request<GymWorkoutSession>(`${apiVersion}/workout/gym/sessions`, { method: 'POST', body: JSON.stringify({ exerciseCode, goal: goal?.trim() || undefined }) }),
+  /** Tập theo khung giờ của Lộ trình. */
+  startFromRoadmap: (roadmapId: number, planSlotId: number, exerciseCode: string) =>
     apiClient.request<GymWorkoutSession>(`${apiVersion}/workout/gym/sessions`, { method: 'POST', body: JSON.stringify({ roadmapId, planSlotId, exerciseCode }) }),
   analyzePhoto: async (sessionId: number, asset: CameraPhotoAsset, facing: 'front' | 'back') => {
     const form = new FormData();

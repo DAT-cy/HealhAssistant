@@ -203,6 +203,18 @@ export interface PlanReschedulePreview {
   expiresAt: string;
   appliedRoadmapId: number | null;
 }
+/** weeklyPlan / safetyNotes lưu dạng JSON string; đọc an toàn cho cả hai kiểu. */
+function parseJsonList(value: string | null | undefined): string[] {
+  if (!value) return [];
+  try {
+    const parsed: unknown = JSON.parse(value);
+    if (Array.isArray(parsed)) return parsed.filter((item): item is string => typeof item === 'string' && item.trim().length > 0);
+  } catch {
+    // Không phải JSON -> tách theo dòng.
+  }
+  return value.split('\n').map((line) => line.trim()).filter(Boolean);
+}
+
 export const coachService = {
   roadmap: (body: RoadmapRequest) => apiClient.request<GeminiRoadmapResponse>(`${apiVersion}/coach/roadmap`, { method: 'POST', body: JSON.stringify(body), ai: true }),
   /** Mở các phương án bác sĩ đã duyệt (từ thẻ yêu cầu bác sĩ). */
@@ -215,6 +227,31 @@ export const coachService = {
   renameDraft: (id: number, title: string) => apiClient.request<RoadmapRecord>(`${apiVersion}/coach/roadmaps/draft/${id}`, { method: 'PATCH', body: JSON.stringify({ title }) }),
   deleteDraft: (id: number) => apiClient.request<boolean>(`${apiVersion}/coach/roadmaps/draft/${id}`, { method: 'DELETE' }),
   active: () => apiClient.request<ActiveRoadmap>(`${apiVersion}/coach/roadmaps/active`),
+  /**
+   * Lộ trình đang hoạt động, có fallback về bản ghi mới nhất trong lịch sử.
+   * API "active" chỉ trả về bản ghi có status = ACTIVE / REBUILD_REQUIRED; lộ trình
+   * tạo từ dữ liệu cũ có thể thiếu status nên sẽ bị 404. Trong trường hợp đó
+   * frontend vẫn cần hiển thị được chi tiết, nên ta tự lấy bản ghi mới nhất.
+   */
+  activeWithFallback: async (): Promise<ActiveRoadmap | null> => {
+    try {
+      return await apiClient.request<ActiveRoadmap>(`${apiVersion}/coach/roadmaps/active`);
+    } catch (error) {
+      const status = (error as { status?: number })?.status;
+      if (status !== 404) throw error;
+      const records = await apiClient.request<RoadmapRecord[]>(`${apiVersion}/coach/roadmaps/me`);
+      const fallback = records
+        .filter((item) => item.status !== 'DRAFT' && item.source !== 'user-draft')
+        .sort((a, b) => (b.createdAt > a.createdAt ? 1 : -1))[0];
+      if (!fallback) return null;
+      const weeks = parseJsonList(fallback.weeklyPlan);
+      return {
+        ...fallback,
+        startDate: fallback.startDate ?? fallback.createdAt.slice(0, 10),
+        durationWeeks: fallback.durationWeeks ?? weeks.length,
+      } as ActiveRoadmap;
+    }
+  },
   history: () => apiClient.request<RoadmapRecord[]>(`${apiVersion}/coach/roadmaps/me`),
   getRoadmap: (id: number) => apiClient.request<RoadmapRecord>(`${apiVersion}/coach/roadmaps/${id}`),
   evaluateAdjustment: () => apiClient.request<AdjustmentEvaluation>(`${apiVersion}/plan-adjustments/evaluate`, { method: 'POST' }),

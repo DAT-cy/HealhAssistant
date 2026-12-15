@@ -4,14 +4,14 @@ import { ActivityIndicator, StyleSheet, Text, TextInput, View } from 'react-nati
 import type { DoctorReviewRequest } from '@/api/services/doctor.service';
 import Card from '@/components/ui/Card';
 import { Pressable } from '@/components/ui/Pressable';
-import { palette } from '@/theme/tokens';
+import { colors, palette } from '@/theme/tokens';
 import { isOpenReview, pickUserRequest, revisionStalled, userReviewView } from '@/utils/doctorReview';
 
 const TONES = {
-  info: { color: palette.primary, bg: palette.primarySoft, icon: 'time-outline' },
-  warning: { color: '#B45309', bg: palette.warningSoft, icon: 'alert-circle-outline' },
-  success: { color: palette.success, bg: palette.successSoft, icon: 'checkmark-circle-outline' },
-  danger: { color: palette.danger, bg: palette.dangerLight, icon: 'medkit-outline' },
+  info: { color: colors.primary, bg: colors.primarySoft, icon: 'time-outline' },
+  warning: { color: '#B58444', bg: colors.warningSoft, icon: 'alert-circle-outline' },
+  success: { color: colors.success, bg: colors.successSoft, icon: 'checkmark-circle-outline' },
+  danger: { color: colors.error, bg: colors.errorSoft, icon: 'medkit-outline' },
 } as const;
 
 function formatDate(value: string | null) {
@@ -31,12 +31,14 @@ interface Props {
   replying?: boolean;
   /** Mở các phương án bác sĩ đã duyệt để chọn và kích hoạt. */
   onOpenApproved?: (requestId: number) => void;
+  /** Mở trang chi tiết phương án AI (kể cả chưa được bác sĩ duyệt). */
+  onOpenDetail?: (requestId: number) => void;
   /** AI chưa điều chỉnh xong sau "Yêu cầu sửa" → người dùng bấm thử lại. */
   onRetryRevision?: (requestId: number) => void;
   retryingRevision?: boolean;
 }
 
-export default function DoctorRequestStatusCard({ requests, onReply, replying = false, onOpenApproved, onRetryRevision, retryingRevision = false }: Props) {
+export default function DoctorRequestStatusCard({ requests, onReply, replying = false, onOpenApproved, onOpenDetail, onRetryRevision, retryingRevision = false }: Props) {
   const [reply, setReply] = useState('');
   const request = pickUserRequest(requests);
   if (!request) return null;
@@ -45,6 +47,8 @@ export default function DoctorRequestStatusCard({ requests, onReply, replying = 
   const view = stalled ? { ...baseView, message: 'AI chưa điều chỉnh xong phương án theo góp ý của bác sĩ (có thể do hệ thống AI đang bận). Bấm "Thử lại" để AI tính lại.' } : baseView;
   const canReply = request.status === 'NEED_MORE_INFO' && !!onReply;
   const canApply = request.status === 'COMPLETED' && !request.appliedAt && !!request.aiPlan?.length && !!onOpenApproved;
+  // Phương án AI luôn xem được, kể cả khi bác sĩ chưa duyệt.
+  const canViewDetail = !!request.aiPlan?.length && !!onOpenDetail;
   const submitReply = async () => {
     const message = reply.trim();
     if (!message || !onReply) return;
@@ -78,7 +82,7 @@ export default function DoctorRequestStatusCard({ requests, onReply, replying = 
             value={reply}
             onChangeText={setReply}
             placeholder="Trả lời bác sĩ (thuốc đang dùng, triệu chứng, chỉ số…)"
-            placeholderTextColor={palette.textMuted}
+            placeholderTextColor={colors.textSecondary}
             multiline
             maxLength={3000}
             style={styles.replyInput}
@@ -92,6 +96,11 @@ export default function DoctorRequestStatusCard({ requests, onReply, replying = 
       {stalled ? (
         <Pressable testID="retry-revision" onPress={() => onRetryRevision!(request.id)} disabled={retryingRevision} accessibilityRole="button" style={[styles.replyButton, retryingRevision && styles.dim]}>
           {retryingRevision ? <ActivityIndicator color="#FFFFFF" /> : <Text style={styles.replyButtonText}>Thử lại</Text>}
+        </Pressable>
+      ) : null}
+      {canViewDetail ? (
+        <Pressable testID="open-plan-detail" onPress={() => onOpenDetail!(request.id)} accessibilityRole="button" style={[styles.replyButton, styles.secondaryButton]}>
+          <Text style={styles.secondaryButtonText}>Xem chi tiết phương án{request.status === 'COMPLETED' ? ' đã duyệt' : ' đang chờ duyệt'}</Text>
         </Pressable>
       ) : null}
       {canApply ? (
@@ -111,15 +120,17 @@ const styles = StyleSheet.create({
   header: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   icon: { width: 34, height: 34, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
   eyebrow: { fontSize: 10, fontWeight: '800', letterSpacing: 0.5 },
-  title: { marginTop: 3, color: palette.text, fontSize: 15, fontWeight: '800' },
-  message: { color: palette.text, fontSize: 12, lineHeight: 18 },
-  meta: { color: palette.textMuted, fontSize: 11, lineHeight: 16 },
-  note: { gap: 3, padding: 10, borderRadius: 10, backgroundColor: palette.surfaceRaised },
-  noteLabel: { color: palette.textMuted, fontSize: 10, fontWeight: '800', letterSpacing: 0.4 },
-  noteText: { color: palette.text, fontSize: 13, lineHeight: 19 },
+  title: { marginTop: 3, color: colors.textPrimary, fontSize: 15, fontWeight: '800' },
+  message: { color: colors.textPrimary, fontSize: 12, lineHeight: 18 },
+  meta: { color: colors.textSecondary, fontSize: 11, lineHeight: 16 },
+  note: { gap: 3, padding: 10, borderRadius: 10, backgroundColor: colors.surfaceRaised },
+  noteLabel: { color: colors.textSecondary, fontSize: 10, fontWeight: '800', letterSpacing: 0.4 },
+  noteText: { color: colors.textPrimary, fontSize: 13, lineHeight: 19 },
   replyBox: { gap: 8 },
-  replyInput: { minHeight: 70, padding: 10, borderRadius: 10, borderWidth: 1, borderColor: palette.border, color: palette.text, fontSize: 13, textAlignVertical: 'top' },
-  replyButton: { alignItems: 'center', justifyContent: 'center', height: 40, borderRadius: 10, backgroundColor: palette.primary },
+  replyInput: { minHeight: 70, padding: 10, borderRadius: 10, borderWidth: 1, borderColor: colors.border, color: colors.textPrimary, fontSize: 13, textAlignVertical: 'top' },
+  replyButton: { alignItems: 'center', justifyContent: 'center', height: 40, borderRadius: 10, backgroundColor: colors.primary },
   replyButtonText: { color: '#FFFFFF', fontSize: 13, fontWeight: '800' },
+  secondaryButton: { backgroundColor: colors.primarySoft },
+  secondaryButtonText: { color: colors.primary, fontSize: 13, fontWeight: '800' },
   dim: { opacity: 0.5 },
 });

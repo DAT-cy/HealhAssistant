@@ -1,17 +1,31 @@
 import { Ionicons } from '@expo/vector-icons';
 import * as DocumentPicker from 'expo-document-picker';
-import React, { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, Alert, Text, TextInput, View } from 'react-native';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  ActivityIndicator,
+  Alert,
+  KeyboardAvoidingView,
+  Platform,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
 import { Pressable } from '@/components/ui/Pressable';
 import Screen from '@/components/ui/Screen';
 import Card from '@/components/ui/Card';
+import SoftCard from '@/components/ui/SoftCard';
+import Badge from '@/components/ui/Badge';
+import TypingIndicator from '@/components/ui/TypingIndicator';
+import { AppInput } from '@/components/ui/AppInput';
 import { ApiError } from '@/api/client';
 import { PersonalDocument, PersonalProfileInput, personalAssistantService } from '@/api/services/personal-assistant.service';
 import { chatService, CoachChatMessage, CoachChatThread } from '@/api/services/chat.service';
 import { coachService, PlanReschedulePreview } from '@/api/services/coach.service';
-import { palette } from '@/theme/tokens';
+import { colors, radius, screenPadding, spacing, typography } from '@/theme/tokens';
 
-type Tab = 'profile' | 'documents' | 'chat';
+type Tab = 'chat' | 'documents' | 'profile';
 const emptyProfile: PersonalProfileInput = {
   fitnessGoal: '', currentCondition: '', fitnessLevel: '', dietPreferences: '', dailyRoutine: '',
   availableTrainingTime: '', availableEquipment: '', healthLimits: '', personalRules: '', additionalGuidance: '',
@@ -27,6 +41,14 @@ const profileFields: { key: keyof PersonalProfileInput; label: string; placehold
   { key: 'healthLimits', label: 'Giới hạn sức khỏe', placeholder: 'Tùy chọn, chỉ nhập điều cần thiết' },
   { key: 'personalRules', label: 'Nguyên tắc cho trợ lý', placeholder: 'Ví dụ: ưu tiên bài tập tại nhà' },
   { key: 'additionalGuidance', label: 'Hướng dẫn bổ sung', placeholder: 'Thông tin khác bạn muốn trợ lý lưu ý' },
+];
+
+const QUICK_SUGGESTIONS = [
+  'Hôm nay tôi nên tập gì?',
+  'Tạo thực đơn cho tuần này',
+  'Gợi ý bài tập phù hợp',
+  'Cải thiện giấc ngủ của tôi',
+  'Kiểm tra dinh dưỡng của tôi',
 ];
 
 export default function CoachPage() {
@@ -45,6 +67,7 @@ export default function CoachPage() {
   const [docTitle, setDocTitle] = useState('');
   const [docContent, setDocContent] = useState('');
   const [editingId, setEditingId] = useState<number | null>(null);
+  const scrollRef = useRef<ScrollView | null>(null);
 
   const refreshDocuments = useCallback(async () => setDocuments(await personalAssistantService.listDocuments()), []);
   const refreshThreads = useCallback(async () => setThreads(await chatService.threads()), []);
@@ -81,7 +104,7 @@ export default function CoachPage() {
   const saveText = () => run(async () => {
     if (!docTitle.trim()) throw new Error('Nhập tiêu đề tài liệu.');
     const editingDocument = documents.find(item => item.id === editingId);
-    if (editingDocument?.sourceType === 'PDF') await personalAssistantService.updateMetadata(editingId!, docTitle.trim(), editingDocument.description || '');
+    if (editingDocument?.sourceType === 'PDF') await personalAssistantService.updateMetadata(editingDocument.id, docTitle.trim(), editingDocument.description || '');
     else if (!docContent.trim()) throw new Error('Nhập nội dung tài liệu.');
     else if (editingId) await personalAssistantService.updateText(editingId, docTitle.trim(), docContent.trim());
     else await personalAssistantService.createText(docTitle.trim(), docContent.trim());
@@ -146,52 +169,331 @@ export default function CoachPage() {
     setProposal(result); setNotice('Đã từ chối đề xuất; lịch không thay đổi.');
   });
 
-  const input = (label: string, value: string, onChangeText: (text: string) => void, placeholder: string, multiline = false) => (
-    <View key={label} style={{ gap: 6 }}><Text style={{ color: palette.text, fontSize: 13, fontWeight: '700' }}>{label}</Text>
-      <TextInput value={value} onChangeText={onChangeText} placeholder={placeholder} placeholderTextColor={palette.textMuted} multiline={multiline}
-        style={{ color: palette.text, backgroundColor: palette.surface, borderWidth: 1, borderColor: palette.border, borderRadius: 8, padding: 11, minHeight: multiline ? 76 : 44, textAlignVertical: multiline ? 'top' : 'center' }} />
-    </View>
-  );
-  const button = (label: string, action: () => void, icon: keyof typeof Ionicons.glyphMap, secondary = false) => (
-    <Pressable onPress={action} disabled={busy} accessibilityRole="button" style={{ flexDirection: 'row', gap: 7, alignItems: 'center', justifyContent: 'center', minHeight: 42, paddingHorizontal: 12, backgroundColor: secondary ? palette.surfaceRaised : palette.primary, borderRadius: 8, opacity: busy ? 0.6 : 1 }}>
-      <Ionicons name={icon} size={17} color={secondary ? palette.text : palette.textInverse} /><Text style={{ color: secondary ? palette.text : palette.textInverse, fontWeight: '700' }}>{label}</Text>
-    </Pressable>
-  );
-  const statusColor = (status: PersonalDocument['status']) => status === 'COMPLETED' ? palette.success : status === 'FAILED' ? palette.danger : palette.warning;
+  const statusColor = (status: PersonalDocument['status']) => status === 'COMPLETED' ? colors.success : status === 'FAILED' ? colors.error : colors.warning;
 
-  return <Screen title="AI Coach" subtitle="Chat, hồ sơ và tài liệu cá nhân" showBack>
-    <View style={{ flexDirection: 'row', backgroundColor: palette.surfaceRaised, padding: 4, borderRadius: 8, gap: 3 }}>
-      {([['chat', 'Chat'], ['documents', 'Tài liệu'], ['profile', 'Hồ sơ']] as const).map(([key, label]) => <Pressable key={key} onPress={() => setTab(key)} style={{ flex: 1, minHeight: 38, alignItems: 'center', justifyContent: 'center', borderRadius: 6, backgroundColor: tab === key ? palette.surface : 'transparent' }}><Text style={{ color: tab === key ? palette.text : palette.textMuted, fontWeight: '700' }}>{label}</Text></Pressable>)}
+  return (
+    <Screen title="AI Coach" subtitle="Trợ lý có ngữ cảnh riêng cho bạn" activeTab="Coach">
+      {/* Segmented control */}
+      <View style={styles.segmented}>
+        {([['chat', 'Chat'], ['documents', 'Tài liệu'], ['profile', 'Hồ sơ']] as const).map(([key, label]) => (
+          <Pressable
+            key={key}
+            onPress={() => setTab(key)}
+            style={({ pressed }) => [styles.segment, tab === key && styles.segmentActive, pressed && styles.pressed]}
+            accessibilityRole="tab"
+            accessibilityState={{ selected: tab === key }}
+          >
+            <Text style={[styles.segmentText, tab === key && styles.segmentTextActive]}>{label}</Text>
+          </Pressable>
+        ))}
+      </View>
+
+      {error ? <View style={[styles.notice, { backgroundColor: colors.errorSoft }]}><Ionicons name="alert-circle-outline" size={16} color={colors.error} /><Text style={[styles.noticeText, { color: colors.error }]}>{error}</Text></View> : null}
+      {notice ? <View style={[styles.notice, { backgroundColor: colors.successSoft }]}><Ionicons name="checkmark-circle-outline" size={16} color={colors.success} /><Text style={[styles.noticeText, { color: colors.success }]}>{notice}</Text></View> : null}
+
+      {tab === 'profile' ? (
+        <>
+          <SoftCard tone="ai">
+            <View style={styles.aiHeader}>
+              <View style={styles.aiIcon}><Ionicons name="sparkles" size={17} color={colors.aiAccent} /></View>
+              <View style={styles.aiHeaderCopy}>
+                <Text style={styles.aiTitle}>Hồ sơ cá nhân</Text>
+                <Text style={styles.aiMeta}>Chỉ nhập thông tin cần thiết. Giới hạn và nguyên tắc cá nhân không thể ghi đè hướng dẫn an toàn.</Text>
+              </View>
+            </View>
+          </SoftCard>
+          <Card>
+            <View style={{ gap: spacing.md }}>
+              {profileFields.map(field => (
+                <AppInput
+                  key={field.key}
+                  label={field.label + (field.required ? ' *' : '')}
+                  value={profile[field.key] || ''}
+                  onChangeText={value => setProfile(current => ({ ...current, [field.key]: value }))}
+                  placeholder={field.placeholder}
+                  multiline
+                />
+              ))}
+              <Pressable
+                onPress={() => void saveProfile()}
+                disabled={busy}
+                accessibilityRole="button"
+                style={({ pressed }) => [styles.primaryButton, pressed && styles.pressed, busy && styles.disabled]}
+              >
+                {busy ? <ActivityIndicator size="small" color={colors.textInverse} /> : <Text style={styles.primaryButtonText}>Lưu hồ sơ</Text>}
+              </Pressable>
+            </View>
+          </Card>
+        </>
+      ) : null}
+
+      {tab === 'documents' ? (
+        <>
+          <Card>
+            <Text style={styles.cardTitle}>Thêm tài liệu</Text>
+            <View style={{ gap: spacing.md, marginTop: spacing.md }}>
+              <AppInput label="Tiêu đề" value={docTitle} onChangeText={setDocTitle} placeholder="Tên tài liệu" />
+              {documents.find(item => item.id === editingId)?.sourceType !== 'PDF' ? (
+                <AppInput label="Nội dung dạng text" value={docContent} onChangeText={setDocContent} placeholder="Nhập hướng dẫn, mục tiêu hoặc nội dung cần tham chiếu" multiline />
+              ) : (
+                <Text style={styles.hint}>PDF chỉ hỗ trợ cập nhật tiêu đề; để thay nội dung hãy xóa và tải lại file.</Text>
+              )}
+              <View style={styles.rowWrap}>
+                <Pressable onPress={() => void saveText()} disabled={busy} style={({ pressed }) => [styles.primaryButton, styles.flexButton, pressed && styles.pressed, busy && styles.disabled]}>
+                  <Text style={styles.primaryButtonText}>{editingId ? 'Lưu thay đổi' : 'Lưu text'}</Text>
+                </Pressable>
+                <Pressable onPress={() => void uploadPdf()} disabled={busy} style={({ pressed }) => [styles.secondaryButton, styles.flexButton, pressed && styles.pressed, busy && styles.disabled]}>
+                  <Ionicons name="document-attach-outline" size={17} color={colors.textPrimary} />
+                  <Text style={styles.secondaryButtonText}>Chọn PDF</Text>
+                </Pressable>
+                {editingId ? (
+                  <Pressable onPress={() => { setEditingId(null); setDocTitle(''); setDocContent(''); }} style={({ pressed }) => [styles.secondaryButton, pressed && styles.pressed]}>
+                    <Text style={styles.secondaryButtonText}>Hủy sửa</Text>
+                  </Pressable>
+                ) : null}
+              </View>
+              <Text style={styles.hint}>PDF tối đa 5 MB. File được lưu trong vùng runtime riêng của tài khoản; PDF scan chưa hỗ trợ OCR.</Text>
+            </View>
+          </Card>
+          <Text style={styles.sectionLabel}>Tài liệu của bạn ({documents.length})</Text>
+          {documents.length === 0 ? <Card><Text style={styles.hint}>Chưa có tài liệu.</Text></Card> : documents.map(item => (
+            <Card key={item.id}>
+              <View style={styles.docHeader}>
+                <View style={styles.docCopy}>
+                  <Text style={styles.docTitle}>{item.title}</Text>
+                  <Text style={styles.docMeta}>{item.sourceType} · {item.chunkCount} đoạn</Text>
+                </View>
+                <Badge label={item.status} tone={item.status === 'COMPLETED' ? 'success' : item.status === 'FAILED' ? 'danger' : 'warning'} />
+              </View>
+              {item.processingError ? <Text style={styles.docError}>{item.processingError}</Text> : null}
+              <View style={[styles.rowWrap, { marginTop: spacing.md }]}>
+                <Pressable onPress={() => void editText(item)} style={({ pressed }) => [styles.secondaryButton, styles.flexButton, pressed && styles.pressed]}>
+                  <Text style={styles.secondaryButtonText}>{item.sourceType === 'TEXT' ? 'Sửa nội dung' : 'Sửa tiêu đề'}</Text>
+                </Pressable>
+                {item.status === 'FAILED' ? (
+                  <Pressable onPress={() => void retryDocument(item.id)} style={({ pressed }) => [styles.secondaryButton, styles.flexButton, pressed && styles.pressed]}>
+                    <Text style={styles.secondaryButtonText}>Thử lại</Text>
+                  </Pressable>
+                ) : null}
+                <Pressable onPress={() => removeDocument(item)} style={({ pressed }) => [styles.dangerButton, pressed && styles.pressed]}>
+                  <Text style={styles.dangerButtonText}>Xóa</Text>
+                </Pressable>
+              </View>
+            </Card>
+          ))}
+        </>
+      ) : null}
+
+      {tab === 'chat' ? (
+        <>
+          {/* AI welcome card */}
+          <SoftCard tone="ai">
+            <View style={styles.aiHeader}>
+              <View style={styles.aiIcon}><Ionicons name="sparkles" size={17} color={colors.aiAccent} /></View>
+              <View style={styles.aiHeaderCopy}>
+                <Text style={styles.aiTitle}>Tư vấn có ngữ cảnh riêng</Text>
+                <Text style={styles.aiMeta}>Trợ lý tìm trong hồ sơ và tài liệu của bạn trước, sau đó mới tham khảo Knowledge Base chung.</Text>
+              </View>
+            </View>
+          </SoftCard>
+
+          <View style={styles.rowWrap}>
+            <Pressable onPress={newThread} style={({ pressed }) => [styles.secondaryButton, styles.flexButton, pressed && styles.pressed]}>
+              <Ionicons name="add" size={17} color={colors.textPrimary} />
+              <Text style={styles.secondaryButtonText}>Hội thoại mới</Text>
+            </Pressable>
+            {threadId ? (
+              <Pressable onPress={deleteCurrentThread} style={({ pressed }) => [styles.dangerButton, pressed && styles.pressed]}>
+                <Text style={styles.dangerButtonText}>Xóa hội thoại</Text>
+              </Pressable>
+            ) : null}
+          </View>
+
+          {threads.length ? (
+            <Card>
+              <Text style={styles.cardTitle}>Hội thoại gần đây</Text>
+              <View style={{ gap: 4, marginTop: spacing.sm }}>
+                {threads.slice(0, 5).map(thread => (
+                  <Pressable key={thread.threadId} onPress={() => void openThread(thread)} style={({ pressed }) => [styles.threadRow, pressed && styles.pressed]}>
+                    <Ionicons name="chatbubble-ellipses-outline" size={15} color={threadId === thread.threadId ? colors.primary : colors.textTertiary} />
+                    <Text numberOfLines={1} style={[styles.threadText, threadId === thread.threadId && { color: colors.primary }]}>{thread.lastMessage}</Text>
+                  </Pressable>
+                ))}
+              </View>
+            </Card>
+          ) : null}
+
+          {messages.length === 0 ? (
+            <Card>
+              <Text style={styles.cardTitle}>Gợi ý câu hỏi</Text>
+              <View style={{ gap: spacing.sm, marginTop: spacing.md }}>
+                {QUICK_SUGGESTIONS.map(question => (
+                  <Pressable key={question} onPress={() => fillSuggestion(question)} style={({ pressed }) => [styles.suggestion, pressed && styles.pressed]}>
+                    <Ionicons name="arrow-forward-circle-outline" size={17} color={colors.aiAccent} />
+                    <Text style={styles.suggestionText}>{question}</Text>
+                  </Pressable>
+                ))}
+              </View>
+            </Card>
+          ) : null}
+
+          {/* Chat messages */}
+          {messages.map(item => {
+            const isUser = item.role === 'USER';
+            return (
+              <View key={item.id} style={[styles.bubbleRow, isUser && styles.bubbleRowUser]}>
+                {!isUser ? (
+                  <View style={styles.botAvatar}>
+                    <Ionicons name="sparkles" size={14} color={colors.aiAccent} />
+                  </View>
+                ) : null}
+                <View style={[styles.bubble, isUser ? styles.bubbleUser : styles.bubbleBot]}>
+                  <Text style={styles.bubbleLabel}>{isUser ? 'Bạn' : 'Trợ lý AI'}</Text>
+                  <Text style={[styles.bubbleText, isUser && styles.bubbleTextUser]}>{item.message}</Text>
+                  {item.sources?.length || item.references?.length ? (
+                    <View style={styles.sourceBox}>
+                      <Text style={styles.sourceTitle}>Nguồn đã truy xuất</Text>
+                      {item.sources?.map((source, idx) => (
+                        <Text key={`${source.documentId}-${source.chunkIndex}-${idx}`} style={styles.sourceText}>
+                          {source.sourceType === 'PERSONAL_DOCUMENT' ? 'Tài liệu cá nhân' : 'Knowledge Base'}: {source.title} · đoạn {source.chunkIndex + 1}
+                        </Text>
+                      ))}
+                      {item.references?.map((source, idx) => (
+                        <Text key={`ref-${source.title}-${idx}`} style={styles.sourceText}>
+                          {source.title}{source.organization ? ` · ${source.organization}` : ''}{source.chunk ? ` · đoạn ${source.chunk}` : ''}
+                        </Text>
+                      ))}
+                    </View>
+                  ) : null}
+                </View>
+              </View>
+            );
+          })}
+
+          {busy && messages.length ? (
+            <View style={styles.bubbleRow}>
+              <View style={styles.botAvatar}><Ionicons name="sparkles" size={14} color={colors.aiAccent} /></View>
+              <View style={[styles.bubble, styles.bubbleBot]}><TypingIndicator /></View>
+            </View>
+          ) : null}
+
+          {proposal ? (
+            <Card style={styles.proposalCard}>
+              <Text style={styles.cardTitle}>Đề xuất lịch · {proposal.status}</Text>
+              <Text style={styles.proposalSummary}>{proposal.summary}</Text>
+              {proposal.changes.map((change, i) => {
+                const before = beforeSlots[change.slotId];
+                return (
+                  <View key={`${change.slotId}-${i}`} style={styles.changeRow}>
+                    <Text style={styles.changeBefore}>
+                      Trước: {before ? `${before.activity} · ${before.sessionPeriod} ${before.startTime}-${before.endTime}` : `Hoạt động #${change.slotId}`}
+                    </Text>
+                    <Text style={styles.changeAfter}>
+                      Sau: {change.action === 'CANCEL' ? 'Hủy hoạt động' : `${change.activity} · ${change.sessionPeriod} ${change.startTime}-${change.endTime}`}
+                    </Text>
+                    <Text style={styles.changeReason}>{change.reason}</Text>
     </View>
-    {busy ? <ActivityIndicator color={palette.primary} /> : null}
-    {error ? <Text accessibilityLiveRegion="polite" style={{ color: palette.danger }}>{error}</Text> : null}
-    {notice ? <Text accessibilityLiveRegion="polite" style={{ color: palette.success }}>{notice}</Text> : null}
-    {tab === 'profile' ? <>
-      <Card><Text style={{ color: palette.text, fontWeight: '800', fontSize: 16 }}>Hồ sơ cá nhân</Text><Text style={{ color: palette.textMuted, lineHeight: 20, marginTop: 5 }}>Chỉ nhập thông tin cần thiết. Các giới hạn và nguyên tắc cá nhân không thể ghi đè hướng dẫn an toàn.</Text></Card>
-      <Card style={{ gap: 12 }}>{profileFields.map(field => input(field.label + (field.required ? ' *' : ''), profile[field.key] || '', value => setProfile(current => ({ ...current, [field.key]: value })), field.placeholder, true))}{button('Lưu hồ sơ', () => void saveProfile(), 'save')}</Card>
-    </> : null}
-    {tab === 'documents' ? <>
-      <Card style={{ gap: 12 }}><Text style={{ color: palette.text, fontWeight: '800', fontSize: 16 }}>Thêm tài liệu</Text>
-        {input('Tiêu đề', docTitle, setDocTitle, 'Tên tài liệu')}
-        {documents.find(item => item.id === editingId)?.sourceType !== 'PDF' ? input('Nội dung dạng text', docContent, setDocContent, 'Nhập hướng dẫn, mục tiêu hoặc nội dung cần tham chiếu', true) : <Text style={{ color: palette.textMuted }}>PDF chỉ hỗ trợ cập nhật tiêu đề; để thay nội dung hãy xóa và tải lại file.</Text>}
-        <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>{button(editingId ? 'Lưu thay đổi' : 'Lưu text', () => void saveText(), 'save')}{button('Chọn PDF', () => void uploadPdf(), 'document-attach', true)}{editingId ? button('Hủy sửa', () => { setEditingId(null); setDocTitle(''); setDocContent(''); }, 'close', true) : null}</View>
-        <Text style={{ color: palette.textMuted, fontSize: 12 }}>PDF tối đa 5 MB. File được lưu trong vùng runtime riêng của tài khoản; PDF scan chưa hỗ trợ OCR.</Text>
-      </Card>
-      <Text style={{ color: palette.text, fontWeight: '800', fontSize: 16 }}>Tài liệu của bạn ({documents.length})</Text>
-      {documents.length === 0 ? <Text style={{ color: palette.textMuted }}>Chưa có tài liệu.</Text> : documents.map(item => <Card key={item.id} style={{ gap: 8 }}>
-        <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 8 }}><View style={{ flex: 1 }}><Text style={{ color: palette.text, fontWeight: '700' }}>{item.title}</Text><Text style={{ color: palette.textMuted, fontSize: 12, marginTop: 4 }}>{item.sourceType} · {item.chunkCount} đoạn</Text></View><Text style={{ color: statusColor(item.status), fontSize: 12, fontWeight: '800' }}>{item.status}</Text></View>
-        {item.processingError ? <Text style={{ color: palette.danger, fontSize: 12 }}>{item.processingError}</Text> : null}
-        <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>{button(item.sourceType === 'TEXT' ? 'Sửa nội dung' : 'Sửa tiêu đề', () => void editText(item), 'create-outline', true)}{item.status === 'FAILED' ? button('Thử lại', () => void retryDocument(item.id), 'refresh', true) : null}{button('Xóa', () => removeDocument(item), 'trash-outline', true)}</View>
-      </Card>)}
-    </> : null}
-    {tab === 'chat' ? <>
-      <Card><View style={{ flexDirection: 'row', gap: 10 }}><Ionicons name="sparkles" size={20} color={palette.primary} /><View style={{ flex: 1 }}><Text style={{ color: palette.text, fontWeight: '700' }}>Tư vấn có ngữ cảnh riêng</Text><Text style={{ color: palette.textMuted, lineHeight: 19, marginTop: 4 }}>Trợ lý tìm trong hồ sơ và tài liệu của bạn trước, sau đó mới tham khảo Knowledge Base chung.</Text></View></View></Card>
-      <View style={{ flexDirection: 'row', gap: 8 }}>{button('Hội thoại mới', newThread, 'add')}{threadId ? button('Xóa hội thoại', deleteCurrentThread, 'trash-outline', true) : null}</View>
-      {threads.length ? <Card style={{ gap: 8 }}><Text style={{ color: palette.text, fontWeight: '700' }}>Hội thoại gần đây</Text>{threads.slice(0, 5).map(thread => <Pressable key={thread.threadId} onPress={() => void openThread(thread)} style={{ paddingVertical: 6 }}><Text numberOfLines={1} style={{ color: threadId === thread.threadId ? palette.primary : palette.text }}>{thread.lastMessage}</Text></Pressable>)}</Card> : null}
-      {messages.length === 0 ? <Card style={{ gap: 9 }}><Text style={{ color: palette.text, fontWeight: '700' }}>Gợi ý câu hỏi</Text>{['Hôm nay tôi nên tập gì?', 'Tôi bỏ lỡ buổi sáng, lịch chiều có cần đổi không?', 'Món ăn này có phù hợp mục tiêu không?', 'Tôi nên nghỉ hay tiếp tục tập?', 'Đổi gym thành chạy bộ giúp tôi'].map(question => <Pressable key={question} onPress={() => fillSuggestion(question)} style={{ paddingVertical: 7 }}><Text style={{ color: palette.primary }}>{question}</Text></Pressable>)}</Card> : null}
-      {messages.map(item => <Card key={item.id} style={{ backgroundColor: item.role === 'USER' ? palette.accentSoft : palette.surface }}><Text style={{ color: palette.text, fontSize: 12, fontWeight: '800', marginBottom: 5 }}>{item.role === 'USER' ? 'Bạn' : 'Trợ lý'}</Text><Text style={{ color: palette.text, lineHeight: 21 }}>{item.message}</Text>{item.sources?.length || item.references?.length ? <View style={{ marginTop: 10, gap: 6 }}><Text style={{ color: palette.textMuted, fontWeight: '700', fontSize: 12 }}>Nguồn đã truy xuất</Text>{item.sources?.map((source, idx) => <Text key={`${source.documentId}-${source.chunkIndex}-${idx}`} style={{ color: palette.primary, fontSize: 12 }}>{source.sourceType === 'PERSONAL_DOCUMENT' ? 'Tài liệu cá nhân' : 'Knowledge Base'}: {source.title} · đoạn {source.chunkIndex + 1}</Text>)}{item.references?.map((source, idx) => <Text key={`ref-${source.title}-${idx}`} style={{ color: palette.primary, fontSize: 12 }}>{source.title}{source.organization ? ` · ${source.organization}` : ''}{source.chunk ? ` · đoạn ${source.chunk}` : ''}</Text>)}</View> : null}</Card>)}
-      {proposal ? <Card style={{ gap: 8, borderColor: proposal.status === 'PENDING' ? palette.warning : palette.border }}><Text style={{ color: palette.text, fontWeight: '800' }}>Đề xuất lịch · {proposal.status}</Text><Text style={{ color: palette.text }}>{proposal.summary}</Text>{proposal.changes.map((change, i) => { const before = beforeSlots[change.slotId]; return <View key={`${change.slotId}-${i}`} style={{ paddingVertical: 7, borderTopWidth: 1, borderColor: palette.border }}><Text style={{ color: palette.textMuted, fontSize: 12 }}>Trước: {before ? `${before.activity} · ${before.sessionPeriod} ${before.startTime}-${before.endTime}` : `Hoạt động #${change.slotId}`}</Text><Text style={{ color: palette.text, fontWeight: '700', marginTop: 4 }}>Sau: {change.action === 'CANCEL' ? 'Hủy hoạt động' : `${change.activity} · ${change.sessionPeriod} ${change.startTime}-${change.endTime}`}</Text><Text style={{ color: palette.textMuted, fontSize: 12, marginTop: 3 }}>{change.reason}</Text></View>; })}{proposal.safetyNotes.map((note, i) => <Text key={`note-${i}`} style={{ color: palette.warning, fontSize: 12 }}>{note}</Text>)}{proposal.status === 'PENDING' ? <View style={{ flexDirection: 'row', gap: 8 }}>{button('Áp dụng lịch', () => void confirmSchedule(), 'checkmark')}{button('Từ chối', () => void rejectSchedule(), 'close', true)}</View> : null}</Card> : null}
-      <View style={{ flexDirection: 'row', gap: 8, alignItems: 'flex-end' }}><TextInput value={message} onChangeText={setMessage} placeholder="Hỏi về mục tiêu, lịch tập hoặc dinh dưỡng..." placeholderTextColor={palette.textMuted} multiline style={{ flex: 1, maxHeight: 110, color: palette.text, backgroundColor: palette.surface, borderWidth: 1, borderColor: palette.border, borderRadius: 8, padding: 12 }} /><Pressable onPress={() => void send()} disabled={busy || !message.trim()} accessibilityRole="button" accessibilityLabel="Gửi câu hỏi" style={{ width: 46, height: 46, borderRadius: 8, backgroundColor: palette.primary, alignItems: 'center', justifyContent: 'center', opacity: busy || !message.trim() ? 0.5 : 1 }}><Ionicons name="send" size={19} color={palette.textInverse} /></Pressable></View>
-    </> : null}
-  </Screen>;
+  );
+              })}
+              {proposal.safetyNotes.map((note, i) => <Text key={`note-${i}`} style={styles.safetyNote}>{note}</Text>)}
+              {proposal.status === 'PENDING' ? (
+                <View style={styles.rowWrap}>
+                  <Pressable onPress={() => void confirmSchedule()} style={({ pressed }) => [styles.primaryButton, styles.flexButton, pressed && styles.pressed]}>
+                    <Text style={styles.primaryButtonText}>Áp dụng lịch</Text>
+                  </Pressable>
+                  <Pressable onPress={() => void rejectSchedule()} style={({ pressed }) => [styles.secondaryButton, styles.flexButton, pressed && styles.pressed]}>
+                    <Text style={styles.secondaryButtonText}>Từ chối</Text>
+                  </Pressable>
+                </View>
+              ) : null}
+            </Card>
+          ) : null}
+
+          {/* Input */}
+          <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} keyboardVerticalOffset={8}>
+            <View style={styles.composer}>
+              <TextInput
+                value={message}
+                onChangeText={setMessage}
+                placeholder="Hỏi về mục tiêu, lịch tập hoặc dinh dưỡng..."
+                placeholderTextColor={colors.textTertiary}
+                multiline
+                style={styles.composerInput}
+                accessibilityLabel="Nhập câu hỏi cho trợ lý"
+              />
+              <Pressable
+                onPress={() => void send()}
+                disabled={busy || !message.trim()}
+                accessibilityRole="button"
+                accessibilityLabel="Gửi câu hỏi"
+                style={({ pressed }) => [styles.sendButton, (busy || !message.trim()) && styles.disabled, pressed && styles.pressed]}
+              >
+                <Ionicons name="send" size={18} color={colors.textInverse} />
+    </Pressable>
+            </View>
+          </KeyboardAvoidingView>
+        </>
+      ) : null}
+    </Screen>
+  );
 }
+
+const styles = StyleSheet.create({
+  pressed: { opacity: 0.78 },
+  disabled: { opacity: 0.45 },
+  segmented: { flexDirection: 'row', backgroundColor: colors.secondarySoft, padding: 4, borderRadius: radius.lg, gap: 3 },
+  segment: { flex: 1, minHeight: 38, alignItems: 'center', justifyContent: 'center', borderRadius: radius.md },
+  segmentActive: { backgroundColor: colors.surface },
+  segmentText: { ...typography.label, color: colors.textSecondary },
+  segmentTextActive: { color: colors.textPrimary, fontWeight: '700' },
+  notice: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, padding: spacing.md, borderRadius: radius.lg },
+  noticeText: { flex: 1, ...typography.caption, lineHeight: 17 },
+  aiHeader: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.md },
+  aiIcon: { width: 34, height: 34, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surface },
+  aiHeaderCopy: { flex: 1, minWidth: 0 },
+  aiTitle: { ...typography.heading3, color: colors.textPrimary },
+  aiMeta: { ...typography.caption, color: colors.textSecondary, marginTop: 4, lineHeight: 17 },
+  cardTitle: { ...typography.heading3, color: colors.textPrimary },
+  sectionLabel: { ...typography.heading3, color: colors.textPrimary, marginTop: spacing.sm },
+  hint: { ...typography.caption, color: colors.textSecondary, lineHeight: 17 },
+  rowWrap: { flexDirection: 'row', gap: spacing.sm, flexWrap: 'wrap' },
+  flexButton: { flexGrow: 1, flexBasis: '30%' },
+  primaryButton: { minHeight: 46, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7, paddingHorizontal: spacing.lg, borderRadius: radius.lg, backgroundColor: colors.primary },
+  primaryButtonText: { ...typography.label, color: colors.textInverse, fontWeight: '700' },
+  secondaryButton: { minHeight: 46, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7, paddingHorizontal: spacing.lg, borderRadius: radius.lg, backgroundColor: colors.secondarySoft },
+  secondaryButtonText: { ...typography.label, color: colors.textPrimary, fontWeight: '600' },
+  dangerButton: { minHeight: 46, alignItems: 'center', justifyContent: 'center', gap: 7, paddingHorizontal: spacing.lg, borderRadius: radius.lg, backgroundColor: colors.errorSoft },
+  dangerButtonText: { ...typography.label, color: colors.error, fontWeight: '600' },
+  threadRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingVertical: 7 },
+  threadText: { flex: 1, ...typography.body, color: colors.textPrimary },
+  suggestion: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, minHeight: 44, paddingHorizontal: spacing.md, borderRadius: radius.md, backgroundColor: colors.surface },
+  suggestionText: { flex: 1, ...typography.body, color: colors.aiAccent },
+  bubbleRow: { flexDirection: 'row', alignItems: 'flex-end', gap: spacing.sm },
+  bubbleRowUser: { justifyContent: 'flex-end' },
+  botAvatar: { width: 30, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.aiAccentSoft },
+  bubble: { maxWidth: '86%', padding: spacing.md, borderRadius: radius.xl },
+  bubbleBot: { backgroundColor: colors.surface, borderTopLeftRadius: radius.xs },
+  bubbleUser: { backgroundColor: colors.primary, borderTopRightRadius: radius.xs },
+  bubbleLabel: { ...typography.micro, color: colors.textTertiary, marginBottom: 4 },
+  bubbleText: { ...typography.body, color: colors.textPrimary, lineHeight: 21 },
+  bubbleTextUser: { color: colors.textInverse },
+  sourceBox: { marginTop: spacing.md, paddingTop: spacing.sm, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border, gap: 4 },
+  sourceTitle: { ...typography.micro, color: colors.textSecondary },
+  sourceText: { ...typography.caption, color: colors.aiAccent },
+  proposalCard: { borderWidth: 1, borderColor: colors.borderStrong },
+  proposalSummary: { ...typography.body, color: colors.textPrimary, marginTop: 6 },
+  changeRow: { paddingVertical: spacing.sm, marginTop: spacing.sm, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
+  changeBefore: { ...typography.caption, color: colors.textSecondary },
+  changeAfter: { ...typography.label, color: colors.textPrimary, marginTop: 3 },
+  changeReason: { ...typography.caption, color: colors.textSecondary, marginTop: 3 },
+  safetyNote: { ...typography.caption, color: colors.warning, marginTop: 4 },
+  composer: { flexDirection: 'row', alignItems: 'flex-end', gap: spacing.sm, padding: spacing.sm, borderRadius: radius.xl, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface },
+  composerInput: { flex: 1, maxHeight: 110, minHeight: 40, paddingHorizontal: spacing.md, paddingVertical: spacing.sm, ...typography.body, color: colors.textPrimary },
+  sendButton: { width: 44, height: 44, borderRadius: radius.lg, backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center' },
+  docHeader: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.sm },
+  docCopy: { flex: 1, minWidth: 0 },
+  docTitle: { ...typography.bodyMedium, color: colors.textPrimary },
+  docMeta: { ...typography.caption, color: colors.textSecondary, marginTop: 3 },
+  docError: { ...typography.caption, color: colors.error, marginTop: spacing.sm },
+  unused: { paddingHorizontal: screenPadding },
+});

@@ -25,7 +25,7 @@ class MealAnalysisServiceTest {
     @Test
     void returnsGeneralAiSourceAndNoNutritionNumbersWhenNoKnowledgeOrEstimateExists() throws Exception {
         when(gemini.isConfigured()).thenReturn(true);
-        when(chunks.findApprovedNutritionChunks(any(Pageable.class))).thenReturn(List.of());
+        when(chunks.findApprovedNutritionChunks(anyString(), any(Pageable.class))).thenReturn(List.of());
         when(gemini.generateJson(anyString(), any(), eq("image/png"), anyString())).thenReturn("""
                 {"fitStatus":"INSUFFICIENT_DATA","identifiedFoods":[],"summary":"Ảnh chưa đủ rõ.",
                  "positiveAspects":[],"concerns":["Không thể nhận diện món."],"suggestions":["Nhập tên món."],
@@ -46,7 +46,7 @@ class MealAnalysisServiceTest {
     @Test
     void mealRecommendationsCannotShowNumericTargetsWithoutCitedKnowledge() throws Exception {
         when(gemini.isConfigured()).thenReturn(true);
-        when(chunks.findApprovedNutritionChunks(any(Pageable.class))).thenReturn(List.of());
+        when(chunks.findApprovedNutritionChunks(anyString(), any(Pageable.class))).thenReturn(List.of());
         when(gemini.generateJson(anyString(), any())).thenReturn("""
                 {"suggestedMeal":"Gợi ý cân bằng theo bữa.","nutritionTargetAvailable":true,"nutritionTarget":"500 kcal",
                  "prioritizeFoods":["Rau"],"limitFoods":[],"reasons":["Phù hợp lịch."],"limitationNote":"Ước tính chung.","knowledgeSources":[]}
@@ -76,7 +76,7 @@ class MealAnalysisServiceTest {
         chunkOther.setDocument(other);
         chunkOther.setContent("Bữa sáng nên có đạm và rau.");
         when(gemini.isConfigured()).thenReturn(true);
-        when(chunks.findApprovedNutritionChunks(any(Pageable.class))).thenReturn(List.of(chunkOther, chunkLinked));
+        when(chunks.findApprovedNutritionChunks(anyString(), any(Pageable.class))).thenReturn(List.of(chunkOther, chunkLinked));
         when(gemini.generateJson(anyString(), any())).thenReturn("""
                 {"suggestedMeal":"Cháo yến mạch, rau luộc.","nutritionTargetAvailable":false,"nutritionTarget":"",
                  "prioritizeFoods":["Rau"],"limitFoods":["Dưa muối"],"reasons":["Ít muối."],"limitationNote":"",
@@ -97,7 +97,7 @@ class MealAnalysisServiceTest {
     @Test
     void mealRecommendationIncludesHowToCookTheSuggestedDish() throws Exception {
         when(gemini.isConfigured()).thenReturn(true);
-        when(chunks.findApprovedNutritionChunks(any(Pageable.class))).thenReturn(List.of());
+        when(chunks.findApprovedNutritionChunks(anyString(), any(Pageable.class))).thenReturn(List.of());
         when(gemini.generateJson(anyString(), any())).thenReturn("""
                 {"suggestedMeal":"Bánh mì nguyên cám, trứng luộc, rau.","nutritionTargetAvailable":false,"nutritionTarget":"",
                  "prioritizeFoods":["Trứng"],"limitFoods":[],"reasons":["Đủ đạm."],"limitationNote":"","knowledgeSources":[],
@@ -117,7 +117,7 @@ class MealAnalysisServiceTest {
     @Test
     void missingOrBrokenRecipeDoesNotBreakTheRecommendation() throws Exception {
         when(gemini.isConfigured()).thenReturn(true);
-        when(chunks.findApprovedNutritionChunks(any(Pageable.class))).thenReturn(List.of());
+        when(chunks.findApprovedNutritionChunks(anyString(), any(Pageable.class))).thenReturn(List.of());
         when(gemini.generateJson(anyString(), any())).thenReturn("""
                 {"suggestedMeal":"Cháo yến mạch.","nutritionTargetAvailable":false,"nutritionTarget":"",
                  "prioritizeFoods":[],"limitFoods":[],"reasons":[],"limitationNote":"","knowledgeSources":[],

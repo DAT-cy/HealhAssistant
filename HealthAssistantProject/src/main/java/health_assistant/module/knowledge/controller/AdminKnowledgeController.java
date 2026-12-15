@@ -6,6 +6,7 @@ import health_assistant.config.response.StatusCode;
 import health_assistant.module.knowledge.dto.KnowledgeAuditResponse;
 import health_assistant.module.knowledge.dto.KnowledgeCategoryResponse;
 import health_assistant.module.knowledge.dto.KnowledgeDocumentResponse;
+import health_assistant.module.knowledge.dto.KnowledgeModuleResponse;
 import health_assistant.module.knowledge.dto.KnowledgeStatsResponse;
 import health_assistant.module.knowledge.service.KnowledgeBaseService;
 import health_assistant.utils.ClientUtils;
@@ -48,11 +49,18 @@ public class AdminKnowledgeController {
         return ResponseEntity.ok(DefaultRes.res(StatusCode.OK, ResponseMessage.GET_ONE, knowledgeBaseService.stats()));
     }
 
+    /** Module có kho RAG riêng (mỗi module một kho tài liệu). */
+    @GetMapping("/modules")
+    public ResponseEntity<DefaultRes<List<KnowledgeModuleResponse>>> modules() {
+        return ResponseEntity.ok(DefaultRes.res(StatusCode.OK, ResponseMessage.GET_LIST, knowledgeBaseService.modules()));
+    }
+
     @GetMapping
     public ResponseEntity<DefaultRes<List<KnowledgeDocumentResponse>>> list(
             @RequestParam(required = false) String status,
-            @RequestParam(required = false) String q) {
-        return ResponseEntity.ok(DefaultRes.res(StatusCode.OK, ResponseMessage.GET_LIST, knowledgeBaseService.list(status, q)));
+            @RequestParam(required = false) String q,
+            @RequestParam(required = false) String module) {
+        return ResponseEntity.ok(DefaultRes.res(StatusCode.OK, ResponseMessage.GET_LIST, knowledgeBaseService.list(status, q, module)));
     }
 
     @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
@@ -66,9 +74,10 @@ public class AdminKnowledgeController {
             @RequestParam(required = false) String sourceUrl,
             @RequestParam(required = false) String licenseName,
             @RequestParam(defaultValue = "false") boolean rightsConfirmed,
-            @RequestParam(required = false) String diseaseCode) {
+            @RequestParam(required = false) String diseaseCode,
+            @RequestParam(required = false) String module) {
         KnowledgeDocumentResponse document = knowledgeBaseService.upload(file, title, categoryCode, description,
-                documentType, sourceOrganization, sourceUrl, licenseName, rightsConfirmed, diseaseCode);
+                documentType, sourceOrganization, sourceUrl, licenseName, rightsConfirmed, diseaseCode, module);
         return ResponseEntity.status(StatusCode.CREATED)
                 .body(DefaultRes.res(StatusCode.CREATED, ResponseMessage.CREATED, document));
     }

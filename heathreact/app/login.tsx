@@ -14,7 +14,7 @@ export default function LoginRoute() {
   }, [initialized, role, token]);
 
   if (!initialized || token) {
-    return <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: '#080C11' }}><ActivityIndicator color="#22C55E" /></View>;
+    return <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: '#F6F3F7' }}><ActivityIndicator color="#B25C8D" /></View>;
   }
   return <LoginPage />;
 }

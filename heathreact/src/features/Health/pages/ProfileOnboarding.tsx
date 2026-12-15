@@ -11,7 +11,7 @@ import { profileService } from '@/api/services/profile.service';
 import { healthTrackingService, type AvailabilitySlot, type AvailabilitySlotInput } from '@/api/services/health-tracking.service';
 import type { ProfileGender } from '@/components/ui/Avatar';
 import { useUserStore } from '@/stores/user';
-import { palette } from '@/theme/tokens';
+import { colors, palette } from '@/theme/tokens';
 import { isProfileComplete } from '@/utils/profileCompletion';
 
 type YesNo = 'yes' | 'no' | null;
@@ -190,7 +190,7 @@ export default function ProfileOnboardingPage() {
     }
   };
 
-  if (loading) return <Screen title="Hoàn thiện hồ sơ"><ActivityIndicator color={palette.primary} /></Screen>;
+  if (loading) return <Screen title="Hoàn thiện hồ sơ"><ActivityIndicator color={colors.primary} /></Screen>;
 
   const activePeriods = scheduleMode === 'WEEK' ? weekPeriods : dayPeriods[selectedDay];
   const updateActivePeriodTime = (periodId: TimePeriodId, field: keyof TimeRange, value: string) => {
@@ -210,8 +210,8 @@ export default function ProfileOnboardingPage() {
   return <Screen title="Hoàn thiện hồ sơ" subtitle="Thông tin này giúp cá nhân hóa kế hoạch vận động">
     <Card>
       <View style={{ flexDirection: 'row', gap: 10, alignItems: 'flex-start' }}>
-        <Ionicons name="person-circle-outline" size={23} color={palette.primary} />
-        <Text style={{ flex: 1, color: palette.text, fontSize: 14, lineHeight: 21 }}>
+        <Ionicons name="person-circle-outline" size={23} color={colors.primary} />
+        <Text style={{ flex: 1, color: colors.textPrimary, fontSize: 14, lineHeight: 21 }}>
           Nhập đầy đủ thông tin để hệ thống hiểu thể trạng và đưa ra khuyến nghị phù hợp hơn. Đây không phải chẩn đoán y khoa.
         </Text>
       </View>
@@ -308,7 +308,7 @@ export default function ProfileOnboardingPage() {
     </Card>
 
     <Pressable onPress={() => setConsent((value) => !value)} accessibilityRole="checkbox" accessibilityState={{ checked: consent }} style={styles.consentRow}>
-      <View style={[styles.checkbox, consent && styles.checkboxChecked]}>{consent ? <Ionicons name="checkmark" size={16} color={palette.textInverse} /> : null}</View>
+      <View style={[styles.checkbox, consent && styles.checkboxChecked]}>{consent ? <Ionicons name="checkmark" size={16} color={colors.textInverse} /> : null}</View>
       <Text style={styles.consentText}>Tôi đồng ý lưu và sử dụng thông tin hồ sơ để cá nhân hóa kế hoạch tập luyện. Tôi có thể cập nhật hồ sơ sau này.</Text>
     </Pressable>
     {error ? <Text accessibilityLiveRegion="polite" style={styles.error}>{error}</Text> : null}
@@ -323,32 +323,32 @@ function Choice({ label, selected, onPress }: { label: string; selected: boolean
 }
 
 function Field(props: React.ComponentProps<typeof TextInput>) {
-  return <TextInput {...props} placeholderTextColor={palette.textMuted} style={[styles.input, props.multiline && styles.multiline]} />;
+  return <TextInput {...props} placeholderTextColor={colors.textSecondary} style={[styles.input, props.multiline && styles.multiline]} />;
 }
 
 const styles = {
-  sectionTitle: { color: palette.text, fontSize: 16, fontWeight: '700' as const, marginBottom: 3 },
-  label: { color: palette.textMuted, fontSize: 12, lineHeight: 18, marginTop: 12, marginBottom: 6 },
+  sectionTitle: { color: colors.textPrimary, fontSize: 16, fontWeight: '700' as const, marginBottom: 3 },
+  label: { color: colors.textSecondary, fontSize: 12, lineHeight: 18, marginTop: 12, marginBottom: 6 },
   options: { flexDirection: 'row' as const, flexWrap: 'wrap' as const, gap: 7 },
   dayOptions: { flexDirection: 'row' as const, gap: 6 },
   periodOptions: { flexDirection: 'row' as const, gap: 8 },
-  choice: { minHeight: 38, paddingHorizontal: 11, borderRadius: 8, borderWidth: 1, borderColor: palette.border, alignItems: 'center' as const, justifyContent: 'center' as const, backgroundColor: palette.surface },
-  dayChoice: { flex: 1, minHeight: 42, borderRadius: 8, borderWidth: 1, borderColor: palette.border, alignItems: 'center' as const, justifyContent: 'center' as const, backgroundColor: palette.surface },
-  dayCount: { color: palette.textMuted, fontSize: 10, fontWeight: '700' as const, marginTop: 1 },
-  periodChoice: { flex: 1, minHeight: 48, paddingHorizontal: 6, borderRadius: 8, borderWidth: 1, borderColor: palette.border, alignItems: 'center' as const, justifyContent: 'center' as const, backgroundColor: palette.surface },
+  choice: { minHeight: 38, paddingHorizontal: 11, borderRadius: 8, borderWidth: 1, borderColor: colors.border, alignItems: 'center' as const, justifyContent: 'center' as const, backgroundColor: colors.surface },
+  dayChoice: { flex: 1, minHeight: 42, borderRadius: 8, borderWidth: 1, borderColor: colors.border, alignItems: 'center' as const, justifyContent: 'center' as const, backgroundColor: colors.surface },
+  dayCount: { color: colors.textSecondary, fontSize: 10, fontWeight: '700' as const, marginTop: 1 },
+  periodChoice: { flex: 1, minHeight: 48, paddingHorizontal: 6, borderRadius: 8, borderWidth: 1, borderColor: colors.border, alignItems: 'center' as const, justifyContent: 'center' as const, backgroundColor: colors.surface },
   periodTimeRow: { flexDirection: 'row' as const, alignItems: 'flex-end' as const, gap: 8, marginTop: 10 },
-  periodName: { width: 48, color: palette.text, fontSize: 12, fontWeight: '700' as const, paddingBottom: 12 },
+  periodName: { width: 48, color: colors.textPrimary, fontSize: 12, fontWeight: '700' as const, paddingBottom: 12 },
   timeInput: { flex: 1 },
-  timeLabel: { color: palette.textMuted, fontSize: 11, marginBottom: 4 },
-  choiceSelected: { borderColor: palette.primary, backgroundColor: palette.primarySoft },
-  choiceText: { color: palette.textMuted, fontSize: 12, fontWeight: '600' as const },
-  choiceTextSelected: { color: palette.primary, fontWeight: '700' as const },
-  input: { minHeight: 44, paddingHorizontal: 12, paddingVertical: 10, color: palette.text, fontSize: 14, backgroundColor: palette.surface, borderWidth: 1, borderColor: palette.border, borderRadius: 8 },
+  timeLabel: { color: colors.textSecondary, fontSize: 11, marginBottom: 4 },
+  choiceSelected: { borderColor: colors.primary, backgroundColor: colors.primarySoft },
+  choiceText: { color: colors.textSecondary, fontSize: 12, fontWeight: '600' as const },
+  choiceTextSelected: { color: colors.primary, fontWeight: '700' as const },
+  input: { minHeight: 44, paddingHorizontal: 12, paddingVertical: 10, color: colors.textPrimary, fontSize: 14, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, borderRadius: 8 },
   multiline: { minHeight: 78, textAlignVertical: 'top' as const },
-  note: { color: palette.textMuted, fontSize: 12, lineHeight: 18, marginTop: 12 },
+  note: { color: colors.textSecondary, fontSize: 12, lineHeight: 18, marginTop: 12 },
   consentRow: { flexDirection: 'row' as const, gap: 10, alignItems: 'flex-start' as const, paddingVertical: 8 },
-  checkbox: { width: 22, height: 22, borderWidth: 1, borderColor: palette.border, borderRadius: 5, alignItems: 'center' as const, justifyContent: 'center' as const },
-  checkboxChecked: { borderColor: palette.primary, backgroundColor: palette.primary },
-  consentText: { flex: 1, color: palette.textMuted, fontSize: 12, lineHeight: 19 },
-  error: { color: palette.danger, fontSize: 13, lineHeight: 19 },
+  checkbox: { width: 22, height: 22, borderWidth: 1, borderColor: colors.border, borderRadius: 5, alignItems: 'center' as const, justifyContent: 'center' as const },
+  checkboxChecked: { borderColor: colors.primary, backgroundColor: colors.primary },
+  consentText: { flex: 1, color: colors.textSecondary, fontSize: 12, lineHeight: 19 },
+  error: { color: colors.error, fontSize: 13, lineHeight: 19 },
 };

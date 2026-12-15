@@ -13,6 +13,6 @@ export default function SafetyBanner({ text }: { text: string }) {
 }
 
 const styles = StyleSheet.create({
-  banner: { flexDirection: 'row', gap: spacing.sm, backgroundColor: '#EAF8FF', borderWidth: 1, borderColor: '#CDEFFF', borderRadius: radius.md, padding: spacing.md },
-  text: { flex: 1, color: '#315C7A', fontSize: 11, lineHeight: 17 },
+  banner: { flexDirection: 'row', gap: spacing.sm, backgroundColor: '#EDF4FA', borderWidth: 1, borderColor: '#D8E9F5', borderRadius: radius.md, padding: spacing.md },
+  text: { flex: 1, color: '#4E7A99', fontSize: 11, lineHeight: 17 },
 });

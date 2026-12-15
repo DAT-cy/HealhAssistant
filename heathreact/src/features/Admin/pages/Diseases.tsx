@@ -7,10 +7,9 @@ import { ApiError } from '@/api/client';
 import { adminDiseaseService, type DiseaseCreateInput } from '@/api/services/admin.service';
 import type { Disease, RiskSeverity } from '@/api/services/doctor.service';
 import AppModal from '@/components/ui/AppModal';
+import { AdminNavBar } from '@/components/ui/AdminNavBar';
 import { Pressable } from '@/components/ui/Pressable';
-import { navigationService } from '@/routes';
-import { useUserStore } from '@/stores/user';
-import { palette } from '@/theme/tokens';
+import { useUserStore } from '@/stores/user';import { palette } from '@/theme/tokens';
 import { SEVERITY_COLORS, SEVERITY_LABELS } from '@/utils/doctorReview';
 
 const QUERY_KEY = ['admin', 'diseases'] as const;
@@ -105,15 +104,9 @@ export default function AdminDiseasesPage() {
         <View style={styles.headerCopy}><Text style={styles.brand}>HEALTH ASSISTANT</Text><Text style={styles.identity}>Quản trị viên · {username || 'admin'}</Text></View>
         <Pressable onPress={() => void logout()} accessibilityRole="button" accessibilityLabel="Đăng xuất" style={styles.iconButton}><Ionicons name="log-out-outline" size={20} color={palette.textMuted} /></Pressable>
       </View>
-      <View style={styles.nav}>
-        <NavItem label="Tổng quan" icon="grid-outline" onPress={() => navigationService.navigate('AdminDashboard')} />
-        <NavItem label="Bệnh lý" icon="medkit" active />
-        <NavItem label="Kho tri thức" icon="library-outline" onPress={() => navigationService.navigate('AdminKnowledge')} />
-        <NavItem label="Bài tập" icon="barbell-outline" onPress={() => navigationService.navigate('AdminExercises')} />
-      </View>
 
       <ScrollView
-        contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 24 }]}
+        contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 104 }]}
         keyboardShouldPersistTaps="handled"
         refreshControl={<RefreshControl refreshing={list.isRefetching} onRefresh={() => void list.refetch()} tintColor={palette.primary} />}
       >
@@ -176,16 +169,8 @@ export default function AdminDiseasesPage() {
           void queryClient.invalidateQueries({ queryKey: QUERY_KEY });
         }}
       />
+      <AdminNavBar active="diseases" />
     </SafeAreaView>
-  );
-}
-
-function NavItem({ label, icon, active, onPress }: { label: string; icon: keyof typeof Ionicons.glyphMap; active?: boolean; onPress?: () => void }) {
-  return (
-    <Pressable onPress={onPress} disabled={active} style={[styles.navItem, active && styles.navActive]} accessibilityRole="tab" accessibilityState={{ selected: !!active }}>
-      <Ionicons name={icon} size={16} color={active ? palette.primary : palette.textMuted} />
-      <Text style={active ? styles.navActiveText : styles.navText}>{label}</Text>
-    </Pressable>
   );
 }
 
@@ -208,7 +193,7 @@ function DiseaseRow({ disease, confirming, busy, onAskDeactivate, onCancel, onCo
       </View>
       <View style={styles.tags}>
         {!disease.active ? <Tag text="Ngưng dùng" color={palette.textMuted} /> : null}
-        {disease.doctorRequired ? <Tag text="Cần bác sĩ duyệt" color="#B45309" /> : <Tag text="Tự động" color={palette.success} />}
+        {disease.doctorRequired ? <Tag text="Cần bác sĩ duyệt" color="#B58444" /> : <Tag text="Tự động" color={palette.success} />}
         {disease.roadmapConfirmationRequired ? <Tag text="Xác nhận lộ trình" color={palette.primary} /> : null}
         {!disease.aiAllowed ? <Tag text="AI không tự tạo" color={palette.danger} /> : null}
       </View>
@@ -403,7 +388,7 @@ const styles = StyleSheet.create({
   confirmActions: { flexDirection: 'row', gap: 8 },
   secondaryButton: { flex: 1, minHeight: 38, alignItems: 'center', justifyContent: 'center', borderRadius: 8, borderWidth: 1, borderColor: palette.border, backgroundColor: palette.surface },
   secondaryText: { color: palette.text, fontWeight: '700', fontSize: 12 },
-  dangerButton: { flex: 1, minHeight: 38, alignItems: 'center', justifyContent: 'center', borderRadius: 8, backgroundColor: '#FECACA' },
+  dangerButton: { flex: 1, minHeight: 38, alignItems: 'center', justifyContent: 'center', borderRadius: 8, backgroundColor: '#F5D9DD' },
   dangerText: { color: palette.danger, fontWeight: '800', fontSize: 12 },
   modalScreen: { flex: 1, backgroundColor: palette.bg },
   modalHeader: { minHeight: 56, paddingHorizontal: 8, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', backgroundColor: palette.surface, borderBottomWidth: 1, borderColor: palette.border },

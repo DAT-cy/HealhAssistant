@@ -47,6 +47,14 @@ public class UserProfile {
     @Column(name = "sleep_hours") private Double sleepHours;
     @Column(name = "health_metrics", columnDefinition = "TEXT") private String healthMetrics;
 
+    // ---- Hồ sơ dinh dưỡng (dùng chung bảng để không lặp dữ liệu đã có ở hồ sơ sức khỏe)
+    /** Cân nặng mục tiêu (kg) của hồ sơ dinh dưỡng. */
+    @Column(name = "target_weight_kg") private Double targetWeightKg;
+    /** WEIGHT_LOSS, WEIGHT_GAIN, MUSCLE_GAIN, MAINTENANCE, HEALTHY_EATING. */
+    @Column(name = "nutrition_goal", length = 40) private String nutritionGoal;
+    @Column(name = "food_preferences", columnDefinition = "TEXT") private String foodPreferences;
+    @Column(name = "dietary_restrictions", columnDefinition = "TEXT") private String dietaryRestrictions;
+
     @Column(name = "avatar_url", length = 1000)
     private String avatarUrl;
 

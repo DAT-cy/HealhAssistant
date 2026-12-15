@@ -23,6 +23,11 @@ export interface ProfileRequest {
   lifestyleNotes?: string | null;
   sleepHours?: number | null;
   healthMetrics?: string | null;
+  // Hồ sơ dinh dưỡng (đọc từ ProfileResponse; cập nhật qua updateNutritionProfile)
+  targetWeightKg?: number | null;
+  nutritionGoal?: NutritionGoal | null;
+  foodPreferences?: string | null;
+  dietaryRestrictions?: string | null;
 }
 
 export interface ProfileResponse extends Omit<ProfileRequest, 'goal' | 'activityLevel' | 'consent' | 'restrictions' | 'painAreas'> {
@@ -43,12 +48,37 @@ export interface ProfileResponse extends Omit<ProfileRequest, 'goal' | 'activity
   lifestyleNotes?: string | null;
   sleepHours?: number | null;
   healthMetrics?: string | null;
+  targetWeightKg?: number | null;
+  nutritionGoal?: NutritionGoal | null;
+  foodPreferences?: string | null;
+  dietaryRestrictions?: string | null;
+}
+
+/** Mục tiêu dinh dưỡng của Hồ sơ dinh dưỡng (Nutrition Profile). */
+export type NutritionGoal = 'WEIGHT_LOSS' | 'WEIGHT_GAIN' | 'MUSCLE_GAIN' | 'MAINTENANCE' | 'HEALTHY_EATING';
+
+/** Các trường cập nhật được trong màn Hồ sơ dinh dưỡng (dinh dưỡng + chỉ số cơ bản). */
+export interface NutritionProfileUpdate {
+  targetWeightKg?: number;
+  nutritionGoal?: NutritionGoal;
+  foodPreferences?: string;
+  dietaryRestrictions?: string;
+  allergies?: string;
+  consent?: boolean;
+  age?: number;
+  heightCm?: number;
+  weightKg?: number;
+  gender?: ProfileGender;
+  activityLevel?: string;
 }
 
 export const profileService = {
   getMine: () => apiClient.request<ProfileResponse>(`${apiVersion}/profiles/me`),
   /** Chỉ bật/tắt đồng ý sử dụng dữ liệu hồ sơ. */
   updateConsent: (consent: boolean) => apiClient.request<ProfileResponse>(`${apiVersion}/profiles/me/consent`, { method: 'PATCH', body: JSON.stringify({ consent }) }),
+  /** Cập nhật các mục dinh dưỡng và chỉ số cơ bản (tuổi, chiều cao, cân nặng, giới tính, vận động) tại một màn. */
+  updateNutritionProfile: (body: NutritionProfileUpdate) =>
+    apiClient.request<ProfileResponse>(`${apiVersion}/profiles/me/nutrition`, { method: 'PATCH', body: JSON.stringify(body) }),
   save: (body: ProfileRequest) => apiClient.request<ProfileResponse>(`${apiVersion}/profiles`, { method: 'POST', body: JSON.stringify(body) }),
   uploadAvatar: async (asset: ImagePickerAsset) => {
     const form = new FormData();

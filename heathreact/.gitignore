@@ -7,6 +7,7 @@ node_modules/
 .expo/
 .expo-export-check/
 dist/
+dist-web/
 web-build/
 expo-env.d.ts
 
@@ -26,6 +27,7 @@ expo-env.d.ts
 npm-debug.*
 yarn-debug.*
 yarn-error.*
+.dev.log
 
 # macOS
 .DS_Store

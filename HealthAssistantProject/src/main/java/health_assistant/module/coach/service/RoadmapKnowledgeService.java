@@ -102,7 +102,7 @@ public class RoadmapKnowledgeService {
         // 3) Tài liệu chung (không gắn bệnh) về vận động, nếu khớp mục tiêu.
         if (context.length() < MAX_CONTEXT_CHARS - 400) {
             Set<Long> used = new LinkedHashSet<>();
-            for (KnowledgeRetriever.Match match : retriever.retrieve(goal + " vận động tập luyện thể dục an toàn")) {
+            for (KnowledgeRetriever.Match match : retriever.retrieve(goal + " vận động tập luyện thể dục an toàn", health_assistant.module.knowledge.entity.KnowledgeModule.TRAINING)) {
                 KnowledgeDocument document = match.chunk().getDocument();
                 if (document.getDiseaseCode() != null || !used.add(document.getId()) || used.size() > 2) continue;
                 append(context, "[Tài liệu chung: " + document.getTitle() + "] " + clip(match.chunk().getContent(), MAX_CHUNK_CHARS));

@@ -10,7 +10,13 @@
     "userInterfaceStyle": "light",
     "ios": {
       "bundleIdentifier": "com.healthassistant.mobile",
-      "supportsTablet": true
+      "supportsTablet": true,
+      "infoPlist": {
+        "NSLocationWhenInUseUsageDescription": "Health Assistant dùng vị trí khi bạn chủ động theo dõi chạy bộ để ghi quãng đường, pace và lộ trình.",
+        "NSLocationAlwaysAndWhenInUseUsageDescription": "Cho phép Health Assistant tiếp tục ghi nhận buổi chạy khi bạn khóa màn hình hoặc chuyển ứng dụng. Vị trí chỉ dùng để tạo báo cáo buổi tập.",
+        "NSMotionUsageDescription": "Health Assistant dùng dữ liệu chuyển động để ước tính nhịp chân trong buổi chạy.",
+        "UIBackgroundModes": ["location"]
+      }
     },
     "android": {
       "package": "com.healthassistant.mobile",
@@ -30,9 +36,9 @@
           "image": "./assets/images/splash-icon.png",
           "imageWidth": 200,
           "resizeMode": "contain",
-          "backgroundColor": "#080C11",
+          "backgroundColor": "#F6F3F7",
           "dark": {
-            "backgroundColor": "#080C11"
+            "backgroundColor": "#F6F3F7"
           }
         }
       ],
@@ -55,7 +61,11 @@
       [
         "expo-location",
         {
-          "locationWhenInUsePermission": "Cho phép Health Assistant dùng vị trí khi bạn chủ động theo dõi chạy bộ hoặc đi bộ để ước tính quãng đường."
+          "locationWhenInUsePermission": "Cho phép Health Assistant dùng vị trí khi bạn chủ động theo dõi chạy bộ hoặc đi bộ để ước tính quãng đường.",
+          "locationAlwaysAndWhenInUsePermission": "Cho phép Health Assistant tiếp tục ghi nhận buổi chạy khi bạn khóa màn hình hoặc chuyển ứng dụng. Vị trí chỉ dùng để tạo báo cáo buổi tập.",
+          "isIosBackgroundLocationEnabled": true,
+          "isAndroidBackgroundLocationEnabled": true,
+          "isAndroidForegroundServiceEnabled": true
         }
       ],
       [

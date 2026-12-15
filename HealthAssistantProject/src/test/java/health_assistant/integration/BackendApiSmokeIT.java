@@ -102,9 +102,13 @@ class BackendApiSmokeIT {
         assertEquals(HttpStatus.OK, feature.getStatusCode());
         assertFalse(feature.getBody().path("data").path("enabled").asBoolean());
 
-        ResponseEntity<JsonNode> personalAssistant = http.exchange(
+        ResponseEntity<JsonNode> personalAssistantProfile = http.exchange(
                 "/api/v1/personal-assistant/profile", HttpMethod.GET, authenticated, JsonNode.class);
-        assertEquals(HttpStatus.FORBIDDEN, personalAssistant.getStatusCode());
+        assertEquals(HttpStatus.OK, personalAssistantProfile.getStatusCode());
+        ResponseEntity<JsonNode> personalAssistantChat = http.exchange(
+                "/api/v1/personal-assistant/chat", HttpMethod.POST,
+                new HttpEntity<>(Map.of("message", "Tôi nên tập gì hôm nay?"), headers), JsonNode.class);
+        assertEquals(HttpStatus.FORBIDDEN, personalAssistantChat.getStatusCode());
 
         ResponseEntity<JsonNode> forgot = http.postForEntity("/api/v1/auth/forgot-password", Map.of("email", email), JsonNode.class);
         assertEquals(HttpStatus.ACCEPTED, forgot.getStatusCode());

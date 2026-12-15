@@ -13,6 +13,7 @@ import java.util.Optional;
 public interface WorkoutSessionRepository extends JpaRepository<WorkoutSession, Long> {
     long countByUserId(Long userId);
     Optional<WorkoutSession> findFirstByPlanSlotIdAndStatusInOrderByStartedAtDesc(Long planSlotId, List<String> statuses);
+    Optional<WorkoutSession> findFirstByUserIdAndExerciseAndPlanSlotIdIsNullAndStatusInOrderByStartedAtDesc(Long userId, String exercise, List<String> statuses);
     List<WorkoutSession> findAllByPlanSlotIdAndUserId(Long planSlotId, Long userId);
     List<WorkoutSession> findTop10ByPlanSlotIdAndUserIdOrderByStartedAtDesc(Long planSlotId, Long userId);
 

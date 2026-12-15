@@ -3,11 +3,13 @@ package health_assistant.module.knowledge.service;
 import health_assistant.module.knowledge.dto.KnowledgeAuditResponse;
 import health_assistant.module.knowledge.dto.KnowledgeCategoryResponse;
 import health_assistant.module.knowledge.dto.KnowledgeDocumentResponse;
+import health_assistant.module.knowledge.dto.KnowledgeModuleResponse;
 import health_assistant.module.knowledge.dto.KnowledgeStatsResponse;
 import health_assistant.module.knowledge.entity.KnowledgeAuditLog;
 import health_assistant.module.knowledge.entity.KnowledgeCategory;
 import health_assistant.module.knowledge.entity.KnowledgeChunk;
 import health_assistant.module.knowledge.entity.KnowledgeDocument;
+import health_assistant.module.knowledge.entity.KnowledgeModule;
 import health_assistant.module.knowledge.repository.KnowledgeAuditLogRepository;
 import health_assistant.module.knowledge.repository.KnowledgeCategoryRepository;
 import health_assistant.module.knowledge.repository.KnowledgeChunkRepository;
@@ -67,24 +69,37 @@ public class KnowledgeBaseService {
     @Value("${spring.knowledge-base.storage-dir:./data/knowledge-base}")
     private String storageDirectory;
 
+    private static final List<KnowledgeCategory> DEFAULT_CATEGORIES = List.of(
+            new KnowledgeCategory("NUTRITION", "Dinh dưỡng", 1, KnowledgeModule.NUTRITION.name()),
+            new KnowledgeCategory("FOOD", "Thực phẩm", 2, KnowledgeModule.NUTRITION.name()),
+            new KnowledgeCategory("EXERCISE", "Bài tập", 3, KnowledgeModule.TRAINING.name()),
+            new KnowledgeCategory("PLANNING", "Lập kế hoạch", 4, KnowledgeModule.COACH.name()),
+            new KnowledgeCategory("ADAPTATION", "Điều chỉnh", 5, KnowledgeModule.COACH.name()),
+            new KnowledgeCategory("SAFETY", "An toàn", 6, KnowledgeModule.TRAINING.name())
+    );
+
     @PostConstruct
     void initializeCategories() {
         if (categoryRepository.count() > 0) return;
-        categoryRepository.saveAll(List.of(
-                new KnowledgeCategory("NUTRITION", "Dinh dưỡng", 1),
-                new KnowledgeCategory("FOOD", "Thực phẩm", 2),
-                new KnowledgeCategory("EXERCISE", "Bài tập", 3),
-                new KnowledgeCategory("PLANNING", "Lập kế hoạch", 4),
-                new KnowledgeCategory("ADAPTATION", "Điều chỉnh", 5),
-                new KnowledgeCategory("SAFETY", "An toàn", 6)
-        ));
+        categoryRepository.saveAll(DEFAULT_CATEGORIES);
     }
 
     @Transactional(readOnly = true)
     public List<KnowledgeCategoryResponse> categories() {
         return categoryRepository.findAllByActiveTrueOrderBySortOrderAsc().stream()
-                .map(category -> new KnowledgeCategoryResponse(category.getId(), category.getCode(), category.getName()))
+                .map(category -> new KnowledgeCategoryResponse(category.getId(), category.getCode(), category.getName(), category.getModule()))
                 .toList();
+    }
+
+    /** Module có kho RAG riêng, kèm số tài liệu đã duyệt của từng module. */
+    @Transactional(readOnly = true)
+    public List<KnowledgeModuleResponse> modules() {
+        List<KnowledgeModuleResponse> result = new java.util.ArrayList<>();
+        for (KnowledgeModule module : KnowledgeModule.values()) {
+            result.add(new KnowledgeModuleResponse(module.name(), module.displayName(), module.description(),
+                    documentRepository.countByCategoryModuleAndStatusAndDeletedAtIsNull(module.name(), "APPROVED")));
+        }
+        return result;
     }
 
     @Transactional(readOnly = true)
@@ -99,7 +114,17 @@ public class KnowledgeBaseService {
 
     @Transactional(readOnly = true)
     public List<KnowledgeDocumentResponse> list(String status, String query) {
+        return list(status, query, null);
+    }
+
+    @Transactional(readOnly = true)
+    public List<KnowledgeDocumentResponse> list(String status, String query, String moduleCode) {
         Specification<KnowledgeDocument> filter = (root, criteria, builder) -> builder.isNull(root.get("deletedAt"));
+        KnowledgeModule module = KnowledgeModule.parse(moduleCode)
+                .orElseThrow(() -> new IllegalArgumentException("Module không hợp lệ."));
+        if (moduleCode != null && !moduleCode.isBlank()) {
+            filter = filter.and((root, criteria, builder) -> builder.equal(root.get("category").get("module"), module.name()));
+        }
         if (status != null && !status.isBlank() && !"ALL".equalsIgnoreCase(status)) {
             String normalized = status.trim().toUpperCase(Locale.ROOT);
             if (!Set.of("REVIEW", "APPROVED", "REJECTED").contains(normalized)) {
@@ -128,13 +153,21 @@ public class KnowledgeBaseService {
     public KnowledgeDocumentResponse upload(MultipartFile file, String title, String categoryCode,
                                             String description, String documentType, String sourceOrganization,
                                             String sourceUrl, String licenseName, boolean rightsConfirmed) {
-        return upload(file, title, categoryCode, description, documentType, sourceOrganization, sourceUrl, licenseName, rightsConfirmed, null);
+        return upload(file, title, categoryCode, description, documentType, sourceOrganization, sourceUrl, licenseName, rightsConfirmed, null, null);
     }
 
     @Transactional
     public KnowledgeDocumentResponse upload(MultipartFile file, String title, String categoryCode,
                                             String description, String documentType, String sourceOrganization,
                                             String sourceUrl, String licenseName, boolean rightsConfirmed, String diseaseCode) {
+        return upload(file, title, categoryCode, description, documentType, sourceOrganization, sourceUrl, licenseName,
+                rightsConfirmed, diseaseCode, null);
+    }
+
+    @Transactional
+    public KnowledgeDocumentResponse upload(MultipartFile file, String title, String categoryCode,
+                                            String description, String documentType, String sourceOrganization,
+                                            String sourceUrl, String licenseName, boolean rightsConfirmed, String diseaseCode, String moduleCode) {
         String disease = resolveDiseaseCode(diseaseCode);
         validateUpload(file, title, categoryCode, documentType);
         validateMetadata(description, sourceOrganization, sourceUrl, licenseName);
@@ -142,6 +175,13 @@ public class KnowledgeBaseService {
 
         KnowledgeCategory category = categoryRepository.findByCodeAndActiveTrue(categoryCode.trim().toUpperCase(Locale.ROOT))
                 .orElseThrow(() -> new IllegalArgumentException("Danh mục không hợp lệ."));
+        KnowledgeModule.parse(moduleCode).ifPresent(module -> {
+            // Tài liệu phải nằm trong kho RAG của đúng module đã chọn (không trộn kho).
+            if (category.getModule() != null && !category.getModule().equals(module.name())) {
+                throw new IllegalArgumentException("Danh mục này thuộc module khác; hãy chọn danh mục của module " + module.name() + ".");
+            }
+            if (category.getModule() == null) category.setModule(module.name());
+        });
         byte[] bytes;
         try {
             bytes = file.getBytes();

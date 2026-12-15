@@ -39,7 +39,7 @@ public class CoachChatService {
         if (requiresSafetyEscalation(sanitizedMessage)) {
             return new CoachChatResponse(SAFETY_MESSAGE, "safety-rule", true);
         }
-        List<KnowledgeRetriever.Match> matches = knowledgeRetriever.retrieve(sanitizedMessage);
+        List<KnowledgeRetriever.Match> matches = knowledgeRetriever.retrieve(sanitizedMessage, health_assistant.module.knowledge.entity.KnowledgeModule.COACH);
         List<CoachSource> references = matches.stream().map(match -> toSource(match.chunk())).toList();
         if (!geminiClient.isConfigured()) {
             log.warn("Gemini coach is using fallback because the API key is not configured.");

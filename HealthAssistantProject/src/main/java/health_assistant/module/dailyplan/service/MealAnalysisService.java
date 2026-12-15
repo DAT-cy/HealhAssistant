@@ -177,7 +177,7 @@ public class MealAnalysisService {
                 .filter(term -> !STOP_WORDS.contains(term)).collect(java.util.stream.Collectors.toCollection(HashSet::new));
         Set<String> diseases = new HashSet<>(diseaseCodes);
         if (terms.isEmpty() && diseases.isEmpty()) return List.of();
-        return chunkRepository.findApprovedNutritionChunks(PageRequest.of(0, 200)).stream()
+        return chunkRepository.findApprovedNutritionChunks(health_assistant.module.knowledge.entity.KnowledgeModule.NUTRITION.name(), PageRequest.of(0, 200)).stream()
                 .map(chunk -> new ScoredChunk(chunk, score(chunk, terms)
                         + (chunk.getDocument().getDiseaseCode() != null && diseases.contains(chunk.getDocument().getDiseaseCode()) ? DISEASE_MATCH_BONUS : 0)))
                 .filter(item -> item.score() > 0)

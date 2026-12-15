@@ -20,7 +20,7 @@ import { ApiError } from '@/api/client';
 import { authService, type OtpPurpose } from '@/api/services/auth.service';
 import { Pressable } from '@/components/ui/Pressable';
 import { useUserStore } from '@/stores/user';
-import { palette } from '@/theme/tokens';
+import { colors, radius, screenPadding, shadows, spacing, typography } from '@/theme/tokens';
 import { appStorage } from '@/utils/storage';
 
 const SAVED_USER_KEY = 'saved_username';
@@ -266,18 +266,18 @@ export default function LoginPage() {
                   autoComplete="one-time-code"
                   textContentType="oneTimeCode"
                   placeholder="000000"
-                  placeholderTextColor={palette.textMuted}
+                  placeholderTextColor={colors.textSecondary}
                   style={[styles.plainInput, styles.otpInput]}
                 />
-                <Text style={[styles.otpExpiry, otpExpiresIn <= 0 && { color: palette.danger }]}>Mã hết hạn sau {otpExpiresIn}s</Text>
+                <Text style={[styles.otpExpiry, otpExpiresIn <= 0 && { color: colors.error }]}>Mã hết hạn sau {otpExpiresIn}s</Text>
                 <Pressable disabled={otpCountdown > 0 || loading} onPress={() => void resendOtp()} accessibilityRole="button" style={[styles.resendButton, (otpCountdown > 0 || loading) && styles.dimmed]}>
                   <Text style={styles.resendText}>{otpCountdown > 0 ? `Gửi lại sau ${otpCountdown}s` : 'Gửi lại mã OTP'}</Text>
                 </Pressable>
               </>
             ) : (
               <>
-                <TextInput value={newPassword} onChangeText={setNewPassword} secureTextEntry autoCapitalize="none" placeholder="Mật khẩu mới" placeholderTextColor={palette.textMuted} style={styles.plainInput} />
-                <TextInput value={confirmNewPassword} onChangeText={setConfirmNewPassword} secureTextEntry autoCapitalize="none" placeholder="Xác nhận mật khẩu mới" placeholderTextColor={palette.textMuted} style={styles.plainInput} />
+                <TextInput value={newPassword} onChangeText={setNewPassword} secureTextEntry autoCapitalize="none" placeholder="Mật khẩu mới" placeholderTextColor={colors.textSecondary} style={styles.plainInput} />
+                <TextInput value={confirmNewPassword} onChangeText={setConfirmNewPassword} secureTextEntry autoCapitalize="none" placeholder="Xác nhận mật khẩu mới" placeholderTextColor={colors.textSecondary} style={styles.plainInput} />
               </>
             )}
             {flowMessage ? <Text accessibilityLiveRegion="polite" style={styles.flowMessage}>{flowMessage}</Text> : null}
@@ -303,7 +303,7 @@ export default function LoginPage() {
             <View style={styles.sparkleDot}><Ionicons name="sparkles" size={11} color="#FFFFFF" /></View>
           </View>
           <View style={styles.aiTagPill}>
-            <Ionicons name="flash" size={12} color={palette.primary} />
+            <Ionicons name="flash" size={12} color={colors.primary} />
             <Text style={styles.aiTagText}>AI FITNESS & POSTURE ASSISTANT</Text>
           </View>
           <Text style={styles.title}>{mode === 'login' ? 'Chào mừng trở lại' : 'Tạo tài khoản mới'}</Text>
@@ -315,10 +315,10 @@ export default function LoginPage() {
         <View style={styles.card}>
           {error ? (
             <View style={styles.errorBox} accessibilityLiveRegion="polite">
-              <Ionicons name="alert-circle" size={18} color={palette.danger} />
+              <Ionicons name="alert-circle" size={18} color={colors.error} />
               <Text style={styles.errorText}>{error}</Text>
               <Pressable onPress={() => setError('')} hitSlop={8} accessibilityLabel="Đóng thông báo lỗi">
-                <Ionicons name="close" size={16} color={palette.danger} />
+                <Ionicons name="close" size={16} color={colors.error} />
               </Pressable>
             </View>
           ) : null}
@@ -340,7 +340,7 @@ export default function LoginPage() {
             onSubmitEditing={() => pwdRef.current?.focus()}
             trailing={username ? (
               <Pressable onPress={() => setUsername('')} hitSlop={8} style={styles.trailingButton} accessibilityLabel="Xoá tài khoản">
-                <Ionicons name="close-circle" size={16} color="#64748B" />
+                <Ionicons name="close-circle" size={16} color={colors.textSecondary} />
               </Pressable>
             ) : null}
           />
@@ -443,11 +443,11 @@ type AuthInputProps = TextInputProps & { icon: IconName; focused: boolean; trail
  */
 const AuthInput = forwardRef<TextInputRef, AuthInputProps>(function AuthInput({ icon, focused, trailing, style, ...inputProps }, ref) {
   return (
-    <View style={[styles.inputWrapper, { borderColor: focused ? palette.primary : palette.border }]}>
-      <Ionicons name={icon} size={19} color={focused ? palette.primary : palette.textMuted} style={styles.inputIcon} />
+    <View style={[styles.inputWrapper, { borderColor: focused ? colors.primary : colors.border }]}>
+      <Ionicons name={icon} size={19} color={focused ? colors.primary : colors.textSecondary} style={styles.inputIcon} />
       <TextInput
         ref={ref}
-        placeholderTextColor="#64748B"
+        placeholderTextColor={colors.textSecondary}
         autoCapitalize="none"
         autoCorrect={false}
         style={[styles.textInput, style]}
@@ -461,7 +461,7 @@ const AuthInput = forwardRef<TextInputRef, AuthInputProps>(function AuthInput({ 
 function EyeToggle({ visible, onToggle }: { visible: boolean; onToggle: () => void }) {
   return (
     <Pressable onPress={onToggle} hitSlop={8} style={styles.trailingButton} accessibilityLabel={visible ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}>
-      <Ionicons name={visible ? 'eye-off-outline' : 'eye-outline'} size={20} color={visible ? palette.primary : '#64748B'} />
+      <Ionicons name={visible ? 'eye-off-outline' : 'eye-outline'} size={20} color={visible ? colors.primary : colors.textSecondary} />
     </Pressable>
   );
 }
@@ -473,7 +473,7 @@ function FieldLabel({ label, hint, badge }: { label: string; hint?: string; badg
       {hint ? <Text style={styles.fieldHint}>{hint}</Text> : null}
       {badge ? (
         <View style={styles.matchBadge}>
-          <Ionicons name="checkmark-circle" size={12} color={palette.success} />
+          <Ionicons name="checkmark-circle" size={12} color={colors.success} />
           <Text style={styles.matchBadgeText}>{badge}</Text>
         </View>
       ) : null}
@@ -498,61 +498,61 @@ function PrimaryButton({ label, loading, onPress, accessibilityLabel }: { label:
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: palette.bg },
-  scrollContent: { flexGrow: 1, paddingHorizontal: 20, alignItems: 'center' },
+  container: { flex: 1, backgroundColor: colors.background },
+  scrollContent: { flexGrow: 1, paddingHorizontal: screenPadding, alignItems: 'center' },
 
-  header: { alignItems: 'center', marginBottom: 24, paddingHorizontal: 12 },
-  logoIconBox: { width: 58, height: 58, borderRadius: 18, marginBottom: 16, backgroundColor: palette.primary, alignItems: 'center', justifyContent: 'center' },
-  sparkleDot: { position: 'absolute', top: -4, right: -4, width: 20, height: 20, borderRadius: 10, backgroundColor: palette.accent, alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: palette.bg },
-  aiTagPill: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 10, paddingHorizontal: 12, paddingVertical: 5, borderRadius: 20, backgroundColor: palette.primarySoft, borderWidth: 1, borderColor: '#DFDDFF' },
-  aiTagText: { color: palette.primary, fontSize: 11, fontWeight: '800', letterSpacing: 1.1 },
-  title: { color: palette.text, fontSize: 27, fontWeight: '800', textAlign: 'center', marginBottom: 6 },
-  subtitle: { color: palette.textMuted, fontSize: 13.5, textAlign: 'center', lineHeight: 20, maxWidth: 320 },
+  header: { alignItems: 'center', marginBottom: spacing.xl, paddingHorizontal: spacing.md },
+  logoIconBox: { width: 64, height: 64, borderRadius: radius.xl, marginBottom: spacing.lg, backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center', ...shadows.raised },
+  sparkleDot: { position: 'absolute', top: -4, right: -4, width: 22, height: 22, borderRadius: 11, backgroundColor: colors.aiAccent, alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: colors.background },
+  aiTagPill: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: spacing.md, paddingHorizontal: spacing.md, paddingVertical: 6, borderRadius: radius.pill, backgroundColor: colors.primarySoft, borderWidth: 1, borderColor: '#F0D9E4' },
+  aiTagText: { ...typography.micro, color: colors.primary, letterSpacing: 0.9 },
+  title: { ...typography.largeTitle, color: colors.textPrimary, textAlign: 'center', marginBottom: 6 },
+  subtitle: { ...typography.body, color: colors.textSecondary, textAlign: 'center', lineHeight: 21, maxWidth: 320 },
 
-  card: { width: '100%', maxWidth: 400, padding: 22, borderRadius: 24, backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: palette.border },
-  errorBox: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 16, paddingHorizontal: 12, paddingVertical: 10, borderRadius: 12, backgroundColor: '#FFF0F3', borderWidth: 1, borderColor: '#FFD6DF' },
-  errorText: { flex: 1, color: '#C94363', fontSize: 12.5, lineHeight: 18, fontWeight: '500' },
+  card: { width: '100%', maxWidth: 420, padding: spacing.xl, borderRadius: radius.xxl, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, ...shadows.card },
+  errorBox: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, marginBottom: spacing.lg, paddingHorizontal: spacing.md, paddingVertical: spacing.md, borderRadius: radius.md, backgroundColor: colors.errorSoft, borderWidth: 1, borderColor: '#F5D9DD' },
+  errorText: { flex: 1, ...typography.caption, color: colors.error, lineHeight: 18, fontWeight: '500' },
 
-  fieldLabelRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 7 },
-  fieldLabel: { color: palette.text, fontSize: 13, fontWeight: '700' },
-  fieldHint: { color: palette.accent, fontSize: 11, fontWeight: '600' },
+  fieldLabelRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: spacing.xs },
+  fieldLabel: { ...typography.label, color: colors.textPrimary },
+  fieldHint: { ...typography.caption, color: colors.aiAccent, fontWeight: '600' },
   matchBadge: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  matchBadgeText: { color: palette.success, fontSize: 11, fontWeight: '600' },
+  matchBadgeText: { ...typography.caption, color: colors.success, fontWeight: '600' },
 
-  inputWrapper: { flexDirection: 'row', alignItems: 'center', minHeight: 52, marginBottom: 16, paddingHorizontal: 14, borderRadius: 12, borderWidth: 1.5, backgroundColor: '#FFFFFF' },
-  inputIcon: { marginRight: 10 },
-  textInput: { flex: 1, minHeight: 48, paddingVertical: 12, color: palette.text, fontSize: 15 },
+  inputWrapper: { flexDirection: 'row', alignItems: 'center', minHeight: 54, marginBottom: spacing.lg, paddingHorizontal: spacing.lg, borderRadius: radius.md, borderWidth: 1.5, backgroundColor: colors.surface },
+  inputIcon: { marginRight: spacing.sm },
+  textInput: { flex: 1, minHeight: 50, paddingVertical: spacing.md, color: colors.textPrimary, fontSize: 15 },
   trailingButton: { padding: 6 },
 
-  auxRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: -4, marginBottom: 16 },
-  rememberMe: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 32 },
-  checkbox: { width: 18, height: 18, borderRadius: 5, borderWidth: 1.5, borderColor: '#B7BBD0', alignItems: 'center', justifyContent: 'center' },
-  checkboxActive: { backgroundColor: palette.primary, borderColor: palette.primary },
-  rememberMeText: { color: palette.textMuted, fontSize: 13 },
-  linkText: { color: palette.accent, fontSize: 13, fontWeight: '600' },
-  linkStrong: { color: palette.accent, fontWeight: '800' },
+  auxRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: -spacing.xs, marginBottom: spacing.lg },
+  rememberMe: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, minHeight: 32 },
+  checkbox: { width: 19, height: 19, borderRadius: 6, borderWidth: 1.5, borderColor: colors.borderStrong, alignItems: 'center', justifyContent: 'center' },
+  checkboxActive: { backgroundColor: colors.primary, borderColor: colors.primary },
+  rememberMeText: { ...typography.body, color: colors.textSecondary, fontSize: 13.5 },
+  linkText: { ...typography.body, color: colors.aiAccent, fontSize: 13.5, fontWeight: '600' },
+  linkStrong: { color: colors.aiAccent, fontWeight: '800' },
 
-  primaryButton: { minHeight: 52, flexDirection: 'row', gap: 8, alignItems: 'center', justifyContent: 'center', borderRadius: 14, backgroundColor: palette.primary },
+  primaryButton: { minHeight: 54, flexDirection: 'row', gap: spacing.sm, alignItems: 'center', justifyContent: 'center', borderRadius: radius.xl, backgroundColor: colors.primary, ...shadows.raised },
   primaryButtonDim: { opacity: 0.7 },
-  primaryButtonText: { color: '#FFFFFF', fontSize: 15.5, fontWeight: '800' },
+  primaryButtonText: { ...typography.button, color: colors.textInverse, fontSize: 16 },
 
-  switchModeBtn: { alignItems: 'center', marginTop: 18, paddingVertical: 6 },
-  switchModePrompt: { color: palette.textMuted, fontSize: 13.5 },
-  footerNote: { marginTop: 16, color: palette.textMuted, fontSize: 11, textAlign: 'center' },
+  switchModeBtn: { alignItems: 'center', marginTop: spacing.lg, paddingVertical: spacing.xs },
+  switchModePrompt: { ...typography.body, color: colors.textSecondary, fontSize: 13.5 },
+  footerNote: { marginTop: spacing.lg, ...typography.caption, color: colors.textTertiary, textAlign: 'center' },
 
-  flowContent: { flexGrow: 1, paddingHorizontal: 22 },
+  flowContent: { flexGrow: 1, paddingHorizontal: screenPadding },
   backButton: { minHeight: 44, justifyContent: 'center', alignSelf: 'flex-start' },
-  backText: { color: palette.primary, fontSize: 16 },
-  flowBody: { marginTop: 32, gap: 12 },
-  flowTitle: { color: palette.text, fontSize: 25, fontWeight: '800' },
-  flowSubtitle: { color: palette.textMuted, lineHeight: 21 },
-  plainInput: { minHeight: 50, paddingHorizontal: 14, borderWidth: 1, borderColor: palette.border, borderRadius: 10, backgroundColor: '#FFFFFF', color: palette.text, fontSize: 15 },
-  otpInput: { minHeight: 58, fontSize: 25, letterSpacing: 5, textAlign: 'center' },
-  otpExpiry: { color: palette.textMuted, fontSize: 13 },
+  backText: { ...typography.bodyMedium, color: colors.primary },
+  flowBody: { marginTop: spacing.xxl, gap: spacing.md },
+  flowTitle: { ...typography.largeTitle, color: colors.textPrimary },
+  flowSubtitle: { ...typography.body, color: colors.textSecondary, lineHeight: 21 },
+  plainInput: { minHeight: 54, paddingHorizontal: spacing.lg, borderWidth: 1, borderColor: colors.border, borderRadius: radius.md, backgroundColor: colors.surface, color: colors.textPrimary, fontSize: 15 },
+  otpInput: { minHeight: 62, fontSize: 26, letterSpacing: 6, textAlign: 'center' },
+  otpExpiry: { ...typography.body, color: colors.textSecondary, fontSize: 13 },
   resendButton: { minHeight: 38, justifyContent: 'center' },
-  resendText: { color: palette.primary, fontWeight: '700' },
+  resendText: { ...typography.label, color: colors.primary, fontWeight: '700' },
   dimmed: { opacity: 0.55 },
-  flowMessage: { color: palette.success, lineHeight: 20 },
-  flowError: { color: palette.danger, lineHeight: 20 },
+  flowMessage: { ...typography.body, color: colors.success, lineHeight: 20 },
+  flowError: { ...typography.body, color: colors.error, lineHeight: 20 },
 });
 

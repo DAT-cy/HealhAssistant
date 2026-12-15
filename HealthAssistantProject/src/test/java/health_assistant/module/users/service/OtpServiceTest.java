@@ -181,7 +181,7 @@ class OtpServiceTest {
 
         var result = service.beginRegistration(signup(), "192.0.2.4");
 
-        assertTrue(result.message().contains("Náº¿u thÃ´ng tin phÃ¹ há»£p"));
+        assertTrue(result.message().contains("Nếu thông tin phù hợp"));
         verify(mail).send(any(SimpleMailMessage.class));
         verify(challenges, never()).save(any());
     }

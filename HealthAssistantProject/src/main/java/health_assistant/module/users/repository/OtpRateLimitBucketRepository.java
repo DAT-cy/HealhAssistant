@@ -13,7 +13,7 @@ import java.util.Optional;
 
 public interface OtpRateLimitBucketRepository extends JpaRepository<OtpRateLimitBucket, String> {
     @Modifying
-    @Query(value = "INSERT IGNORE INTO otp_rate_limit_buckets (bucket_hash,window_started_at,request_count) VALUES (:key,:now,0)", nativeQuery = true)
+    @Query(value = "INSERT IGNORE INTO otp_rate_limit_buckets (bucket_hash,window_started_at,request_count,row_version) VALUES (:key,:now,0,0)", nativeQuery = true)
     int createIfMissing(@Param("key") String key, @Param("now") Instant now);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)

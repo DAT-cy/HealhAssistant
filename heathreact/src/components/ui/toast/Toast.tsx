@@ -88,14 +88,14 @@ const styles = StyleSheet.create({
     marginBottom: 8,
     padding: 16,
     borderRadius: 8,
-    backgroundColor: '#1E293B',
+    backgroundColor: '#2A2429',
     shadowColor: '#000000',
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.2,
     shadowRadius: 8,
     elevation: 5,
   },
-  destructive: { backgroundColor: '#DC2626' },
+  destructive: { backgroundColor: '#DB7683' },
 });
 
 export function Toast({ children, className }: { children?: React.ReactNode; className?: string }) {

@@ -27,6 +27,14 @@ public class KnowledgeCategory {
     @Column(nullable = false, length = 120)
     private String name;
 
+    /**
+     * Module sử dụng tài liệu RAG (TRAINING, NUTRITION, COACH, ...).
+     * Mỗi module có kho tài liệu riêng: bộ truy xuất chỉ đọc tài liệu của đúng module mình.
+     * null = tài liệu dùng chung cho mọi module.
+     */
+    @Column(length = 40)
+    private String module;
+
     @Column(nullable = false)
     private boolean active = true;
 
@@ -34,8 +42,13 @@ public class KnowledgeCategory {
     private int sortOrder;
 
     public KnowledgeCategory(String code, String name, int sortOrder) {
+        this(code, name, sortOrder, null);
+    }
+
+    public KnowledgeCategory(String code, String name, int sortOrder, String module) {
         this.code = code;
         this.name = name;
         this.sortOrder = sortOrder;
+        this.module = module;
     }
 }

@@ -27,7 +27,7 @@ export default function RootLayout() {
 
   React.useEffect(() => {
     void init();
-    void SystemUI.setBackgroundColorAsync('#F7F8FC').catch(() => {});
+    void SystemUI.setBackgroundColorAsync('#F6F3F7').catch(() => {});
   }, [init]);
 
   return (

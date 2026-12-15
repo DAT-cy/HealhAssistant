@@ -44,8 +44,8 @@ import java.util.UUID;
 public class OtpService {
     private static final String REGISTER = "REGISTER";
     private static final String RESET_PASSWORD = "RESET_PASSWORD";
-    private static final String GENERIC_MESSAGE = "Náº¿u thÃ´ng tin phÃ¹ há»£p, hÆ°á»›ng dáº«n xÃ¡c minh Ä‘Ã£ Ä‘Æ°á»£c gá»­i Ä‘áº¿n email.";
-    private static final String INVALID_CODE_MESSAGE = "MÃ£ khÃ´ng há»£p lá»‡ hoáº·c Ä‘Ã£ háº¿t hiá»‡u lá»±c. HÃ£y yÃªu cáº§u mÃ£ má»›i.";
+    private static final String GENERIC_MESSAGE = "Nếu thông tin phù hợp, hướng dẫn xác minh đã được gửi đến email.";
+    private static final String INVALID_CODE_MESSAGE = "Mã không hợp lệ hoặc đã hết hiệu lực. Hãy yêu cầu mã mới.";
     private final OtpChallengeRepository challengeRepository;
     private final OtpRateLimitService rateLimitService;
     private final PasswordResetGrantRepository resetGrantRepository;
@@ -65,7 +65,7 @@ public class OtpService {
         String email = normalize(request.getEmail());
         claim(email, remoteAddress);
         if (userMapper.findByUsername(email).isPresent()) {
-            sendGenericNotice(email, "YÃªu cáº§u táº¡o tÃ i khoáº£n Ä‘Ã£ Ä‘Æ°á»£c tiáº¿p nháº­n. Náº¿u Ä‘á»‹a chá»‰ nÃ y cÃ³ thá»ƒ Ä‘Äƒng kÃ½, báº¡n sáº½ nháº­n hÆ°á»›ng dáº«n riÃªng.");
+            sendGenericNotice(email, "Yêu cầu tạo tài khoản đã được tiếp nhận. Nếu địa chỉ này có thể đăng ký, bạn sẽ nhận hướng dẫn riêng.");
             return challengeResponse();
         }
         String passwordHash = passwordEncoder.encode(request.getPassword());
@@ -79,7 +79,7 @@ public class OtpService {
         claim(email, remoteAddress);
         var account = userMapper.findByUsername(email).filter(user -> user.getPassword() != null);
         if (account.isPresent()) issue(email, RESET_PASSWORD, null);
-        else sendGenericNotice(email, "YÃªu cáº§u báº£o máº­t Ä‘Ã£ Ä‘Æ°á»£c tiáº¿p nháº­n. Náº¿u Ä‘á»‹a chá»‰ nÃ y Ä‘Ã£ Ä‘Äƒng kÃ½, hÆ°á»›ng dáº«n sáº½ Ä‘Æ°á»£c gá»­i riÃªng.");
+        else sendGenericNotice(email, "Yêu cầu bảo mật đã được tiếp nhận. Nếu địa chỉ này đã đăng ký, hướng dẫn sẽ được gửi riêng.");
         return challengeResponse();
     }
 
@@ -90,16 +90,16 @@ public class OtpService {
         claim(email, remoteAddress);
         List<OtpChallenge> pending = challengeRepository.findPendingForUpdate(email, purpose);
         if (pending.isEmpty()) {
-            sendGenericNotice(email, "YÃªu cáº§u xÃ¡c minh Ä‘Ã£ Ä‘Æ°á»£c tiáº¿p nháº­n. Náº¿u cÃ³ quy trÃ¬nh Ä‘ang chá», hÆ°á»›ng dáº«n sáº½ Ä‘Æ°á»£c gá»­i riÃªng.");
+            sendGenericNotice(email, "Yêu cầu xác minh đã được tiếp nhận. Nếu có quy trình đang chờ, hướng dẫn sẽ được gửi riêng.");
             return challengeResponse();
         }
         OtpChallenge current = pending.get(0);
         if (REGISTER.equals(purpose) && userMapper.findByUsername(email).isPresent()) {
-            sendGenericNotice(email, "YÃªu cáº§u xÃ¡c minh Ä‘Ã£ Ä‘Æ°á»£c tiáº¿p nháº­n. Náº¿u Ä‘á»‹a chá»‰ nÃ y cÃ³ thá»ƒ Ä‘Äƒng kÃ½, hÆ°á»›ng dáº«n sáº½ Ä‘Æ°á»£c gá»­i riÃªng.");
+            sendGenericNotice(email, "Yêu cầu xác minh đã được tiếp nhận. Nếu địa chỉ này có thể đăng ký, hướng dẫn sẽ được gửi riêng.");
             return challengeResponse();
         }
         if (RESET_PASSWORD.equals(purpose) && userMapper.findByUsername(email).filter(user -> user.getPassword() != null).isEmpty()) {
-            sendGenericNotice(email, "YÃªu cáº§u báº£o máº­t Ä‘Ã£ Ä‘Æ°á»£c tiáº¿p nháº­n. Náº¿u Ä‘á»‹a chá»‰ nÃ y Ä‘Ã£ Ä‘Äƒng kÃ½, hÆ°á»›ng dáº«n sáº½ Ä‘Æ°á»£c gá»­i riÃªng.");
+            sendGenericNotice(email, "Yêu cầu bảo mật đã được tiếp nhận. Nếu địa chỉ này đã đăng ký, hướng dẫn sẽ được gửi riêng.");
             return challengeResponse();
         }
         issue(email, purpose, current.getPendingPasswordHash());
@@ -152,7 +152,7 @@ public class OtpService {
         }
         String encodedPassword = passwordEncoder.encode(request.newPassword());
         if (userMapper.updatePasswordByUsername(email, encodedPassword) != 1) {
-            throw new EntityNotFoundException("KhÃ´ng tÃ¬m tháº¥y tÃ i khoáº£n.");
+            throw new EntityNotFoundException("Không tìm thấy tài khoản.");
         }
         grant.setUsedAt(now);
         resetGrantRepository.save(grant);
@@ -193,9 +193,9 @@ public class OtpService {
             SimpleMailMessage message = new SimpleMailMessage();
             if (StringUtils.hasText(fromAddress)) message.setFrom(fromAddress.trim());
             message.setTo(email);
-            message.setSubject(REGISTER.equals(purpose) ? "Health Assistant - XÃ¡c minh email" : "Health Assistant - Äáº·t láº¡i máº­t kháº©u");
-            message.setText("MÃ£ xÃ¡c minh Health Assistant cá»§a báº¡n lÃ : " + code + "\n\nMÃ£ cÃ³ hiá»‡u lá»±c trong "
-                    + expiryMinutes + " phÃºt vÃ  chá»‰ sá»­ dá»¥ng Ä‘Æ°á»£c má»™t láº§n. Náº¿u báº¡n khÃ´ng yÃªu cáº§u, hÃ£y bá» qua email nÃ y.\n\nKhÃ´ng chia sáº» mÃ£ nÃ y vá»›i báº¥t ká»³ ai.");
+            message.setSubject(REGISTER.equals(purpose) ? "Health Assistant - Xác minh email" : "Health Assistant - Đặt lại mật khẩu");
+            message.setText("Mã xác minh Health Assistant của bạn là: " + code + "\n\nMã có hiệu lực trong "
+                    + expiryMinutes + " phút và chỉ sử dụng được một lần. Nếu bạn không yêu cầu, hãy bỏ qua email này.\n\nKhông chia sẻ mã này với bất kỳ ai.");
             mailSender.send(message);
         } catch (RuntimeException exception) {
             log.warn("OTP email delivery failed ({})", exception.getClass().getSimpleName());
@@ -208,8 +208,8 @@ public class OtpService {
             SimpleMailMessage message = new SimpleMailMessage();
             if (StringUtils.hasText(fromAddress)) message.setFrom(fromAddress.trim());
             message.setTo(email);
-            message.setSubject("Health Assistant - YÃªu cáº§u báº£o máº­t tÃ i khoáº£n");
-            message.setText(body + "\n\nNáº¿u báº¡n khÃ´ng thá»±c hiá»‡n yÃªu cáº§u nÃ y, hÃ£y bá» qua email.");
+            message.setSubject("Health Assistant - Yêu cầu bảo mật tài khoản");
+            message.setText(body + "\n\nNếu bạn không thực hiện yêu cầu này, hãy bỏ qua email.");
             mailSender.send(message);
         } catch (RuntimeException exception) {
             log.warn("Generic account notification delivery failed ({})", exception.getClass().getSimpleName());
@@ -236,7 +236,7 @@ public class OtpService {
         }
         LoginResponse login = LoginResponse.builder().username(user.getUsername()).role(user.getRole())
                 .token(jwtService.generateToken(user)).build();
-        return new OtpVerificationResponse(true, "Email Ä‘Ã£ Ä‘Æ°á»£c xÃ¡c minh.", login, null);
+        return new OtpVerificationResponse(true, "Email đã được xác minh.", login, null);
     }
 
     private OtpVerificationResponse completePasswordResetVerification(String email, Instant now) {
@@ -247,7 +247,7 @@ public class OtpService {
         grant.setTokenHash(sha256(token));
         grant.setExpiresAt(now.plus(Duration.ofMinutes(10)));
         resetGrantRepository.save(grant);
-        return new OtpVerificationResponse(true, "XÃ¡c minh thÃ nh cÃ´ng. HÃ£y Ä‘áº·t máº­t kháº©u má»›i.", null, token);
+        return new OtpVerificationResponse(true, "Xác minh thành công. Hãy đặt mật khẩu mới.", null, token);
     }
 
     @Scheduled(cron = "0 15 */6 * * *")
@@ -273,6 +273,6 @@ public class OtpService {
     }
     private String sha256(String input) {
         try { return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(input.getBytes(StandardCharsets.UTF_8))); }
-        catch (Exception exception) { throw new IllegalStateException("KhÃ´ng thá»ƒ xÃ¡c minh yÃªu cáº§u báº£o máº­t."); }
+        catch (Exception exception) { throw new IllegalStateException("Không thể xác minh yêu cầu bảo mật."); }
     }
 }

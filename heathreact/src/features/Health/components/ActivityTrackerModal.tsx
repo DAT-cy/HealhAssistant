@@ -9,7 +9,7 @@ import { Pedometer } from 'expo-sensors';
 import { ApiError } from '@/api/client';
 import type { ActivitySession, RoadmapPlanSlot } from '@/api/services/coach.service';
 import { coachService } from '@/api/services/coach.service';
-import { palette } from '@/theme/tokens';
+import { colors, palette } from '@/theme/tokens';
 
 type TrackerStatus = 'idle' | 'starting' | 'IN_PROGRESS' | 'PAUSED' | 'saving' | 'done';
 type GpsSample = { timestampEpochMillis: number; latitude: number; longitude: number; accuracyMeters: number };
@@ -296,54 +296,54 @@ export default function ActivityTrackerModal({ visible, roadmapId, slot, onClose
   const pace = liveDistanceMeters !== null && elapsedSeconds > 0 ? elapsedSeconds / (liveDistanceMeters / 1000) : null;
 
   return <AppModal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={() => void cancel()}>
-    <View style={{ flex: 1, padding: 20, paddingTop: 34, backgroundColor: palette.surface }}>
+    <View style={{ flex: 1, padding: 20, paddingTop: 34, backgroundColor: colors.surface }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-        <View style={{ flex: 1 }}><Text style={{ color: palette.text, fontSize: 19, fontWeight: '800' }}>{slot.activity}</Text><Text style={{ color: palette.textMuted, fontSize: 12, marginTop: 4 }}>{slot.activityType === 'RUNNING' ? 'Chạy bộ' : 'Đi bộ'} · theo dõi khi ứng dụng mở</Text></View>
-        <Pressable onPress={() => void cancel()} disabled={busy} accessibilityRole="button" accessibilityLabel="Đóng theo dõi" style={{ width: 42, height: 42, alignItems: 'center', justifyContent: 'center' }}><Ionicons name="close" size={22} color={palette.textMuted} /></Pressable>
+        <View style={{ flex: 1 }}><Text style={{ color: colors.textPrimary, fontSize: 19, fontWeight: '800' }}>{slot.activity}</Text><Text style={{ color: colors.textSecondary, fontSize: 12, marginTop: 4 }}>{slot.activityType === 'RUNNING' ? 'Chạy bộ' : 'Đi bộ'} · theo dõi khi ứng dụng mở</Text></View>
+        <Pressable onPress={() => void cancel()} disabled={busy} accessibilityRole="button" accessibilityLabel="Đóng theo dõi" style={{ width: 42, height: 42, alignItems: 'center', justifyContent: 'center' }}><Ionicons name="close" size={22} color={colors.textSecondary} /></Pressable>
       </View>
-      <Text style={{ color: palette.textMuted, fontSize: 11, lineHeight: 17, marginTop: 12 }}>Vị trí chỉ dùng trong phiên này để ước tính quãng đường; app không theo dõi khi chạy nền. Bộ đếm bước chỉ được lưu nếu thiết bị trả dữ liệu thật.</Text>
+      <Text style={{ color: colors.textSecondary, fontSize: 11, lineHeight: 17, marginTop: 12 }}>Vị trí chỉ dùng trong phiên này để ước tính quãng đường; app không theo dõi khi chạy nền. Bộ đếm bước chỉ được lưu nếu thiết bị trả dữ liệu thật.</Text>
       {!isHistorical ? <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 18 }}>
         <Metric label="Thời gian" value={formatDuration(elapsedSeconds)} />
         <Metric label="Quãng đường" value={liveDistanceMeters === null ? '—' : liveDistanceMeters >= 1000 ? `${(liveDistanceMeters / 1000).toFixed(2)} km` : `${Math.round(liveDistanceMeters)} m`} />
         <Metric label="Số bước" value={steps === null ? 'Chưa có' : String(steps)} />
         <Metric label="Pace GPS" value={pace === null ? '—' : `${Math.floor(pace / 60)}:${String(Math.round(pace % 60)).padStart(2, '0')} /km`} />
-      </View> : <Text style={{ color: palette.textMuted, fontSize: 12, marginTop: 16 }}>Lịch sử các phiên theo dõi đã lưu cho khung giờ này.</Text>}
-      {!isHistorical ? <Text style={{ color: palette.textMuted, fontSize: 11, marginTop: 12 }}>GPS: {gpsAvailable ? `${gpsSampleCount} điểm · foreground` : 'không khả dụng'} · Bước: {pedometerAvailable ? 'sensor' : 'không khả dụng'}</Text> : null}
-      {!isTracked ? <Text style={{ color: palette.warning, marginTop: 10 }}>Tracking chỉ dành cho chạy bộ và đi bộ.</Text> : null}
+      </View> : <Text style={{ color: colors.textSecondary, fontSize: 12, marginTop: 16 }}>Lịch sử các phiên theo dõi đã lưu cho khung giờ này.</Text>}
+      {!isHistorical ? <Text style={{ color: colors.textSecondary, fontSize: 11, marginTop: 12 }}>GPS: {gpsAvailable ? `${gpsSampleCount} điểm · foreground` : 'không khả dụng'} · Bước: {pedometerAvailable ? 'sensor' : 'không khả dụng'}</Text> : null}
+      {!isTracked ? <Text style={{ color: colors.warning, marginTop: 10 }}>Tracking chỉ dành cho chạy bộ và đi bộ.</Text> : null}
       {status === 'idle' && !isHistorical ? <View style={{ marginTop: 22 }}><ActionButton label={slot.status === 'IN_PROGRESS' ? 'Tiếp tục theo dõi' : 'Bắt đầu hoạt động'} icon="play" disabled={!isTracked || busy} onPress={() => void begin()} /></View> : null}
-      {status === 'starting' ? <ActivityIndicator color={palette.primary} style={{ marginTop: 24 }} /> : null}
+      {status === 'starting' ? <ActivityIndicator color={colors.primary} style={{ marginTop: 24 }} /> : null}
       {status === 'IN_PROGRESS' ? <View style={{ flexDirection: 'row', gap: 9, marginTop: 20 }}>
         <ActionButton label="Tạm dừng" icon="pause" disabled={busy} onPress={() => void pause()} /><ActionButton label="Kết thúc" icon="stop" disabled={busy} onPress={() => void finish()} />
       </View> : null}
       {status === 'PAUSED' ? <View style={{ flexDirection: 'row', gap: 9, marginTop: 20 }}>
         <ActionButton label="Tiếp tục" icon="play" disabled={busy} onPress={() => void resume()} /><ActionButton label="Lưu kết quả" icon="checkmark" disabled={busy} onPress={() => void finish()} />
       </View> : null}
-      {status === 'saving' ? <ActivityIndicator color={palette.primary} style={{ marginTop: 24 }} /> : null}
-      {status === 'done' ? <View style={{ marginTop: 22 }}><Text style={{ color: palette.primary, fontWeight: '800', textAlign: 'center' }}>Đã lưu kết quả hoạt động.</Text><View style={{ marginTop: 12 }}><ActionButton label="Đóng" icon="checkmark" onPress={closeCompleted} /></View></View> : null}
+      {status === 'saving' ? <ActivityIndicator color={colors.primary} style={{ marginTop: 24 }} /> : null}
+      {status === 'done' ? <View style={{ marginTop: 22 }}><Text style={{ color: colors.primary, fontWeight: '800', textAlign: 'center' }}>Đã lưu kết quả hoạt động.</Text><View style={{ marginTop: 12 }}><ActionButton label="Đóng" icon="checkmark" onPress={closeCompleted} /></View></View> : null}
       {isTracked && status !== 'idle' && status !== 'done' ? <View style={{ gap: 8, marginTop: 20 }}>
         <TextInput value={manualDistance} onChangeText={setManualDistance} placeholder={gpsAvailable ? 'Quãng đường thủ công dự phòng (m)' : 'Quãng đường thủ công (m)'} keyboardType="decimal-pad" accessibilityLabel="Quãng đường nhập tay mét" style={inputStyle} />
         <TextInput value={manualSteps} onChangeText={setManualSteps} placeholder={pedometerAvailable ? 'Số bước thủ công nếu sensor không trả dữ liệu' : 'Số bước thủ công (sensor không khả dụng)'} keyboardType="number-pad" accessibilityLabel="Số bước nhập tay" style={inputStyle} />
         <TextInput value={notes} onChangeText={setNotes} placeholder="Ghi chú (không bắt buộc)" maxLength={500} accessibilityLabel="Ghi chú hoạt động" style={inputStyle} />
       </View> : null}
       {historyQuery.data?.length ? <View style={{ flex: 1, marginTop: 20 }}>
-        <Text style={{ color: palette.text, fontSize: 13, fontWeight: '800' }}>Lịch sử hoạt động này</Text>
-        {historyQuery.data.slice(0, 4).map((entry) => <View key={entry.id} style={{ paddingVertical: 8, borderBottomWidth: 1, borderColor: palette.border }}>
-          <Text style={{ color: palette.text, fontSize: 11, fontWeight: '700' }}>{new Date(entry.startedAt).toLocaleString()} · {entry.status === 'COMPLETED' ? 'Hoàn thành' : entry.status === 'CANCELLED' ? 'Đã hủy' : entry.status}</Text>
-          <Text style={{ color: palette.textMuted, fontSize: 10, marginTop: 3 }}>{entry.durationSeconds !== null ? formatDuration(entry.durationSeconds) : '—'} · {entry.distanceMeters !== null ? `${(entry.distanceMeters / 1000).toFixed(2)} km (${entry.distanceSource})` : 'Chưa có quãng đường'} · {entry.steps !== null ? `${entry.steps} bước (${entry.stepsSource})` : 'Chưa có dữ liệu bước'}</Text>
+        <Text style={{ color: colors.textPrimary, fontSize: 13, fontWeight: '800' }}>Lịch sử hoạt động này</Text>
+        {historyQuery.data.slice(0, 4).map((entry) => <View key={entry.id} style={{ paddingVertical: 8, borderBottomWidth: 1, borderColor: colors.border }}>
+          <Text style={{ color: colors.textPrimary, fontSize: 11, fontWeight: '700' }}>{new Date(entry.startedAt).toLocaleString()} · {entry.status === 'COMPLETED' ? 'Hoàn thành' : entry.status === 'CANCELLED' ? 'Đã hủy' : entry.status}</Text>
+          <Text style={{ color: colors.textSecondary, fontSize: 10, marginTop: 3 }}>{entry.durationSeconds !== null ? formatDuration(entry.durationSeconds) : '—'} · {entry.distanceMeters !== null ? `${(entry.distanceMeters / 1000).toFixed(2)} km (${entry.distanceSource})` : 'Chưa có quãng đường'} · {entry.steps !== null ? `${entry.steps} bước (${entry.stepsSource})` : 'Chưa có dữ liệu bước'}</Text>
         </View>)}
       </View> : null}
-      {message ? <Text accessibilityLiveRegion="polite" style={{ color: palette.warning, fontSize: 12, lineHeight: 18, marginTop: 12 }}>{message}</Text> : null}
-      {status !== 'done' && status !== 'idle' && status !== 'starting' ? <Text style={{ color: palette.textMuted, fontSize: 10, lineHeight: 15, marginTop: 12 }}>Nếu chuyển sang app khác, GPS và timer tạm dừng. Khi quay lại, tiếp tục phiên để đo chính xác.</Text> : null}
+      {message ? <Text accessibilityLiveRegion="polite" style={{ color: colors.warning, fontSize: 12, lineHeight: 18, marginTop: 12 }}>{message}</Text> : null}
+      {status !== 'done' && status !== 'idle' && status !== 'starting' ? <Text style={{ color: colors.textSecondary, fontSize: 10, lineHeight: 15, marginTop: 12 }}>Nếu chuyển sang app khác, GPS và timer tạm dừng. Khi quay lại, tiếp tục phiên để đo chính xác.</Text> : null}
     </View>
   </AppModal>;
 }
 
 function Metric({ label, value }: { label: string; value: string }) {
-  return <View style={{ width: '48%', minHeight: 82, padding: 12, borderRadius: 8, backgroundColor: palette.surfaceRaised, justifyContent: 'center' }}><Text style={{ color: palette.textMuted, fontSize: 10 }}>{label}</Text><Text style={{ color: palette.text, fontSize: 20, fontWeight: '800', marginTop: 6 }}>{value}</Text></View>;
+  return <View style={{ width: '48%', minHeight: 82, padding: 12, borderRadius: 8, backgroundColor: colors.surfaceRaised, justifyContent: 'center' }}><Text style={{ color: colors.textSecondary, fontSize: 10 }}>{label}</Text><Text style={{ color: colors.textPrimary, fontSize: 20, fontWeight: '800', marginTop: 6 }}>{value}</Text></View>;
 }
 
 function ActionButton({ label, icon, disabled, onPress }: { label: string; icon: 'play' | 'pause' | 'stop' | 'checkmark'; disabled?: boolean; onPress: () => void }) {
-  return <Pressable onPress={onPress} disabled={disabled} accessibilityRole="button" style={{ flex: 1, minHeight: 46, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7, borderRadius: 8, backgroundColor: disabled ? palette.border : palette.primary }}><Ionicons name={icon} size={17} color={palette.textInverse} /><Text style={{ color: palette.textInverse, fontWeight: '800', fontSize: 12 }}>{label}</Text></Pressable>;
+  return <Pressable onPress={onPress} disabled={disabled} accessibilityRole="button" style={{ flex: 1, minHeight: 46, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7, borderRadius: 8, backgroundColor: disabled ? colors.border : colors.primary }}><Ionicons name={icon} size={17} color={colors.textInverse} /><Text style={{ color: colors.textInverse, fontWeight: '800', fontSize: 12 }}>{label}</Text></Pressable>;
 }
 
-const inputStyle = { minHeight: 42, paddingHorizontal: 11, color: palette.text, backgroundColor: palette.surfaceRaised, borderRadius: 7, fontSize: 12 } as const;
+const inputStyle = { minHeight: 42, paddingHorizontal: 11, color: colors.textPrimary, backgroundColor: colors.surfaceRaised, borderRadius: 7, fontSize: 12 } as const;

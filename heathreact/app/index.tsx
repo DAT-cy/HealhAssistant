@@ -15,5 +15,5 @@ export default function IndexRoute() {
     router.replace(!token ? '/login' : role === 'ROLE_ADMIN' ? '/admin' : role === 'ROLE_DOCTOR' ? '/doctor' : '/(user)');
   }, [initialized, role, token]);
 
-  return <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: '#080C11' }}><ActivityIndicator color="#22C55E" /></View>;
+  return <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: '#F6F3F7' }}><ActivityIndicator color="#B25C8D" /></View>;
 }

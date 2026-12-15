@@ -1,6 +1,6 @@
 import { ApiError } from '@/api/client';
 import { authService } from '@/api/services/auth.service';
-import { palette } from '@/theme/tokens';
+import { colors, palette } from '@/theme/tokens';
 import { Ionicons } from '@expo/vector-icons';
 import { router, useLocalSearchParams } from 'expo-router';
 import React, { useEffect, useState } from 'react';
@@ -175,13 +175,13 @@ export default function ForgotPasswordPage() {
         showsVerticalScrollIndicator={false}
       >
         <Pressable onPress={() => router.back()} style={styles.backButton} accessibilityRole="button" accessibilityLabel="Quay lại đăng nhập">
-          <Ionicons name="arrow-back" size={20} color={palette.primary} />
+          <Ionicons name="arrow-back" size={20} color={colors.primary} />
           <Text style={styles.backText}>Quay lại</Text>
         </Pressable>
 
         <View style={styles.card}>
           <View style={styles.iconBox}>
-            <Ionicons name={step === 'complete' ? 'checkmark-circle' : 'key-outline'} size={30} color={palette.primary} />
+            <Ionicons name={step === 'complete' ? 'checkmark-circle' : 'key-outline'} size={30} color={colors.primary} />
           </View>
           <Text style={styles.title}>{title}</Text>
           <Text style={styles.subtitle}>{subtitle}</Text>
@@ -195,7 +195,7 @@ export default function ForgotPasswordPage() {
               autoComplete="email"
               keyboardType="email-address"
               placeholder="email@gmail.com"
-              placeholderTextColor={palette.textMuted}
+              placeholderTextColor={colors.textSecondary}
               style={styles.input}
             />
           ) : null}
@@ -210,7 +210,7 @@ export default function ForgotPasswordPage() {
                 autoComplete="one-time-code"
                 textContentType="oneTimeCode"
                 placeholder="000000"
-                placeholderTextColor={palette.textMuted}
+                placeholderTextColor={colors.textSecondary}
                 style={styles.otpInput}
               />
               <Text style={[styles.timerText, expiresIn === 0 && styles.timerExpired]}>
@@ -233,7 +233,7 @@ export default function ForgotPasswordPage() {
                 autoCapitalize="none"
                 autoComplete="new-password"
                 placeholder="Mật khẩu mới"
-                placeholderTextColor={palette.textMuted}
+                placeholderTextColor={colors.textSecondary}
                 style={styles.input}
               />
               <TextInput
@@ -243,7 +243,7 @@ export default function ForgotPasswordPage() {
                 autoCapitalize="none"
                 autoComplete="new-password"
                 placeholder="Xác nhận mật khẩu mới"
-                placeholderTextColor={palette.textMuted}
+                placeholderTextColor={colors.textSecondary}
                 style={styles.input}
               />
             </>
@@ -269,24 +269,24 @@ export default function ForgotPasswordPage() {
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: palette.bg },
+  screen: { flex: 1, backgroundColor: colors.background },
   content: { flexGrow: 1, paddingHorizontal: 20 },
   backButton: { minHeight: 44, flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', gap: 8 },
-  backText: { color: palette.primary, fontSize: 16, fontWeight: '700' },
-  card: { width: '100%', maxWidth: 420, alignSelf: 'center', marginTop: 30, padding: 24, borderRadius: 20, backgroundColor: palette.surface, borderWidth: 1, borderColor: palette.border },
-  iconBox: { width: 58, height: 58, borderRadius: 29, alignItems: 'center', justifyContent: 'center', alignSelf: 'center', backgroundColor: palette.primarySoft, marginBottom: 18 },
-  title: { color: palette.text, fontSize: 25, fontWeight: '800', textAlign: 'center' },
-  subtitle: { color: palette.textMuted, fontSize: 15, lineHeight: 22, textAlign: 'center', marginTop: 10, marginBottom: 24 },
-  input: { minHeight: 52, marginBottom: 12, paddingHorizontal: 14, borderWidth: 1, borderColor: palette.border, borderRadius: 12, backgroundColor: palette.surface, color: palette.text, fontSize: 16 },
-  otpInput: { minHeight: 58, paddingHorizontal: 14, borderWidth: 1, borderColor: palette.border, borderRadius: 12, backgroundColor: palette.surface, color: palette.text, fontSize: 25, letterSpacing: 6, textAlign: 'center' },
-  timerText: { marginTop: 10, color: palette.textMuted, fontSize: 13, textAlign: 'center' },
-  timerExpired: { color: palette.danger },
+  backText: { color: colors.primary, fontSize: 16, fontWeight: '700' },
+  card: { width: '100%', maxWidth: 420, alignSelf: 'center', marginTop: 30, padding: 24, borderRadius: 20, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border },
+  iconBox: { width: 58, height: 58, borderRadius: 29, alignItems: 'center', justifyContent: 'center', alignSelf: 'center', backgroundColor: colors.primarySoft, marginBottom: 18 },
+  title: { color: colors.textPrimary, fontSize: 25, fontWeight: '800', textAlign: 'center' },
+  subtitle: { color: colors.textSecondary, fontSize: 15, lineHeight: 22, textAlign: 'center', marginTop: 10, marginBottom: 24 },
+  input: { minHeight: 52, marginBottom: 12, paddingHorizontal: 14, borderWidth: 1, borderColor: colors.border, borderRadius: 12, backgroundColor: colors.surface, color: colors.textPrimary, fontSize: 16 },
+  otpInput: { minHeight: 58, paddingHorizontal: 14, borderWidth: 1, borderColor: colors.border, borderRadius: 12, backgroundColor: colors.surface, color: colors.textPrimary, fontSize: 25, letterSpacing: 6, textAlign: 'center' },
+  timerText: { marginTop: 10, color: colors.textSecondary, fontSize: 13, textAlign: 'center' },
+  timerExpired: { color: colors.error },
   resendButton: { minHeight: 42, alignItems: 'center', justifyContent: 'center', marginTop: 4 },
-  resendText: { color: palette.primary, fontSize: 14, fontWeight: '700' },
-  resendTextDisabled: { color: palette.textMuted },
-  message: { color: palette.success, lineHeight: 20, marginTop: 12, textAlign: 'center' },
-  error: { color: palette.danger, lineHeight: 20, marginTop: 12, textAlign: 'center' },
-  primaryButton: { minHeight: 52, marginTop: 18, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, borderRadius: 14, backgroundColor: palette.primary, paddingHorizontal: 16 },
+  resendText: { color: colors.primary, fontSize: 14, fontWeight: '700' },
+  resendTextDisabled: { color: colors.textSecondary },
+  message: { color: colors.success, lineHeight: 20, marginTop: 12, textAlign: 'center' },
+  error: { color: colors.error, lineHeight: 20, marginTop: 12, textAlign: 'center' },
+  primaryButton: { minHeight: 52, marginTop: 18, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, borderRadius: 14, backgroundColor: colors.primary, paddingHorizontal: 16 },
   primaryButtonDisabled: { opacity: 0.55 },
   primaryButtonText: { color: '#FFFFFF', fontSize: 15, fontWeight: '800' },
 });

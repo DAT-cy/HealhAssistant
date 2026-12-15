@@ -21,6 +21,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { palette } from '@/theme/tokens';
 import AppModal from '@/components/ui/AppModal';
+import { AdminNavBar } from '@/components/ui/AdminNavBar';
 import { navigationService } from '@/routes';
 import { useUserStore } from '@/stores/user';
 import {
@@ -28,12 +29,14 @@ import {
   type KnowledgeAudit,
   type KnowledgeCategory,
   type KnowledgeDocument,
+  type KnowledgeModuleInfo,
 } from '@/api/services/knowledge-admin.service';
 import { adminDiseaseService } from '@/api/services/admin.service';
 import { doctorService } from '@/api/services/doctor.service';
 
 const PRIMARY = palette.primary;
 const EMPTY_CATEGORIES: KnowledgeCategory[] = [];
+const EMPTY_MODULES: KnowledgeModuleInfo[] = [];
 const STATUSES = [
   { value: 'ALL', label: 'Tất cả' },
   { value: 'REVIEW', label: 'Chờ duyệt' },
@@ -80,6 +83,14 @@ export default function KnowledgeBasePage() {
     queryFn: knowledgeAdminService.stats,
     enabled: allowed,
   });
+  const { data: moduleData, refetch: refetchModules } = useQuery({
+    queryKey: ['admin', 'knowledge', 'modules'],
+    queryFn: knowledgeAdminService.modules,
+    enabled: allowed,
+  });
+  const modules = moduleData ?? EMPTY_MODULES;
+  const [moduleCode, setModuleCode] = useState('');
+  const activeModule = moduleCode || modules[0]?.code || '';
   const [selected, setSelected] = useState<KnowledgeDocument | null>(null);
   const [audit, setAudit] = useState<KnowledgeAudit[]>([]);
   const [status, setStatus] = useState('ALL');
@@ -87,8 +98,8 @@ export default function KnowledgeBasePage() {
   const [searchDraft, setSearchDraft] = useState('');
   const [categoryCode, setCategoryCode] = useState('');
   const { data: documentData, error: documentError, isLoading: documentsLoading, refetch: refetchDocuments } = useQuery({
-    queryKey: ['admin', 'knowledge', 'documents', status, query],
-    queryFn: () => knowledgeAdminService.list(status, query),
+    queryKey: ['admin', 'knowledge', 'documents', status, query, activeModule],
+    queryFn: () => knowledgeAdminService.list(status, query, activeModule || undefined),
     enabled: allowed,
   });
   const { data: diseaseData } = useQuery({
@@ -102,7 +113,11 @@ export default function KnowledgeBasePage() {
   const categories = categoryData ?? EMPTY_CATEGORIES;
   const documents = documentData ?? [];
   const queryError = categoryError ?? statsError ?? documentError;
-  const activeCategoryCode = categoryCode || categories[0]?.code || '';
+  // Danh mục hiển thị theo module đang chọn: mỗi module một kho tài liệu riêng.
+  const moduleCategories = categories.filter((category) => !activeModule || !category.module || category.module === activeModule);
+  const activeCategoryCode = categoryCode && moduleCategories.some((category) => category.code === categoryCode)
+    ? categoryCode
+    : moduleCategories[0]?.code || '';
   const [file, setFile] = useState<NonNullable<Awaited<ReturnType<typeof DocumentPicker.getDocumentAsync>>['assets']>[number] | null>(null);
   const { control, handleSubmit, reset, setValue, getValues, formState: { errors } } = useForm<UploadForm>({
     resolver: zodResolver(uploadSchema),
@@ -119,9 +134,9 @@ export default function KnowledgeBasePage() {
   const load = useCallback(async () => {
     if (!allowed) return;
     setRefreshing(true);
-    await Promise.all([refetchCategories(), refetchStats(), refetchDocuments()]);
+    await Promise.all([refetchCategories(), refetchStats(), refetchModules(), refetchDocuments()]);
     setRefreshing(false);
-  }, [allowed, refetchCategories, refetchStats, refetchDocuments]);
+  }, [allowed, refetchCategories, refetchStats, refetchModules, refetchDocuments]);
 
   useFocusEffect(useCallback(() => {
     if (focusedOnce.current) void load();
@@ -170,7 +185,7 @@ export default function KnowledgeBasePage() {
     }
     setBusy(true);
     try {
-      await knowledgeAdminService.upload({ file, ...form, title: form.title.trim(), categoryCode: activeCategoryCode, diseaseCode });
+      await knowledgeAdminService.upload({ file, ...form, title: form.title.trim(), categoryCode: activeCategoryCode, diseaseCode, module: activeModule || undefined });
       setUploadOpen(false);
       setFile(null);
       setDiseaseCode('');
@@ -248,7 +263,7 @@ export default function KnowledgeBasePage() {
 
   if (!allowed) {
     return <SafeAreaView style={styles.screen}><View style={styles.denied}>
-      <Ionicons name="lock-closed-outline" size={30} color="#64748B" />
+      <Ionicons name="lock-closed-outline" size={30} color="#8B8189" />
       <Text style={styles.title}>Chỉ dành cho quản trị viên và bác sĩ</Text>
       <Pressable onPress={() => navigationService.goBack()}><Text style={styles.link}>Quay lại</Text></Pressable>
     </View></SafeAreaView>;
@@ -264,12 +279,12 @@ export default function KnowledgeBasePage() {
           <Text style={styles.adminIdentity} numberOfLines={1}>{isDoctor ? 'Bác sĩ' : 'Quản trị viên'} · {username || (isDoctor ? 'doctor' : 'admin')}</Text>
         </View>
         <Pressable onPress={() => void logout()} style={styles.logoutButton} accessibilityRole="button" accessibilityLabel="Đăng xuất">
-          <Ionicons name="log-out-outline" size={20} color="#475569" />
+          <Ionicons name="log-out-outline" size={20} color="#6B6169" />
         </Pressable>
       </View>
       <ScrollView
         style={styles.adminScroll}
-        contentContainerStyle={[styles.content, { paddingBottom: 28 }]}
+        contentContainerStyle={[styles.content, { paddingBottom: Math.max(insets.bottom, 12) + 96 }]}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); void load(); }} tintColor={PRIMARY} />}
         keyboardShouldPersistTaps="handled"
       >
@@ -292,21 +307,38 @@ export default function KnowledgeBasePage() {
         </View>
 
         <View style={styles.statsRow}>
-          <Stat label="Tổng" value={stats?.total ?? 0} color="#0F766E" />
-          <Stat label="Chờ duyệt" value={stats?.awaitingReview ?? 0} color="#B45309" />
-          <Stat label="Đã duyệt" value={stats?.approved ?? 0} color="#22A982" />
-          <Stat label="Từ chối" value={stats?.rejected ?? 0} color="#B91C1C" />
+          <Stat label="Tổng" value={stats?.total ?? 0} color="#5E9E96" />
+          <Stat label="Chờ duyệt" value={stats?.awaitingReview ?? 0} color="#B58444" />
+          <Stat label="Đã duyệt" value={stats?.approved ?? 0} color="#74BF9B" />
+          <Stat label="Từ chối" value={stats?.rejected ?? 0} color="#C96A76" />
         </View>
 
+        <Text style={styles.fieldLabel}>Kho tài liệu RAG theo module</Text>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filters}>
+          {modules.map((module) => (
+            <FilterChip
+              key={module.code}
+              label={`${module.name} · ${module.approvedDocuments}`}
+              active={activeModule === module.code}
+              onPress={() => { setModuleCode(module.code); setCategoryCode(''); }}
+            />
+          ))}
+        </ScrollView>
+        {activeModule ? (
+          <Text style={styles.moduleHint}>
+            {modules.find((module) => module.code === activeModule)?.description || ''} · Chỉ AI của module này dùng tài liệu trong kho này.
+          </Text>
+        ) : null}
+
         <View style={styles.notice}>
-          <Ionicons name="information-circle-outline" size={19} color="#0369A1" />
-          <Text style={styles.noticeText}>AI Coach tìm trong các đoạn của tài liệu đã duyệt và dẫn nguồn. Khi không tìm thấy nội dung phù hợp, Gemini trả lời bằng kiến thức chung.</Text>
+          <Ionicons name="information-circle-outline" size={19} color="#4E8CAD" />
+          <Text style={styles.noticeText}>Mỗi module có kho tài liệu RAG riêng. AI của module chỉ tìm trong tài liệu đã duyệt thuộc module đó (và tài liệu dùng chung) rồi dẫn nguồn.</Text>
         </View>
 
         <View style={styles.searchBox}>
-          <Ionicons name="search-outline" size={18} color="#64748B" />
-          <TextInput value={searchDraft} onChangeText={setSearchDraft} placeholder="Tìm theo tên, file hoặc nguồn" placeholderTextColor="#94A3B8" style={styles.searchInput} returnKeyType="search" onSubmitEditing={() => setQuery(searchDraft)} />
-          {searchDraft.length > 0 && <Pressable onPress={() => { setSearchDraft(''); setQuery(''); }}><Ionicons name="close-circle" size={18} color="#94A3B8" /></Pressable>}
+          <Ionicons name="search-outline" size={18} color="#8B8189" />
+          <TextInput value={searchDraft} onChangeText={setSearchDraft} placeholder="Tìm theo tên, file hoặc nguồn" placeholderTextColor="#B4ABB2" style={styles.searchInput} returnKeyType="search" onSubmitEditing={() => setQuery(searchDraft)} />
+          {searchDraft.length > 0 && <Pressable onPress={() => { setSearchDraft(''); setQuery(''); }}><Ionicons name="close-circle" size={18} color="#B4ABB2" /></Pressable>}
         </View>
 
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filters}>
@@ -316,22 +348,13 @@ export default function KnowledgeBasePage() {
         <Text style={styles.sectionTitle}>Tài liệu ({documents.length})</Text>
         {queryError ? <Text style={styles.error}>{queryError instanceof Error ? queryError.message : 'Không thể tải danh sách tài liệu.'}</Text> : null}
         {documentsLoading ? <View style={styles.loadingList}><ActivityIndicator color={PRIMARY} /><Text style={styles.emptyText}>Đang tải danh sách tài liệu...</Text></View> : documents.length === 0 ? <View style={styles.empty}>
-          <Ionicons name="documents-outline" size={28} color="#94A3B8" />
+          <Ionicons name="documents-outline" size={28} color="#B4ABB2" />
           <Text style={styles.emptyTitle}>Chưa có tài liệu phù hợp</Text>
           <Text style={styles.emptyText}>Nhập PDF, DOCX, TXT, Markdown, CSV hoặc XLSX để bắt đầu.</Text>
         </View> : documents.map((document) => <DocumentRow key={document.id} item={document} onPress={() => void openDetails(document)} onArchive={isAdmin ? () => archive(document) : undefined} />)}
       </ScrollView>
 
-      <View style={[styles.adminFooter, { paddingBottom: Math.max(insets.bottom, 8) }]}>
-        <View style={styles.footerActiveIcon}><Ionicons name="library" size={19} color={PRIMARY} /></View>
-        <Text style={styles.footerActiveText}>Kho tri thức</Text>
-        <Pressable onPress={() => navigationService.navigate(isDoctor ? 'DoctorExercises' : 'AdminExercises')} style={styles.footerLink} accessibilityRole="button" accessibilityLabel="Mở thư viện bài tập">
-          <Ionicons name="barbell-outline" size={17} color="#475569" />
-          <Text style={styles.footerLinkText}>Bài tập</Text>
-        </Pressable>
-        <View style={styles.footerDivider} />
-        <Text style={styles.footerRole}>{isDoctor ? 'BÁC SĨ' : 'ADMIN'}</Text>
-      </View>
+      <AdminNavBar active="knowledge" isDoctor={isDoctor} />
 
       <AppModal visible={uploadOpen} animationType="slide" onRequestClose={() => setUploadOpen(false)}>
         <SafeAreaView style={styles.modalScreen}>
@@ -341,7 +364,7 @@ export default function KnowledgeBasePage() {
             <Pressable style={styles.filePicker} onPress={() => void pickFile()}>
               <Ionicons name="cloud-upload-outline" size={22} color={PRIMARY} />
               <View style={{ flex: 1 }}><Text style={styles.fileName}>{file?.name || 'Chọn PDF, DOCX, TXT, MD, CSV hoặc XLSX'}</Text><Text style={styles.fileMeta}>{file ? `${formatBytes(file.size || 0)} · tối đa 5 MB` : 'Tệp lưu riêng trong backend'}</Text></View>
-              <Ionicons name="folder-open-outline" size={20} color="#64748B" />
+              <Ionicons name="folder-open-outline" size={20} color="#8B8189" />
             </Pressable>
 
             <Text style={styles.fieldLabel}>Tiêu đề *</Text>
@@ -349,7 +372,7 @@ export default function KnowledgeBasePage() {
             {errors.title ? <Text style={styles.fieldError}>{errors.title.message}</Text> : null}
             <Text style={styles.fieldLabel}>Danh mục *</Text>
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipList}>
-              {categories.map((category) => <FilterChip key={category.code} label={category.name} active={activeCategoryCode === category.code} onPress={() => setCategoryCode(category.code)} />)}
+              {moduleCategories.map((category) => <FilterChip key={category.code} label={category.name} active={activeCategoryCode === category.code} onPress={() => setCategoryCode(category.code)} />)}
             </ScrollView>
             <Text style={styles.fieldLabel}>Bệnh lý áp dụng</Text>
             <Text style={styles.fileMeta}>AI sẽ dùng tài liệu này khi tạo lộ trình cho người dùng có bệnh đã chọn.</Text>
@@ -419,11 +442,11 @@ export default function KnowledgeBasePage() {
                 <Text style={styles.fieldLabel}>Ghi chú duyệt / lý do từ chối</Text>
                 <Field value={reviewNote} placeholder="Bắt buộc nếu từ chối" onChangeText={setReviewNote} multiline />
                 <View style={styles.reviewActions}>
-                  <Pressable disabled={busy} onPress={() => void review('REJECT')} style={styles.rejectButton}><Ionicons name="close-circle-outline" size={18} color="#B91C1C" /><Text style={styles.rejectText}>Từ chối</Text></Pressable>
+                  <Pressable disabled={busy} onPress={() => void review('REJECT')} style={styles.rejectButton}><Ionicons name="close-circle-outline" size={18} color="#C96A76" /><Text style={styles.rejectText}>Từ chối</Text></Pressable>
                   <Pressable disabled={busy} onPress={() => void review('APPROVE')} style={styles.approveButton}><Ionicons name="checkmark-circle-outline" size={18} color="#FFFFFF" /><Text style={styles.primaryButtonText}>Duyệt nội dung</Text></Pressable>
                 </View>
               </>}
-              {isAdmin ? <Pressable onPress={() => archive(selected)} style={styles.archiveButton}><Ionicons name="archive-outline" size={17} color="#475569" /><Text style={styles.archiveText}>Lưu trữ tài liệu</Text></Pressable> : null}
+              {isAdmin ? <Pressable onPress={() => archive(selected)} style={styles.archiveButton}><Ionicons name="archive-outline" size={17} color="#6B6169" /><Text style={styles.archiveText}>Lưu trữ tài liệu</Text></Pressable> : null}
             </ScrollView>}
           </>}
         </SafeAreaView>
@@ -440,26 +463,26 @@ function FilterChip({ label, active, onPress }: { label: string; active: boolean
 }
 function DocumentRow({ item, onPress, onArchive }: { item: KnowledgeDocument; onPress: () => void; onArchive?: () => void }) {
   return <Pressable onPress={onPress} style={({ pressed }) => [styles.documentRow, pressed && styles.pressed]}>
-    <View style={styles.documentIcon}><Ionicons name="document-text-outline" size={20} color="#0F766E" /></View>
+    <View style={styles.documentIcon}><Ionicons name="document-text-outline" size={20} color="#5E9E96" /></View>
     <View style={styles.documentInfo}>
       <Text style={styles.documentTitle} numberOfLines={2}>{item.title}</Text>
       <Text style={styles.documentMeta} numberOfLines={1}>{item.diseaseName ? `${item.diseaseName} · ` : ''}{item.categoryName} · {item.originalFilename}</Text>
       <View style={styles.documentBottom}><StatusBadge status={item.status} /><Text style={styles.documentMeta}>{item.chunkCount} đoạn · {formatBytes(item.fileSizeBytes)}</Text></View>
     </View>
     {onArchive ? <Pressable onPress={(event) => { event.stopPropagation(); onArchive(); }} hitSlop={10} style={styles.rowAction} accessibilityLabel="Lưu trữ tài liệu">
-      <Ionicons name="ellipsis-vertical" size={18} color="#64748B" />
+      <Ionicons name="ellipsis-vertical" size={18} color="#8B8189" />
     </Pressable> : null}
   </Pressable>;
 }
 function StatusBadge({ status }: { status: string }) {
-  const config = status === 'APPROVED' ? { label: 'Đã duyệt', color: '#15803D', bg: '#DCFCE7' } : status === 'REJECTED' ? { label: 'Từ chối', color: '#B91C1C', bg: '#FEE2E2' } : { label: 'Chờ duyệt', color: '#B45309', bg: '#FEF3C7' };
+  const config = status === 'APPROVED' ? { label: 'Đã duyệt', color: '#5EB187', bg: '#E4F5EC' } : status === 'REJECTED' ? { label: 'Từ chối', color: '#C96A76', bg: '#FCEDEF' } : { label: 'Chờ duyệt', color: '#B58444', bg: '#FDF5E9' };
   return <View style={[styles.statusBadge, { backgroundColor: config.bg }]}><Text style={[styles.statusText, { color: config.color }]}>{config.label}</Text></View>;
 }
 function Field(props: React.ComponentProps<typeof TextInput>) {
-  return <TextInput {...props} placeholderTextColor="#94A3B8" style={[styles.input, props.multiline && styles.multiline]} />;
+  return <TextInput {...props} placeholderTextColor="#B4ABB2" style={[styles.input, props.multiline && styles.multiline]} />;
 }
 function ModalHeader({ title, onClose }: { title: string; onClose: () => void }) {
-  return <View style={styles.modalHeader}><Pressable onPress={onClose} style={styles.iconButton}><Ionicons name="close" size={22} color="#17212B" /></Pressable><Text style={styles.modalTitle}>{title}</Text><View style={styles.iconButton} /></View>;
+  return <View style={styles.modalHeader}><Pressable onPress={onClose} style={styles.iconButton}><Ionicons name="close" size={22} color="#2A2429" /></Pressable><Text style={styles.modalTitle}>{title}</Text><View style={styles.iconButton} /></View>;
 }
 function Fact({ label, value }: { label: string; value: string }) {
   return <View style={styles.fact}><Text style={styles.factLabel}>{label}</Text><Text selectable style={styles.factValue}>{value}</Text></View>;
@@ -470,77 +493,78 @@ function formatBytes(bytes: number) {
 function typeLabel(value: string) { return TYPES.find((type) => type.value === value)?.label || value; }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: '#F7F8FC' },
-  modalScreen: { flex: 1, backgroundColor: '#F7F8FC' },
-  adminHeader: { minHeight: 68, paddingHorizontal: 16, paddingBottom: 10, flexDirection: 'row', alignItems: 'center', gap: 11, backgroundColor: '#FFFFFF', borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: '#DCE4E0' },
-  adminBrandIcon: { width: 38, height: 38, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: '#EFEEFF' },
+  screen: { flex: 1, backgroundColor: '#F6F3F7' },
+  modalScreen: { flex: 1, backgroundColor: '#F6F3F7' },
+  adminHeader: { minHeight: 68, paddingHorizontal: 16, paddingBottom: 10, flexDirection: 'row', alignItems: 'center', gap: 11, backgroundColor: '#FFFFFF', borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: '#E4EFE9' },
+  adminBrandIcon: { width: 38, height: 38, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: '#FBE9F2' },
   adminHeaderCopy: { flex: 1 },
-  adminBrand: { color: '#20213A', fontSize: 11, fontWeight: '800' },
-  adminIdentity: { marginTop: 3, color: '#7A8099', fontSize: 11 },
-  logoutButton: { width: 40, height: 40, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: '#EEF0F8' },
+  adminBrand: { color: '#2A2429', fontSize: 11, fontWeight: '800' },
+  adminIdentity: { marginTop: 3, color: '#8B8189', fontSize: 11 },
+  logoutButton: { width: 40, height: 40, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: '#FAF7FA' },
   adminScroll: { flex: 1 },
-  adminFooter: { minHeight: 54, paddingTop: 8, paddingHorizontal: 18, flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: '#FFFFFF', borderTopWidth: 1, borderTopColor: '#E2E8F0' },
+  adminFooter: { minHeight: 54, paddingTop: 8, paddingHorizontal: 18, flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: '#FFFFFF', borderTopWidth: 1, borderTopColor: '#E4D8E2' },
   footerActiveIcon: { width: 28, height: 28, alignItems: 'center', justifyContent: 'center' },
   footerActiveText: { color: PRIMARY, fontSize: 12, fontWeight: '700' },
   footerDivider: { flex: 1 },
-  footerLink: { flexDirection: 'row', alignItems: 'center', gap: 5, marginLeft: 14, paddingVertical: 6, paddingHorizontal: 10, borderRadius: 8, backgroundColor: '#F1F5F9' },
-  footerLinkText: { color: '#475569', fontSize: 12, fontWeight: '700' },
-  footerRole: { color: '#64748B', fontSize: 10, fontWeight: '800' },
+  footerLink: { flexDirection: 'row', alignItems: 'center', gap: 5, marginLeft: 14, paddingVertical: 6, paddingHorizontal: 10, borderRadius: 8, backgroundColor: '#F1EAF1' },
+  footerLinkText: { color: '#6B6169', fontSize: 12, fontWeight: '700' },
+  footerRole: { color: '#8B8189', fontSize: 10, fontWeight: '800' },
   pageHeading: { minHeight: 76, marginTop: 16, marginBottom: 4, flexDirection: 'row', alignItems: 'center', gap: 10 },
   headingCopy: { flex: 1 },
   eyebrow: { color: PRIMARY, fontSize: 10, fontWeight: '800', marginBottom: 5 },
-  title: { fontSize: 19, fontWeight: '700', color: '#20213A' },
-  subtitle: { marginTop: 2, fontSize: 12, color: '#7A8099' },
+  title: { fontSize: 19, fontWeight: '700', color: '#2A2429' },
+  subtitle: { marginTop: 2, fontSize: 12, color: '#8B8189' },
   iconButton: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
   addButton: { height: 38, paddingHorizontal: 12, borderRadius: 10, backgroundColor: PRIMARY, flexDirection: 'row', alignItems: 'center', gap: 5 },
-  secondaryHeaderButton: { width: 38, height: 38, alignItems: 'center', justifyContent: 'center', borderRadius: 10, borderWidth: 1, borderColor: '#CBD5E1', backgroundColor: '#FFFFFF' },
-  whoButton: { height: 38, paddingHorizontal: 10, borderRadius: 10, backgroundColor: '#0F766E', flexDirection: 'row', alignItems: 'center', gap: 5 },
+  secondaryHeaderButton: { width: 38, height: 38, alignItems: 'center', justifyContent: 'center', borderRadius: 10, borderWidth: 1, borderColor: '#DDD5DA', backgroundColor: '#FFFFFF' },
+  whoButton: { height: 38, paddingHorizontal: 10, borderRadius: 10, backgroundColor: '#5E9E96', flexDirection: 'row', alignItems: 'center', gap: 5 },
   addText: { color: '#FFFFFF', fontSize: 13, fontWeight: '700' },
   content: { paddingHorizontal: 16, paddingBottom: 38, gap: 14 },
   statsRow: { flexDirection: 'row', gap: 8 },
-  stat: { flex: 1, minWidth: 0, paddingVertical: 12, paddingHorizontal: 7, backgroundColor: '#FFFFFF', borderColor: '#E8EAF4', borderWidth: 1, borderRadius: 14, alignItems: 'center' },
-  statValue: { fontSize: 21, fontWeight: '700' }, statLabel: { marginTop: 4, color: '#7A8099', fontSize: 10, textAlign: 'center' },
-  notice: { flexDirection: 'row', alignItems: 'flex-start', gap: 9, padding: 12, borderRadius: 14, backgroundColor: '#EAF8FF', borderColor: '#CDEFFF', borderWidth: 1 },
-  noticeText: { flex: 1, color: '#315C7A', fontSize: 12, lineHeight: 18 },
-  searchBox: { height: 46, paddingHorizontal: 12, flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: '#FFFFFF', borderRadius: 14, borderWidth: 1, borderColor: '#E8EAF4' },
-  searchInput: { flex: 1, color: '#20213A', fontSize: 14 },
+  stat: { flex: 1, minWidth: 0, paddingVertical: 12, paddingHorizontal: 7, backgroundColor: '#FFFFFF', borderColor: '#F1EAF1', borderWidth: 1, borderRadius: 14, alignItems: 'center' },
+  statValue: { fontSize: 21, fontWeight: '700' }, statLabel: { marginTop: 4, color: '#8B8189', fontSize: 10, textAlign: 'center' },
+  notice: { flexDirection: 'row', alignItems: 'flex-start', gap: 9, padding: 12, borderRadius: 14, backgroundColor: '#EDF4FA', borderColor: '#D8E9F5', borderWidth: 1 },
+  noticeText: { flex: 1, color: '#4E7A99', fontSize: 12, lineHeight: 18 },
+  moduleHint: { marginTop: -6, color: '#8B8189', fontSize: 11, lineHeight: 16 },
+  searchBox: { height: 46, paddingHorizontal: 12, flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: '#FFFFFF', borderRadius: 14, borderWidth: 1, borderColor: '#F1EAF1' },
+  searchInput: { flex: 1, color: '#2A2429', fontSize: 14 },
   filters: { gap: 8, paddingRight: 12 },
-  filterChip: { paddingHorizontal: 12, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center', backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#E8EAF4' },
-  filterChipActive: { backgroundColor: '#EFEEFF', borderColor: '#D8D4FF' },
-  filterText: { fontSize: 12, color: '#656B87', fontWeight: '600' }, filterTextActive: { color: '#4438CA' },
-  sectionTitle: { marginTop: 4, color: '#20213A', fontSize: 16, fontWeight: '700' },
-  error: { padding: 12, color: '#B91C1C', backgroundColor: '#FEE2E2', borderRadius: 8 },
-  fieldError: { marginTop: -5, color: '#B91C1C', fontSize: 11 },
-  loadingList: { minHeight: 120, alignItems: 'center', justifyContent: 'center', gap: 10, backgroundColor: '#FFFFFF', borderRadius: 8, borderWidth: 1, borderColor: '#E2E8E5' },
-  empty: { alignItems: 'center', paddingVertical: 36, gap: 8, backgroundColor: '#FFFFFF', borderRadius: 16, borderWidth: 1, borderColor: '#E8EAF4' },
-  emptyTitle: { color: '#363955', fontWeight: '700', fontSize: 14 }, emptyText: { color: '#7A8099', fontSize: 12, textAlign: 'center', paddingHorizontal: 18 },
-  documentRow: { padding: 12, minHeight: 92, flexDirection: 'row', alignItems: 'flex-start', gap: 10, backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#E8EAF4', borderRadius: 14 },
+  filterChip: { paddingHorizontal: 12, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center', backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#F1EAF1' },
+  filterChipActive: { backgroundColor: '#FBE9F2', borderColor: '#EAE2F8' },
+  filterText: { fontSize: 12, color: '#8B8189', fontWeight: '600' }, filterTextActive: { color: '#8E4468' },
+  sectionTitle: { marginTop: 4, color: '#2A2429', fontSize: 16, fontWeight: '700' },
+  error: { padding: 12, color: '#C96A76', backgroundColor: '#FCEDEF', borderRadius: 8 },
+  fieldError: { marginTop: -5, color: '#C96A76', fontSize: 11 },
+  loadingList: { minHeight: 120, alignItems: 'center', justifyContent: 'center', gap: 10, backgroundColor: '#FFFFFF', borderRadius: 8, borderWidth: 1, borderColor: '#E6F0EA' },
+  empty: { alignItems: 'center', paddingVertical: 36, gap: 8, backgroundColor: '#FFFFFF', borderRadius: 16, borderWidth: 1, borderColor: '#F1EAF1' },
+  emptyTitle: { color: '#2A2429', fontWeight: '700', fontSize: 14 }, emptyText: { color: '#8B8189', fontSize: 12, textAlign: 'center', paddingHorizontal: 18 },
+  documentRow: { padding: 12, minHeight: 92, flexDirection: 'row', alignItems: 'flex-start', gap: 10, backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#F1EAF1', borderRadius: 14 },
   pressed: { opacity: 0.82 },
-  documentIcon: { width: 38, height: 38, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: '#EFEEFF' },
-  documentInfo: { flex: 1, gap: 5 }, documentTitle: { color: '#20213A', fontSize: 14, lineHeight: 19, fontWeight: '700' },
-  documentMeta: { color: '#7A8099', fontSize: 11 }, documentBottom: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 2 },
+  documentIcon: { width: 38, height: 38, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: '#FBE9F2' },
+  documentInfo: { flex: 1, gap: 5 }, documentTitle: { color: '#2A2429', fontSize: 14, lineHeight: 19, fontWeight: '700' },
+  documentMeta: { color: '#8B8189', fontSize: 11 }, documentBottom: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 2 },
   rowAction: { width: 30, height: 34, alignItems: 'center', justifyContent: 'center' },
   statusBadge: { paddingHorizontal: 8, paddingVertical: 4, borderRadius: 12 }, statusText: { fontSize: 10, fontWeight: '700' },
-  modalHeader: { minHeight: 56, paddingHorizontal: 10, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', backgroundColor: '#FFFFFF', borderBottomWidth: StyleSheet.hairlineWidth, borderColor: '#DCE4E0' },
-  modalTitle: { color: '#17212B', fontSize: 16, fontWeight: '700' }, modalContent: { padding: 16, paddingBottom: 40, gap: 10 },
-  fieldLabel: { marginTop: 7, color: '#334155', fontSize: 12, fontWeight: '700' },
-  filePicker: { minHeight: 64, padding: 12, flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: '#FFFFFF', borderRadius: 8, borderWidth: 1, borderStyle: 'dashed', borderColor: '#9CB9A8' },
-  fileName: { color: '#17212B', fontSize: 13, fontWeight: '600' }, fileMeta: { color: '#64748B', fontSize: 11, marginTop: 3 },
-  input: { minHeight: 44, paddingHorizontal: 12, paddingVertical: 10, color: '#17212B', fontSize: 14, backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#DCE4E0', borderRadius: 8 },
+  modalHeader: { minHeight: 56, paddingHorizontal: 10, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', backgroundColor: '#FFFFFF', borderBottomWidth: StyleSheet.hairlineWidth, borderColor: '#E4EFE9' },
+  modalTitle: { color: '#2A2429', fontSize: 16, fontWeight: '700' }, modalContent: { padding: 16, paddingBottom: 40, gap: 10 },
+  fieldLabel: { marginTop: 7, color: '#3A3339', fontSize: 12, fontWeight: '700' },
+  filePicker: { minHeight: 64, padding: 12, flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: '#FFFFFF', borderRadius: 8, borderWidth: 1, borderStyle: 'dashed', borderColor: '#BFD9CC' },
+  fileName: { color: '#2A2429', fontSize: 13, fontWeight: '600' }, fileMeta: { color: '#8B8189', fontSize: 11, marginTop: 3 },
+  input: { minHeight: 44, paddingHorizontal: 12, paddingVertical: 10, color: '#2A2429', fontSize: 14, backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#E4EFE9', borderRadius: 8 },
   multiline: { minHeight: 84, textAlignVertical: 'top' }, chipList: { gap: 8, paddingRight: 12 },
-  rightsText: { marginTop: 4, color: '#64748B', fontSize: 11, lineHeight: 16 },
+  rightsText: { marginTop: 4, color: '#8B8189', fontSize: 11, lineHeight: 16 },
   rightsConsent: { minHeight: 44, marginTop: 8, flexDirection: 'row', alignItems: 'flex-start', gap: 9 },
-  consentBox: { width: 20, height: 20, marginTop: 1, borderWidth: 1, borderColor: '#94A3B8', borderRadius: 4, alignItems: 'center', justifyContent: 'center', backgroundColor: '#FFFFFF' },
+  consentBox: { width: 20, height: 20, marginTop: 1, borderWidth: 1, borderColor: '#B4ABB2', borderRadius: 4, alignItems: 'center', justifyContent: 'center', backgroundColor: '#FFFFFF' },
   consentBoxChecked: { borderColor: PRIMARY, backgroundColor: PRIMARY },
   primaryButton: { minHeight: 46, marginTop: 8, borderRadius: 12, backgroundColor: PRIMARY, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
   primaryButtonText: { color: '#FFFFFF', fontSize: 14, fontWeight: '700' }, disabled: { opacity: 0.65 },
-  detailHeading: { gap: 8 }, detailTitle: { color: '#17212B', fontSize: 21, lineHeight: 27, fontWeight: '700' },
-  detailFacts: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 }, fact: { minWidth: '45%', flexGrow: 1, gap: 3, paddingVertical: 6 }, factLabel: { color: '#64748B', fontSize: 11 }, factValue: { color: '#334155', fontSize: 13, fontWeight: '600' },
-  detailDescription: { color: '#475569', fontSize: 13, lineHeight: 19 }, warningText: { color: '#B45309', fontSize: 12 },
-  hashBox: { padding: 10, backgroundColor: '#FFFFFF', borderRadius: 8, borderWidth: 1, borderColor: '#E2E8E5' }, hashLabel: { color: '#64748B', fontSize: 10 }, hashText: { marginTop: 5, color: '#334155', fontSize: 11 },
-  previewText: { maxHeight: 300, padding: 12, overflow: 'hidden', backgroundColor: '#FFFFFF', borderRadius: 8, borderWidth: 1, borderColor: '#E2E8E5', color: '#334155', fontSize: 12, lineHeight: 18 },
-  auditRow: { flexDirection: 'row', gap: 10, paddingVertical: 8, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: '#E8EAF4' }, auditDot: { width: 8, height: 8, marginTop: 5, borderRadius: 4, backgroundColor: PRIMARY }, auditAction: { color: '#363955', fontSize: 12, fontWeight: '700' }, auditMeta: { marginTop: 3, color: '#7A8099', fontSize: 11, lineHeight: 16 },
-  reviewActions: { flexDirection: 'row', gap: 10, marginTop: 4 }, rejectButton: { minHeight: 44, flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, borderRadius: 8, backgroundColor: '#FEE2E2' }, rejectText: { color: '#B91C1C', fontWeight: '700', fontSize: 13 }, approveButton: { minHeight: 44, flex: 1.4, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, borderRadius: 8, backgroundColor: palette.success },
-  archiveButton: { minHeight: 42, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7, borderWidth: 1, borderColor: '#CBD5E1', borderRadius: 8 }, archiveText: { color: '#475569', fontSize: 13, fontWeight: '600' },
+  detailHeading: { gap: 8 }, detailTitle: { color: '#2A2429', fontSize: 21, lineHeight: 27, fontWeight: '700' },
+  detailFacts: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 }, fact: { minWidth: '45%', flexGrow: 1, gap: 3, paddingVertical: 6 }, factLabel: { color: '#8B8189', fontSize: 11 }, factValue: { color: '#3A3339', fontSize: 13, fontWeight: '600' },
+  detailDescription: { color: '#6B6169', fontSize: 13, lineHeight: 19 }, warningText: { color: '#B58444', fontSize: 12 },
+  hashBox: { padding: 10, backgroundColor: '#FFFFFF', borderRadius: 8, borderWidth: 1, borderColor: '#E6F0EA' }, hashLabel: { color: '#8B8189', fontSize: 10 }, hashText: { marginTop: 5, color: '#3A3339', fontSize: 11 },
+  previewText: { maxHeight: 300, padding: 12, overflow: 'hidden', backgroundColor: '#FFFFFF', borderRadius: 8, borderWidth: 1, borderColor: '#E6F0EA', color: '#3A3339', fontSize: 12, lineHeight: 18 },
+  auditRow: { flexDirection: 'row', gap: 10, paddingVertical: 8, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: '#F1EAF1' }, auditDot: { width: 8, height: 8, marginTop: 5, borderRadius: 4, backgroundColor: PRIMARY }, auditAction: { color: '#2A2429', fontSize: 12, fontWeight: '700' }, auditMeta: { marginTop: 3, color: '#8B8189', fontSize: 11, lineHeight: 16 },
+  reviewActions: { flexDirection: 'row', gap: 10, marginTop: 4 }, rejectButton: { minHeight: 44, flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, borderRadius: 8, backgroundColor: '#FCEDEF' }, rejectText: { color: '#C96A76', fontWeight: '700', fontSize: 13 }, approveButton: { minHeight: 44, flex: 1.4, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, borderRadius: 8, backgroundColor: palette.success },
+  archiveButton: { minHeight: 42, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7, borderWidth: 1, borderColor: '#DDD5DA', borderRadius: 8 }, archiveText: { color: '#6B6169', fontSize: 13, fontWeight: '600' },
   denied: { flex: 1, justifyContent: 'center', alignItems: 'center', gap: 12 }, link: { color: PRIMARY, fontWeight: '700' },
 });
