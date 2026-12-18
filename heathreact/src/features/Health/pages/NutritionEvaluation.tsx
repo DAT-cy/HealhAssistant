@@ -103,8 +103,7 @@ export default function NutritionEvaluationPage() {
               <ProgressBar value={detail.progressPercent} height={7} style={{ flex: 1 }} />
               <Text style={styles.progressText}>{detail.progressPercent}%</Text>
             </View>
-            <Text style={styles.meta}>{detail.completedMeals} bữa hoàn thành · {detail.skippedMeals} bỏ qua / {detail.totalMeals} bữa</Text>
-            {detail.endReason ? <Text style={styles.meta}>Lý do kết thúc: {detail.endReason}</Text> : null}
+            <Text style={styles.meta}>{detail.completedMeals} bữa hoàn thành · {detail.skippedMeals} bỏ qua / {detail.totalMeals} bữa</Text>            {detail.endReason ? <Text style={styles.meta}>Lý do kết thúc: {detail.endReason}</Text> : null}
           </Card>
 
           <SectionHeader title="Cân nặng & hình ảnh" subtitle="Baseline khi bắt đầu · Endline khi kết thúc" />
@@ -182,7 +181,26 @@ export default function NutritionEvaluationPage() {
                     <Badge label={evaluation.weightChange} tone="primary" />
                     {evaluation.mealCompletionRate != null ? <Badge label={`Hoàn thành ${Math.round(evaluation.mealCompletionRate)}%`} tone="success" /> : null}
                   </View>
+                  {evaluation.eligibleMeals != null ? (
+                    <Text style={styles.meta}>
+                      {evaluation.completedMeals ?? 0} hoàn thành · {evaluation.skippedMeals ?? 0} chủ động bỏ qua · {evaluation.missedMeals ?? 0} bỏ lỡ / {evaluation.eligibleMeals} bữa
+                    </Text>
+                  ) : null}
+                  {evaluation.totalDays != null ? (
+                    <Text style={styles.meta}>
+                      {evaluation.completedDays ?? 0} ngày hoàn thành · {evaluation.skippedDays ?? 0} ngày bỏ qua · {evaluation.missedDays ?? 0} ngày bỏ lỡ{evaluation.pendingDays ? ` · ${evaluation.pendingDays} ngày chưa xử lý` : ''} / {evaluation.totalDays} ngày
+                    </Text>
+                  ) : null}
                   <Text style={styles.summary}>{evaluation.summary}</Text>
+                  {evaluation.aiAssessment ? (
+                    <View style={styles.aiAssessment}>
+                      <View style={styles.aiHeader}>
+                        <Ionicons name="sparkles" size={14} color={colors.aiAccent} />
+                        <Text style={styles.aiTitle}>Nhận định tổng hợp</Text>
+                      </View>
+                      <Text style={styles.aiText}>{evaluation.aiAssessment}</Text>
+                    </View>
+                  ) : null}
                   <ReportList title="Điểm mạnh" items={evaluation.strengths} tone={colors.success} icon="trending-up-outline" />
                   <ReportList title="Điểm cần cải thiện" items={evaluation.gaps} tone={colors.warning} icon="alert-circle-outline" />
                   <ReportList title="Khuyến nghị" items={evaluation.recommendations} tone={colors.primary} icon="bulb-outline" />
@@ -248,6 +266,10 @@ const styles = StyleSheet.create({
   photoPickerText: { ...typography.caption, color: colors.textPrimary, fontWeight: '700' },
   confirmRow: { flexDirection: 'row', gap: spacing.sm, marginTop: spacing.sm },
   summary: { ...typography.body, color: colors.textPrimary, lineHeight: 21, marginTop: spacing.md },
+  aiAssessment: { marginTop: spacing.md, padding: spacing.md, borderRadius: radius.lg, backgroundColor: colors.aiAccentSoft, gap: 6 },
+  aiHeader: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  aiTitle: { ...typography.overline, color: colors.aiAccent },
+  aiText: { ...typography.caption, color: colors.textPrimary, lineHeight: 19 },
   reportBlock: { marginTop: spacing.md, gap: 5 },
   reportTitle: { ...typography.overline },
   reportItem: { flexDirection: 'row', gap: 7 },

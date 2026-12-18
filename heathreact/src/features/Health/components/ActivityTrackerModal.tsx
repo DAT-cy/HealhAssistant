@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, AppState, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, AppState, Platform, Text, TextInput, View } from 'react-native';
 import { Pressable } from '@/components/ui/Pressable';
 import AppModal from '@/components/ui/AppModal';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -12,7 +12,7 @@ import { coachService } from '@/api/services/coach.service';
 import { colors, palette } from '@/theme/tokens';
 
 type TrackerStatus = 'idle' | 'starting' | 'IN_PROGRESS' | 'PAUSED' | 'saving' | 'done';
-type GpsSample = { timestampEpochMillis: number; latitude: number; longitude: number; accuracyMeters: number };
+type GpsSample = { timestampEpochMillis: number; latitude: number; longitude: number; accuracyMeters: number; breakBefore?: boolean };
 
 interface Props {
   visible: boolean;
@@ -36,6 +36,7 @@ function measureLiveDistance(points: GpsSample[]) {
   for (let index = 1; index < points.length; index++) {
     const previous = points[index - 1];
     const current = points[index];
+    if (current.breakBefore) continue;
     const elapsedSeconds = (current.timestampEpochMillis - previous.timestampEpochMillis) / 1000;
     if (elapsedSeconds <= 0 || elapsedSeconds > 60 || previous.accuracyMeters > 30 || current.accuracyMeters > 30) continue;
     const radians = Math.PI / 180;
@@ -62,6 +63,8 @@ export default function ActivityTrackerModal({ visible, roadmapId, slot, onClose
   const [liveDistanceMeters, setLiveDistanceMeters] = useState<number | null>(null);
   const [pedometerAvailable, setPedometerAvailable] = useState<boolean | null>(null);
   const [gpsAvailable, setGpsAvailable] = useState(false);
+  // Trình duyệt không có GPS/step-counter: chạy web thì hướng dẫn nhập tay thay vì đòi quyền.
+  const isWeb = Platform.OS === 'web';
   const [manualDistance, setManualDistance] = useState('');
   const [manualSteps, setManualSteps] = useState('');
   const [notes, setNotes] = useState('');
@@ -71,6 +74,7 @@ export default function ActivityTrackerModal({ visible, roadmapId, slot, onClose
   const gpsSubscription = useRef<Location.LocationSubscription | null>(null);
   const stepSubscription = useRef<{ remove: () => void } | null>(null);
   const samples = useRef<GpsSample[]>([]);
+  const markBreakOnNextSample = useRef(false);
   const liveSteps = useRef<number | null>(null);
   const statusRef = useRef<TrackerStatus>('idle');
   const historyQuery = useQuery({
@@ -89,6 +93,28 @@ export default function ActivityTrackerModal({ visible, roadmapId, slot, onClose
   }, []);
 
   useEffect(() => () => stopDeviceSubscriptions(), [stopDeviceSubscriptions]);
+
+  // Mỗi lần mở: kiểm tra quyền vị trí và tín hiệu GPS để quãng đường tính đúng ngay từ đầu.
+  useEffect(() => {
+    if (!visible || isWeb) return;
+    let alive = true;
+    void (async () => {
+      try {
+        const permission = await Location.requestForegroundPermissionsAsync();
+        if (!alive || !permission.granted) return;
+        setGpsAvailable(true);
+        const current = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.High });
+        if (!alive) return;
+        const accuracy = current.coords.accuracy;
+        setMessage(accuracy != null && accuracy > 50
+          ? `Tín hiệu GPS yếu (±${Math.round(accuracy)} m). Đứng nơi thoáng để quãng đường chính xác hơn.`
+          : `GPS sẵn sàng${accuracy != null ? ` · sai số ±${Math.round(accuracy)} m` : ''}`);
+      } catch {
+        if (alive) setMessage('Chưa lấy được tín hiệu GPS. Kiểm tra quyền vị trí trong Cài đặt.');
+      }
+    })();
+    return () => { alive = false; };
+  }, [visible, isWeb]);
 
   useEffect(() => {
     if (!visible || status !== 'IN_PROGRESS') return;
@@ -117,6 +143,7 @@ export default function ActivityTrackerModal({ visible, roadmapId, slot, onClose
 
   const startDeviceSubscriptions = async () => {
     if (!slot || !['RUNNING', 'WALKING'].includes(slot.activityType)) return;
+    if (isWeb) setPedometerAvailable(false);
     try {
       const permission = await Location.requestForegroundPermissionsAsync();
       if (!permission.granted) {
@@ -136,7 +163,9 @@ export default function ActivityTrackerModal({ visible, roadmapId, slot, onClose
             latitude: location.coords.latitude,
             longitude: location.coords.longitude,
             accuracyMeters: location.coords.accuracy ?? 999,
+            breakBefore: markBreakOnNextSample.current || undefined,
           });
+          markBreakOnNextSample.current = false;
           setGpsSampleCount(samples.current.length);
           setLiveDistanceMeters(measureLiveDistance(samples.current));
         });
@@ -214,6 +243,7 @@ export default function ActivityTrackerModal({ visible, roadmapId, slot, onClose
     try {
       const session = await coachService.resumeActivity(sessionId);
       setStartedAt(Date.now() - elapsedSeconds * 1000);
+      markBreakOnNextSample.current = true;
       setStatus('IN_PROGRESS');
       await startDeviceSubscriptions();
       if (!session.startedAt) setMessage('Không thể xác nhận thời điểm bắt đầu từ máy chủ.');
@@ -292,8 +322,16 @@ export default function ActivityTrackerModal({ visible, roadmapId, slot, onClose
 
   if (!slot) return null;
   const isTracked = ['RUNNING', 'WALKING'].includes(slot.activityType);
+  // Khung giờ đã xong/bỏ qua/hủy/quá hạn: vẫn cho làm lại, nhưng màn hình mặc định chỉ hiện lịch sử.
   const isHistorical = ['COMPLETED', 'SKIPPED', 'CANCELLED'].includes(slot.status);
+  const showLive = !isHistorical || status !== 'idle';
   const pace = liveDistanceMeters !== null && elapsedSeconds > 0 ? elapsedSeconds / (liveDistanceMeters / 1000) : null;
+  // Khi GPS/bộ đếm bước không khả dụng (web, chưa cấp quyền): dùng số nhập tay để vẫn thấy được quãng đường/bước.
+  const manualDistanceMeters = manualDistance.trim() ? Number(manualDistance.replace(',', '.')) : null;
+  const manualStepsCount = manualSteps.trim() ? Number(manualSteps) : null;
+  const shownDistance = liveDistanceMeters ?? (manualDistanceMeters !== null && Number.isFinite(manualDistanceMeters) ? manualDistanceMeters : null);
+  const shownSteps = steps ?? (manualStepsCount !== null && Number.isFinite(manualStepsCount) ? manualStepsCount : null);
+  const shownPace = shownDistance !== null && shownDistance > 0 && elapsedSeconds > 0 ? elapsedSeconds / (shownDistance / 1000) : pace;
 
   return <AppModal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={() => void cancel()}>
     <View style={{ flex: 1, padding: 20, paddingTop: 34, backgroundColor: colors.surface }}>
@@ -302,15 +340,19 @@ export default function ActivityTrackerModal({ visible, roadmapId, slot, onClose
         <Pressable onPress={() => void cancel()} disabled={busy} accessibilityRole="button" accessibilityLabel="Đóng theo dõi" style={{ width: 42, height: 42, alignItems: 'center', justifyContent: 'center' }}><Ionicons name="close" size={22} color={colors.textSecondary} /></Pressable>
       </View>
       <Text style={{ color: colors.textSecondary, fontSize: 11, lineHeight: 17, marginTop: 12 }}>Vị trí chỉ dùng trong phiên này để ước tính quãng đường; app không theo dõi khi chạy nền. Bộ đếm bước chỉ được lưu nếu thiết bị trả dữ liệu thật.</Text>
-      {!isHistorical ? <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 18 }}>
+      {showLive ? <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 18 }}>
         <Metric label="Thời gian" value={formatDuration(elapsedSeconds)} />
-        <Metric label="Quãng đường" value={liveDistanceMeters === null ? '—' : liveDistanceMeters >= 1000 ? `${(liveDistanceMeters / 1000).toFixed(2)} km` : `${Math.round(liveDistanceMeters)} m`} />
-        <Metric label="Số bước" value={steps === null ? 'Chưa có' : String(steps)} />
-        <Metric label="Pace GPS" value={pace === null ? '—' : `${Math.floor(pace / 60)}:${String(Math.round(pace % 60)).padStart(2, '0')} /km`} />
+        <Metric label="Quãng đường" value={shownDistance === null ? '—' : shownDistance >= 1000 ? `${(shownDistance / 1000).toFixed(2)} km` : `${Math.round(shownDistance)} m`} />
+        <Metric label="Số bước" value={shownSteps === null ? 'Chưa có' : String(shownSteps)} />
+        <Metric label="Pace" value={shownPace === null ? '—' : `${Math.floor(shownPace / 60)}:${String(Math.round(shownPace % 60)).padStart(2, '0')} /km`} />
       </View> : <Text style={{ color: colors.textSecondary, fontSize: 12, marginTop: 16 }}>Lịch sử các phiên theo dõi đã lưu cho khung giờ này.</Text>}
-      {!isHistorical ? <Text style={{ color: colors.textSecondary, fontSize: 11, marginTop: 12 }}>GPS: {gpsAvailable ? `${gpsSampleCount} điểm · foreground` : 'không khả dụng'} · Bước: {pedometerAvailable ? 'sensor' : 'không khả dụng'}</Text> : null}
+      {showLive ? <Text style={{ color: colors.textSecondary, fontSize: 11, marginTop: 12 }}>GPS: {gpsAvailable ? `${gpsSampleCount} điểm · foreground` : isWeb ? 'không có trên web' : 'không khả dụng'} · Bước: {pedometerAvailable ? 'sensor' : isWeb ? 'không có trên web' : 'không khả dụng'}</Text> : null}
       {!isTracked ? <Text style={{ color: colors.warning, marginTop: 10 }}>Tracking chỉ dành cho chạy bộ và đi bộ.</Text> : null}
       {status === 'idle' && !isHistorical ? <View style={{ marginTop: 22 }}><ActionButton label={slot.status === 'IN_PROGRESS' ? 'Tiếp tục theo dõi' : 'Bắt đầu hoạt động'} icon="play" disabled={!isTracked || busy} onPress={() => void begin()} /></View> : null}
+      {/* Buổi đã xong vẫn làm lại được: mỗi lần làm lại là một phiên mới, lưu thành bản ghi mới. */}
+      {status === 'idle' && isHistorical && isTracked ? <View style={{ marginTop: 22 }}>
+        <ActionButton label="Thực hiện lại" icon="refresh" disabled={busy} onPress={() => void begin()} />
+      </View> : null}
       {status === 'starting' ? <ActivityIndicator color={colors.primary} style={{ marginTop: 24 }} /> : null}
       {status === 'IN_PROGRESS' ? <View style={{ flexDirection: 'row', gap: 9, marginTop: 20 }}>
         <ActionButton label="Tạm dừng" icon="pause" disabled={busy} onPress={() => void pause()} /><ActionButton label="Kết thúc" icon="stop" disabled={busy} onPress={() => void finish()} />
@@ -342,7 +384,7 @@ function Metric({ label, value }: { label: string; value: string }) {
   return <View style={{ width: '48%', minHeight: 82, padding: 12, borderRadius: 8, backgroundColor: colors.surfaceRaised, justifyContent: 'center' }}><Text style={{ color: colors.textSecondary, fontSize: 10 }}>{label}</Text><Text style={{ color: colors.textPrimary, fontSize: 20, fontWeight: '800', marginTop: 6 }}>{value}</Text></View>;
 }
 
-function ActionButton({ label, icon, disabled, onPress }: { label: string; icon: 'play' | 'pause' | 'stop' | 'checkmark'; disabled?: boolean; onPress: () => void }) {
+function ActionButton({ label, icon, disabled, onPress }: { label: string; icon: 'play' | 'pause' | 'stop' | 'checkmark' | 'refresh'; disabled?: boolean; onPress: () => void }) {
   return <Pressable onPress={onPress} disabled={disabled} accessibilityRole="button" style={{ flex: 1, minHeight: 46, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7, borderRadius: 8, backgroundColor: disabled ? colors.border : colors.primary }}><Ionicons name={icon} size={17} color={colors.textInverse} /><Text style={{ color: colors.textInverse, fontWeight: '800', fontSize: 12 }}>{label}</Text></Pressable>;
 }
 

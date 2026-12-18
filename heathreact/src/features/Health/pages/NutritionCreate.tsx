@@ -156,6 +156,7 @@ export default function NutritionCreatePage() {
   const [documentIds, setDocumentIds] = useState<number[] | null>(null);
   const type: RoadmapType = 'MULTI_DAY';
   const [durationDays, setDurationDays] = useState(7);
+  const [name, setName] = useState('');
   const [goal, setGoal] = useState('');
   const [preferences, setPreferences] = useState('');
   const [budgetNote, setBudgetNote] = useState('');
@@ -194,11 +195,12 @@ export default function NutritionCreatePage() {
     type,
     startDate,
     durationDays,
+    name: name.trim() || undefined,
     goal: goal.trim() || undefined,
     preferences: preferences.trim() || undefined,
     weeklyNote: weeklyNote.trim() || undefined,
     budgetNote: budgetNote.trim() || undefined,
-  }), [selectedDocumentIds, type, startDate, durationDays, goal, preferences, weeklyNote, budgetNote]);
+  }), [selectedDocumentIds, type, startDate, durationDays, name, goal, preferences, weeklyNote, budgetNote]);
 
   const createMutation = useMutation({
     mutationFn: () => nutritionRoadmapService.create(input),
@@ -284,11 +286,23 @@ export default function NutritionCreatePage() {
                 </View>
               ))}
               {profile.notes.map((note, index) => <Text key={`note-${index}`} style={styles.meta}>• {note}</Text>)}
-              <View style={styles.actionsRow}>
-                {!profile.ready ? <View style={{ flex: 1 }}><AppButton label="Hoàn thiện hồ sơ" variant="secondary" onPress={() => navigationService.navigate('HealthRecord')} /></View> : null}
-                <View style={{ flex: 1 }}><AppButton label="Tiếp tục" disabled={!profile.ready} onPress={() => setStep(2)} /></View>
-              </View>
+              {!profile.ready ? (
+                <View style={styles.actionsRow}>
+                  <View style={{ flex: 1 }}><AppButton label="Hoàn thiện hồ sơ" variant="secondary" onPress={() => navigationService.navigate('HealthRecord')} /></View>
+                </View>
+              ) : null}
             </Card>
+          ) : null}
+          <Card>
+            <Text style={styles.cardTitle}>Tên lộ trình</Text>
+            <Text style={styles.meta}>Bạn tự đặt tên để dễ theo dõi. Để trống thì hệ thống tự đặt tên.</Text>
+            <View style={{ height: spacing.sm }} />
+            <AppInput label="Tên lộ trình (tùy chọn)" value={name} onChangeText={setName} placeholder="Ví dụ: Giảm mỡ 7 ngày" maxLength={160} />
+          </Card>
+          {profile && profile.profileId != null ? (
+            <View style={styles.actionsRow}>
+              <View style={{ flex: 1 }}><AppButton label="Tiếp tục" disabled={!profile.ready} onPress={() => setStep(2)} /></View>
+            </View>
           ) : null}
         </>
       ) : null}

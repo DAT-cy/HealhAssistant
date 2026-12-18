@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react-native';
+import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import React from 'react';
 import NutritionAiChatModal from './NutritionAiChatModal';
@@ -42,6 +42,18 @@ describe('Bong bóng chat dinh dưỡng AI', () => {
     fireEvent.press(screen.getByText('Món này cần nguyên liệu gì?'));
 
     expect(await screen.findByText('Ăn đủ đạm và rau.')).toBeTruthy();
+  });
+
+  it('thu gọn chat thành bong bóng và mở rộng lại khi bấm vào bong bóng', async () => {
+    await render(chat());
+
+    expect(screen.queryByLabelText('Mở rộng chat dinh dưỡng AI')).toBeNull();
+    await act(async () => { fireEvent.press(screen.getByLabelText('Thu gọn chat')); });
+    expect(screen.getByLabelText('Mở rộng chat dinh dưỡng AI')).toBeTruthy();
+
+    await act(async () => { fireEvent.press(screen.getByLabelText('Mở rộng chat dinh dưỡng AI')); });
+    expect(screen.queryByLabelText('Mở rộng chat dinh dưỡng AI')).toBeNull();
+    expect(screen.getByText('Món này cần nguyên liệu gì?')).toBeTruthy();
   });
 
   it('giữ hội thoại riêng theo từng bữa khi chuyển qua lại', async () => {

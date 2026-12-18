@@ -1,7 +1,32 @@
 import { toast } from 'sonner-native';
 import { notify } from '@/utils/notify';
 import { pendingRequestBlock } from '@/utils/doctorReview';
-import { doctorRoutingNotice, previewOutcome } from './roadmapWizard.utils';
+import { doctorRoutingNotice, nutritionSummary, previewOutcome, applyMealTimesToAll, defaultMealTimes, mealTimeError, mealTimesPayload } from './roadmapWizard.utils';
+
+describe('giờ bữa ăn dinh dưỡng', () => {
+  it('mặc định 07:00 / 12:00 / 18:30', () => {
+    expect(defaultMealTimes()).toEqual({ breakfast: '07:00', lunch: '12:00', dinner: '18:30' });
+  });
+  it('chặn giờ sai định dạng hoặc không tăng dần', () => {
+    expect(mealTimeError(defaultMealTimes())).toBe('');
+    expect(mealTimeError({ breakfast: '7h', lunch: '12:00', dinner: '18:30' })).toContain('HH:mm');
+    expect(mealTimeError({ breakfast: '12:00', lunch: '07:00', dinner: '18:30' })).toContain('tăng dần');
+    expect(mealTimeError(undefined)).not.toBe('');
+  });
+  it('áp giờ một ngày cho mọi ngày ăn (không đổi bản gốc)', () => {
+    const source = { breakfast: '08:00', lunch: '13:00', dinner: '20:00' };
+    const all = applyMealTimesToAll(['2026-11-20', '2026-11-22'], source);
+    expect(Object.keys(all)).toEqual(['2026-11-20', '2026-11-22']);
+    expect(all['2026-11-22']).toEqual(source);
+    expect(all['2026-11-22']).not.toBe(source);
+  });
+  it('payload gửi backend có đủ ngày, ngày thiếu giờ dùng mặc định', () => {
+    expect(mealTimesPayload(['2026-11-22', '2026-11-20'], { '2026-11-20': { breakfast: '06:00', lunch: '11:00', dinner: '18:00' } })).toEqual([
+      { date: '2026-11-20', breakfast: '06:00', lunch: '11:00', dinner: '18:00' },
+      { date: '2026-11-22', breakfast: '07:00', lunch: '12:00', dinner: '18:30' },
+    ]);
+  });
+});
 
 describe('previewOutcome: wizard làm gì sau khi tạo phương án', () => {
   it.each([
@@ -65,7 +90,32 @@ describe('needsConsent', () => {
   });
 });
 
-import { datesToSchedule, dayOfWeekOf, displayStep, goalLabel, upcomingDates, DISPLAY_STEPS } from './roadmapWizard.utils';
+describe('scheduleMismatch: lịch AI phải khớp đúng khung giờ bước 4', () => {
+  const slots = [
+    { dayOfWeek: 4, sessionPeriod: 'MORNING', startTime: '06:00', endTime: '06:30', activityType: 'GYM', activity: 'Tập' },
+    { dayOfWeek: 4, sessionPeriod: 'EVENING', startTime: '19:00', endTime: '19:30', activityType: 'GYM', activity: 'Tập' },
+  ] as const;
+  it('khớp đúng ngày + giờ bắt đầu -> cho xác nhận', () => {
+    expect(scheduleMismatch([...slots], [{ dayOfWeek: 4, startTime: '19:00' }, { dayOfWeek: 4, startTime: '06:00' }])).toBe('');
+  });
+  it('AI thêm buổi không có trong lịch chọn -> chặn, báo thừa', () => {
+    expect(scheduleMismatch([...slots], [{ dayOfWeek: 4, startTime: '06:00' }, { dayOfWeek: 4, startTime: '14:00' }, { dayOfWeek: 4, startTime: '19:00' }])).toContain('thừa 1 buổi');
+  });
+  it('AI bỏ sót buổi -> chặn, báo thiếu', () => {
+    expect(scheduleMismatch([...slots], [{ dayOfWeek: 4, startTime: '06:00' }])).toContain('thiếu 1 buổi');
+  });
+  it('bữa ăn (có thực đơn, không có giờ kết thúc) không bị tính là buổi thừa', () => {
+    expect(scheduleMismatch([...slots], [{ dayOfWeek: 4, startTime: '06:00', endTime: '06:30' }, { dayOfWeek: 4, startTime: '12:00', endTime: null, meals: ['Bữa trưa 12:00 · Giảm cân'] }, { dayOfWeek: 4, startTime: '19:00', endTime: '19:30' }])).toBe('');
+  });
+  it('lịch chi tiết còn là của lần chọn trước (khác thứ) -> chặn', () => {
+    expect(scheduleMismatch([...slots], [{ dayOfWeek: 5, startTime: '06:00' }, { dayOfWeek: 5, startTime: '19:00' }])).not.toBe('');
+  });
+  it('chưa có lịch chi tiết -> chặn', () => {
+    expect(scheduleMismatch([...slots], [])).toContain('Chưa có lịch chi tiết');
+  });
+});
+
+import { datesToSchedule, dayOfWeekOf, displayStep, goalLabel, upcomingDates, DISPLAY_STEPS, scheduleMismatch } from './roadmapWizard.utils';
 
 describe('bước 2 chọn nhiều ngày (bỏ bước chọn thứ)', () => {
   it('ngày → thứ (Thứ 2 = 1 … Chủ nhật = 7)', () => {
@@ -82,13 +132,21 @@ describe('bước 2 chọn nhiều ngày (bỏ bước chọn thứ)', () => {
     expect(upcomingDates(3, new Date(2026, 10, 30, 23, 30))).toEqual(['2026-11-30', '2026-12-01', '2026-12-02']);
   });
 
-  it('đánh số bước hiển thị 1/4 → 4/4 (bước nội bộ 3 đã bỏ)', () => {
-    expect([1, 2, 4, 5].map(displayStep)).toEqual([1, 2, 3, 4]);
-    expect(DISPLAY_STEPS).toBe(4);
+  it('đánh số bước hiển thị 1/8 → 8/8 (chọn phương án, chi tiết, lịch tập là các bước riêng)', () => {
+    expect([1, 2, 3, 4, 5, 6, 7, 8, 9].map(displayStep)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 8]);
+    expect(DISPLAY_STEPS).toBe(8);
   });
 
   it('không hiện mã HEALTH_RECORD', () => {
     expect(goalLabel('HEALTH_RECORD')).toBe('cải thiện sức khỏe');
     expect(goalLabel('Giảm cân')).toBe('Giảm cân');
+  });
+
+  it('tóm tắt dinh dưỡng theo ngày (rỗng khi không áp dụng)', () => {
+    expect(nutritionSummary(false, 'WEIGHT_LOSS', ['2026-11-20'])).toBe('');
+    expect(nutritionSummary(true, 'WEIGHT_LOSS', [])).toBe('');
+    // 2026-11-20 là thứ 6, 2026-11-22 là chủ nhật
+    expect(nutritionSummary(true, 'WEIGHT_LOSS', ['2026-11-22', '2026-11-20']))
+      .toBe('Chế độ dinh dưỡng: Giảm cân vào Thứ 6 20/11, Chủ nhật 22/11.');
   });
 });

@@ -20,13 +20,43 @@ export interface PostureAssessmentResponse {
   findings: string[];
   recommendations: string[];
 }
+/** Đánh giá tình trạng cơ thể từ ảnh (AI thị giác); số đo có thể null khi ảnh chưa đủ rõ. */
+export interface PostureImageAssessmentResponse {
+  view: PostureView;
+  reliable: boolean;
+  shoulderImbalanceDegrees: number | null;
+  pelvicTiltDegrees: number | null;
+  forwardHeadDegrees: number | null;
+  overallCondition: string;
+  observedIssues: string[];
+  recommendations: string[];
+}
 export type WorkoutPhase = 'UP' | 'DOWN' | 'TRANSITION' | 'UNAVAILABLE';
 export interface WorkoutFeedback { exercise: string; repetitionCount: number; phase: WorkoutPhase; jointAngle: number; corrections: string[]; confident: boolean }
 /** Nguồn tham khảo của phương án lộ trình (backend: RoadmapReference). */
 export interface RoadmapReference { kind: 'INTERNAL_DOCUMENT' | 'DISEASE_CATALOG' | 'EXTERNAL'; title: string; organization?: string | null; url?: string | null; documentId?: number | null; diseaseCode?: string | null }
 /** Nội dung xem trước của một nguồn tham khảo nội bộ. */
 export interface KnowledgeReferencePreview { kind: string; title: string; organization: string | null; url: string | null; description: string | null; content: string; truncated: boolean }
-export interface GeminiRoadmapResponse { title: string; overview: string; weeklyPlan: string[]; safetyNotes: string[]; source: string; references?: RoadmapReference[] | null }
+export interface GeminiRoadmapResponse { title: string; overview: string; weeklyPlan: string[]; safetyNotes: string[]; source: string; references?: RoadmapReference[] | null; goalAligned?: boolean | null }
 
 // 6 bước nghiệp vụ bắt buộc của sản phẩm.
 export type OnboardingFlags = 'profileComplete' | 'hasPostureReport' | 'hasRoadmap' | 'hasTodayPlan';
+
+/** Thông báo trong ứng dụng (chuông), nhận realtime qua WebSocket. */
+export interface Notification {
+  id: number;
+  type: string;
+  title: string;
+  message: string | null;
+  linkType: 'DOCTOR_REQUEST' | 'ROADMAP' | null;
+  linkId: number | null;
+  readAt: string | null;
+  createdAt: string;
+}
+
+/** Gói tin đẩy qua WebSocket `/ws/notifications`. */
+export interface NotificationSocketEvent {
+  event: 'notification';
+  notification: Notification;
+  unreadCount: number;
+}

@@ -25,6 +25,7 @@ let onUnauthorized: (() => void) | null = null;
 
 export const apiClient = {
   setToken(token: string | null) { sessionToken = token; },
+  getToken() { return sessionToken; },
   setUnauthorizedHandler(handler: (() => void) | null) { onUnauthorized = handler; },
   async request<T>(path: string, init: RequestInit & { ai?: boolean; timeoutMs?: number } = {}): Promise<T> {
     const controller = new AbortController();

@@ -25,6 +25,8 @@ export interface RunSession {
   endedAt: number | null;
   elapsedBeforePauseMs: number;
   pausedAt: number | null;
+  /** Mốc thời gian lúc tiếp tục: đoạn nối qua lúc tạm dừng không được cộng quãng đường. */
+  resumeAt?: number | null;
   distanceMeters: number;
   steps: number;
   cadenceSpm: number | null;
@@ -63,11 +65,15 @@ async function persistLocationBatch(locations: Location.LocationObject[]) {
     const point = validPoint(location);
     const previous = session.points[session.points.length - 1];
     if (previous) {
+      // Điểm ngay sau khi tiếp tục: bỏ đoạn nối qua lúc tạm dừng (đã đi trong lúc dừng không tính).
+      const resumedAfterPause = previous.timestamp < (session.resumeAt ?? 0);
       const delta = distanceBetween(previous, point);
       const seconds = Math.max(0.1, (point.timestamp - previous.timestamp) / 1000);
-      // Loại nhiễu GPS và bước nhảy phi thực tế; vẫn giữ cờ accuracy để hậu xử lý.
-      if (delta >= 1.5 && delta / seconds < 8) session.distanceMeters += delta;
-      if (point.altitude != null && previous.altitude != null && point.altitude > previous.altitude + 1) {
+      // Bỏ điểm GPS sai số lớn khi cộng quãng đường (điểm vẫn được giữ để hậu xử lý),
+      // loại nhiễu nhỏ và bước nhảy phi thực tế (> 8 m/s ~ 28.8 km/h).
+      const poorAccuracy = (point.accuracy ?? 999) > 30 || (previous.accuracy ?? 999) > 30;
+      if (!resumedAfterPause && !poorAccuracy && delta >= 1.5 && delta / seconds < 8) session.distanceMeters += delta;
+      if (!resumedAfterPause && point.altitude != null && previous.altitude != null && point.altitude > previous.altitude + 1) {
         session.elevationGainMeters += point.altitude - previous.altitude;
       }
     }
@@ -126,6 +132,13 @@ export async function appendForegroundLocation(location: Location.LocationObject
   await persistLocationBatch([location]);
 }
 
+/** Ghi điểm gốc ngay khi bắt đầu: quãng đường được tính từ đúng vị trí lúc bấm bắt đầu. */
+export async function seedOrigin(location: Location.LocationObject) {
+  const session = await getActiveRun();
+  if (!session || session.points.length) return;
+  await persistLocationBatch([location]);
+}
+
 export async function addSteps(stepDelta: number, cadenceSpm: number) {
   const session = await getActiveRun();
   if (!session || session.status !== 'IN_PROGRESS') return session;
@@ -152,7 +165,7 @@ export async function pauseRun() {
 export async function resumeRun() {
   const session = await getActiveRun();
   if (!session || session.status !== 'PAUSED') return session;
-  return updateRun({ status: 'IN_PROGRESS', startedAt: Date.now(), pausedAt: null });
+  return updateRun({ status: 'IN_PROGRESS', startedAt: Date.now(), pausedAt: null, resumeAt: Date.now() });
 }
 
 export function elapsedMs(session: RunSession, now = Date.now()) {

@@ -1,5 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import Constants from 'expo-constants';
 import { useFocusEffect } from 'expo-router';
 import * as Location from 'expo-location';
 import { Pedometer } from 'expo-sensors';
@@ -17,7 +18,7 @@ import { Pressable } from '@/components/ui/Pressable';
 import { colors, radius, spacing, typography } from '@/theme/tokens';
 import {
   RUNNING_LOCATION_TASK, addSteps, appendForegroundLocation, clearActiveRun, createRun,
-  elapsedMs, finishRun, getActiveRun, getRunHistory, pauseRun, resumeRun, type RunSession,
+  elapsedMs, finishRun, getActiveRun, getRunHistory, pauseRun, resumeRun, seedOrigin, type RunSession,
 } from '@/features/Health/services/runningTracker';
 
 const GOALS = [
@@ -27,6 +28,8 @@ const GOALS = [
   { key: 'endurance', label: 'Duy trì sức bền', icon: 'heart-outline' as const },
 ];
 const PLAN_KEY = 'running-tracker:plan';
+// Expo Go không hỗ trợ theo dõi vị trí chạy nền; trên đó chỉ theo dõi GPS khi app mở.
+const IN_EXPO_GO = Constants.executionEnvironment === 'storeClient';
 
 function formatTime(milliseconds: number) {
   const total = Math.floor(milliseconds / 1000);
@@ -103,7 +106,7 @@ export default function RunningCardioPage() {
     setLocationStatus('Đã cấp quyền vị trí khi dùng ứng dụng');
 
     let background = false;
-    if (Platform.OS === 'ios' || Platform.OS === 'android') {
+    if (!IN_EXPO_GO && (Platform.OS === 'ios' || Platform.OS === 'android')) {
       try {
         const bg = await Location.requestBackgroundPermissionsAsync();
         background = bg.status === 'granted';
@@ -132,6 +135,8 @@ export default function RunningCardioPage() {
       } catch {
         setLocationStatus('GPS hoạt động khi mở app; chưa bật được chạy nền trên bản build này');
       }
+    } else if (IN_EXPO_GO) {
+      setLocationStatus('Expo Go: GPS hoạt động khi mở app (chạy nền cần dev build)');
     } else {
       setLocationStatus('GPS hoạt động khi mở app; quyền chạy nền chưa được cấp');
     }
@@ -161,6 +166,37 @@ export default function RunningCardioPage() {
       }
     } else setMotionAvailable(false);
   }, [refresh]);
+
+  // Mỗi lần vào màn: hỏi quyền vị trí iPhone (nếu chưa cấp) và kiểm tra tín hiệu GPS
+  // để quãng đường được tính chính xác ngay từ điểm xuất phát.
+  useFocusEffect(useCallback(() => {
+    let alive = true;
+    void (async () => {
+      try {
+        // Web: trình duyệt sẽ hỏi quyền vị trí (cần HTTPS hoặc localhost).
+        const permission = await Location.requestForegroundPermissionsAsync();
+        if (!alive) return;
+        if (permission.status !== 'granted') {
+          setLocationStatus(Platform.OS === 'web'
+            ? 'Chưa cấp quyền vị trí · cho phép trình duyệt truy cập vị trí'
+            : 'Chưa cấp quyền vị trí · mở Cài đặt iPhone > Health Assistant > Vị trí');
+          return;
+        }
+        setLocationStatus('Đã cấp quyền vị trí · đang chờ tín hiệu GPS');
+        const current = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.High });
+        if (!alive) return;
+        const accuracy = current.coords.accuracy;
+        setLocationStatus(accuracy != null && accuracy > 50
+          ? `GPS yếu · sai số ±${Math.round(accuracy)} m, nên đứng nơi thoáng`
+          : `GPS sẵn sàng${accuracy != null ? ` · sai số ±${Math.round(accuracy)} m` : ''}`);
+      } catch {
+        if (alive) setLocationStatus(Platform.OS === 'web'
+          ? 'Trình duyệt không cho lấy vị trí · kiểm tra quyền vị trí của trang'
+          : 'Đã cấp quyền vị trí · chưa lấy được tín hiệu GPS');
+      }
+    })();
+    return () => { alive = false; };
+  }, []));
 
   useFocusEffect(useCallback(() => {
     let alive = true;
@@ -274,6 +310,8 @@ export default function RunningCardioPage() {
       lastLapKilometer.current = 0;
       lastSpeechAt.current = 0;
       lastGuidance.current = '';
+      // Điểm gốc = vị trí vừa kiểm tra GPS: quãng đường tính từ đúng lúc bật.
+      await seedOrigin(first);
       Speech.speak('Bắt đầu buổi chạy. Chúc bạn tập luyện an toàn.', { language: 'vi-VN' });
       await startSensors();
       setHealthMessage('');

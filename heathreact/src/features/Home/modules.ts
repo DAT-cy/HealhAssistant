@@ -49,45 +49,14 @@ export interface UserModule {
 }
 
 const done = (label: string): ModuleCapability => ({ label, status: 'done' });
-const partial = (label: string): ModuleCapability => ({ label, status: 'partial' });
 const planned = (label: string): ModuleCapability => ({ label, status: 'planned' });
 
 /**
  * Danh sách module của khu vực người dùng. Mỗi module gom các màn hình con
  * vào submenu chia nhóm; sidebar chỉ hiện module -> nhóm -> màn hình để menu
  * gọn và người dùng mở đúng một nhánh là thấy toàn bộ chức năng.
- * "Tập luyện Gym" bám theo BA-02-WORKOUT-ENGINE.md (Workout Engine &
- * Progressive Overload) và dùng lại các màn hình workout hiện có.
  */
 export const userModules: UserModule[] = [
-  {
-    key: 'gym-workout',
-    routeName: 'fitness-home',
-    label: 'Tập luyện Gym',
-    icon: 'barbell-outline',
-    group: 'Sức khỏe',
-    route: 'FitnessHome',
-    summary: 'Kế hoạch tập, ghi nhận từng set và tăng tải lũy tiến theo dữ liệu thực tế.',
-    capabilities: [
-      done('Tổng quan buổi tập hôm nay và tiến độ tuần'),
-      done('Check-in phục hồi, cờ an toàn khi báo đau'),
-      done('Ghi nhận set: reps, tải, RPE và nghỉ giữa set'),
-      done('Đề xuất tăng/giữ/giảm tải, người dùng quyết định áp dụng'),
-      partial('Lưu buổi tập offline trên thiết bị'),
-      planned('Đồng bộ backend và snapshot phiên bản kế hoạch'),
-    ],
-    sections: [
-      {
-        label: 'Tập luyện',
-        items: [
-          { key: 'gym-freestyle', routeName: 'gym-freestyle', label: 'Gym tự lập', icon: 'videocam-outline', route: 'GymFreestyle', summary: 'Tự chọn bài, tập trước camera và nhận góp ý tư thế từ tài liệu đã duyệt (RAG) – không cần Lộ trình.' },
-          { key: 'workout-plan', routeName: 'daily-plan', label: 'Lịch tập tuần', icon: 'calendar-outline', route: 'DailyPlan', summary: 'Các buổi tập đã xếp theo ngày trong tuần.' },
-          { key: 'workout-coach', routeName: 'coach', label: 'AI fitness coach', icon: 'sparkles-outline', route: 'Coach', summary: 'Giải thích kế hoạch, tiến độ và đề xuất tăng tải.' },
-          { key: 'workout-cardio', routeName: 'running-cardio', label: 'Running và Cardio', icon: 'walk-outline', route: 'RunningCardio', summary: 'Chạy bộ, cardio và điều tốc bằng giọng nói.' },
-        ],
-      },
-    ],
-  },
   {
     key: 'roadmap',
     routeName: 'roadmap',
@@ -112,7 +81,7 @@ export const userModules: UserModule[] = [
         label: 'Lộ trình sức khỏe',
         items: [
           { key: 'roadmap', routeName: 'roadmap', label: 'Lộ trình của tôi', icon: 'map-outline', route: 'Roadmap', summary: 'Chi tiết lộ trình đang chạy, so sánh phương án và tạo lộ trình mới.' },
-          { key: 'daily-plan', routeName: 'daily-plan', label: 'Kế hoạch ngày', icon: 'calendar-outline', route: 'DailyPlan', summary: 'Bài tập và giờ đã xếp cho từng ngày trong tuần.' },
+          { key: 'roadmap-today', routeName: 'roadmap-today', label: 'Lịch tập hôm nay', icon: 'today-outline', route: 'RoadmapToday', summary: 'Buổi tập và bài tập của hôm nay; không có buổi nào thì báo hôm nay chưa có lịch tập luyện.' },
           { key: 'scan', routeName: 'scan', label: 'Quét tư thế', icon: 'scan-outline', route: 'Scan', summary: 'Đánh giá tư thế trước và sau buổi tập.' },
         ],
       },

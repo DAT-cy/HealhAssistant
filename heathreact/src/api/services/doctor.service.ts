@@ -7,7 +7,9 @@ export interface Disease { id: number; code: string; name: string; specialty: st
 export interface DoctorReviewRequest { id: number; userId: number; roadmapId: number | null; assignedDoctorId: number | null; decision: string; status: string; priority: string; reason: string; diseaseCodes: string; riskSummary: string; fullText: string | null; policyVersion: string; createdAt: string; assignedAt: string | null; completedAt: string | null;
   /** Quyết định gần nhất của bác sĩ. */ doctorNote?: string | null; lastAction?: string | null; decidedAt?: string | null;
   /** 3 phương án AI đề xuất gửi kèm để bác sĩ duyệt. */ aiPlan?: AiPlanOption[] | null;
-  userReply?: string | null; previousRequestId?: number | null; appliedAt?: string | null }
+  userReply?: string | null; previousRequestId?: number | null; appliedAt?: string | null;
+  /** Phương án người dùng đã chọn khi gửi bác sĩ (0–2); bác sĩ duyệt xong sẽ kích hoạt đúng phương án này. */
+  selectedOptionIndex?: number | null }
 export interface AiPlanOption { title: string; overview: string; weeklyPlan: string[]; safetyNotes: string[]; references?: import('@/api/types').RoadmapReference[] | null }
 const path = `${apiVersion}/doctor`;
 export const doctorService = {

@@ -157,7 +157,7 @@ export default function NutritionCalendarPage() {
           <Card>
             <Text style={styles.legendTitle}>Chú thích</Text>
             <View style={styles.legendRow}>
-              {(['COMPLETED', 'IN_PROGRESS', 'SKIPPED', 'UPCOMING'] as DayStatus[]).map((status) => (
+              {(['COMPLETED', 'IN_PROGRESS', 'SKIPPED', 'MISSED', 'UPCOMING'] as DayStatus[]).map((status) => (
                 <View key={status} style={styles.legendItem}>
                   <View style={[styles.legendDot, { backgroundColor: CELL_TONE[status].dot }]} />
                   <Text style={styles.legendText}>{DAY_STATUS_LABELS[status]}</Text>

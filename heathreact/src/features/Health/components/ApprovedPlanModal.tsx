@@ -1,12 +1,13 @@
 import { Ionicons } from '@expo/vector-icons';
-import { useMutation, useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import React, { useState } from 'react';
 import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { ApiError } from '@/api/client';
-import { coachService } from '@/api/services/coach.service';
+import { coachService, type RoadmapDayDetail } from '@/api/services/coach.service';
 import RoadmapReferences from '@/components/common/RoadmapReferences';
 import AppModal from '@/components/ui/AppModal';
 import { Pressable } from '@/components/ui/Pressable';
+import RoadmapDaySchedule from '@/features/Health/components/RoadmapDaySchedule';
 import { colors, palette } from '@/theme/tokens';
 import { notify } from '@/utils/notify';
 import { stripWeekPrefix } from '@/utils/doctorReview';
@@ -17,9 +18,14 @@ interface Props {
   onActivated: () => void;
 }
 
-/** Người dùng chọn 1 trong các phương án bác sĩ đã duyệt rồi kích hoạt, không phải đi lại wizard. */
+/** Người dùng chọn 1 trong các phương án bác sĩ đã duyệt, xem lộ trình chi tiết rồi mới kích hoạt. */
 export default function ApprovedPlanModal({ requestId, onClose, onActivated }: Props) {
   const [selected, setSelected] = useState<number | null>(null);
+  // Chỉ sau khi chọn phương án mới sinh lộ trình chi tiết (bước cuối), không gộp làm một.
+  const [daysOpen, setDaysOpen] = useState(false);
+  const [buildingDays, setBuildingDays] = useState(false);
+  const [dayDetails, setDayDetails] = useState<RoadmapDayDetail[] | null>(null);
+  const queryClient = useQueryClient();
   const previewQuery = useQuery({
     queryKey: ['approved-preview', requestId],
     queryFn: () => coachService.approvedPreview(requestId!),
@@ -32,12 +38,56 @@ export default function ApprovedPlanModal({ requestId, onClose, onActivated }: P
     onSuccess: (_, index) => {
       notify.success('Đã kích hoạt lộ trình bác sĩ duyệt', previewQuery.data?.options[index]?.title);
       setSelected(null);
+      setDaysOpen(false);
+      setDayDetails(null);
       onActivated();
     },
     onError: (error) => notify.error('Chưa kích hoạt được', error instanceof ApiError ? error.message : 'Vui lòng thử lại.'),
   });
   const options = previewQuery.data?.options ?? [];
   const errorMessage = previewQuery.error instanceof ApiError ? previewQuery.error.message : previewQuery.isError ? 'Không tải được phương án.' : '';
+  const previewId = previewQuery.data?.previewId;
+
+  /** Bước cuối: sinh lịch tập chi tiết cho phương án đã chọn trước khi kích hoạt. */
+  const buildDays = async () => {
+    if (selected == null || !previewId) return;
+    setDaysOpen(true);
+    const cached = queryClient.getQueryData<RoadmapDayDetail[]>(['roadmap', 'preview-days', previewId, selected]);
+    if (cached?.length) { setDayDetails(cached); return; }
+    setBuildingDays(true);
+    try {
+      const details = await coachService.generateDays(previewId, selected);
+      queryClient.setQueryData(['roadmap', 'preview-days', previewId, selected], details);
+      setDayDetails(details);
+    } catch (error) {
+      notify.error('Chưa tạo được lộ trình chi tiết', error instanceof ApiError ? error.message : 'Vui lòng thử lại.');
+      setDaysOpen(false);
+    } finally {
+      setBuildingDays(false);
+    }
+  };
+
+  if (daysOpen) {
+    return <AppModal visible={requestId != null} animationType="slide" onRequestClose={onClose} presentationStyle="pageSheet">
+      <View style={styles.container}>
+        <View style={styles.header}>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.eyebrow}>LỘ TRÌNH CHI TIẾT · PHƯƠNG ÁN {(selected ?? 0) + 1}</Text>
+            <Text style={styles.title}>Xem lịch tập trước khi bắt đầu</Text>
+          </View>
+          <Pressable testID="approved-days-close" onPress={onClose} accessibilityRole="button" accessibilityLabel="Đóng"><Ionicons name="close" size={24} color={colors.textPrimary} /></Pressable>
+        </View>
+        {buildingDays ? <ActivityIndicator style={{ marginTop: 40 }} color={colors.primary} /> : null}
+        {!buildingDays && dayDetails ? <RoadmapDaySchedule
+          days={dayDetails}
+          pendingDoctor={false}
+          submitting={activateMutation.isPending}
+          onBack={() => setDaysOpen(false)}
+          onConfirm={() => selected != null && activateMutation.mutate(selected)}
+        /> : null}
+      </View>
+    </AppModal>;
+  }
 
   return (
     <AppModal visible={requestId != null} animationType="slide" onRequestClose={onClose} presentationStyle="pageSheet">
@@ -63,9 +113,9 @@ export default function ApprovedPlanModal({ requestId, onClose, onActivated }: P
           ))}
         </ScrollView>
         {options.length ? (
-          <Pressable testID="approved-activate" onPress={() => selected != null && activateMutation.mutate(selected)} disabled={selected == null || activateMutation.isPending} accessibilityRole="button"
-            style={[styles.activate, (selected == null || activateMutation.isPending) && styles.dim]}>
-            {activateMutation.isPending ? <ActivityIndicator color="#FFFFFF" /> : <Text style={styles.activateText}>Kích hoạt phương án đã chọn</Text>}
+          <Pressable testID="approved-build-days" onPress={() => void buildDays()} disabled={selected == null}
+            accessibilityRole="button" style={[styles.activate, selected == null && styles.dim]}>
+            <Text style={styles.activateText}>Xem lộ trình chi tiết</Text>
           </Pressable>
         ) : null}
       </View>

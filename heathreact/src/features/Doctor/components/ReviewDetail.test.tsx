@@ -13,7 +13,7 @@ const renderDetail = (patch: Partial<DoctorReviewRequest>) =>
   render(<ReviewDetail request={request(patch)} starting={false} onBack={jest.fn()} onStart={jest.fn()} onDecide={jest.fn()} />);
 
 describe('ReviewDetail', () => {
-  it('hiện 3 phương án AI để bác sĩ duyệt', async () => {
+  it('không hiện phương án AI, chỉ giữ lịch tập chi tiết', async () => {
     await renderDetail({
       aiPlan: [
         { title: 'Đi bộ nhẹ', overview: 'Tăng sức bền', weeklyPlan: ['Đi bộ 15 phút'], safetyNotes: ['Dừng khi chóng mặt'],
@@ -21,16 +21,14 @@ describe('ReviewDetail', () => {
         { title: 'Giãn cơ', overview: '', weeklyPlan: [], safetyNotes: [] },
       ],
     });
-    expect(screen.getByText('Phương án 1: Đi bộ nhẹ')).toBeTruthy();
-    expect(screen.getByText('Tuần 1: Đi bộ 15 phút')).toBeTruthy();
-    expect(screen.getByText('Lưu ý an toàn: Dừng khi chóng mặt')).toBeTruthy();
-    expect(screen.getByText('Hướng dẫn vận động cho người tăng huyết áp')).toBeTruthy();
-    expect(screen.getByText('Phương án 2: Giãn cơ')).toBeTruthy();
+    expect(screen.queryByText('Phương án 1: Đi bộ nhẹ')).toBeNull();
+    expect(screen.queryByText('Tuần 1: Đi bộ 15 phút')).toBeNull();
+    expect(screen.queryByText('Hướng dẫn vận động cho người tăng huyết áp')).toBeNull();
   });
 
-  it('yêu cầu cũ chưa có phương án -> báo rõ', async () => {
+  it('yêu cầu cũ chưa có phương án vẫn hiển thị bình thường', async () => {
     await renderDetail({ aiPlan: null });
-    expect(screen.getByText(/chưa kèm phương án AI/)).toBeTruthy();
+    expect(screen.queryByText(/chưa kèm phương án AI/)).toBeNull();
   });
 
   it('hiện thông tin người dùng bổ sung và nhận xét lần trước', async () => {
@@ -54,6 +52,5 @@ describe('ReviewDetail', () => {
     expect(screen.getByText('Quyết định hệ thống: Cần bác sĩ duyệt')).toBeTruthy();
     expect(screen.getByText('Tăng huyết áp (HTN) – mức cao, chuyên khoa Tim mạch')).toBeTruthy();
     expect(screen.getByText('Tuổi: 25, chiều cao: 160 cm, cân nặng: 65 kg')).toBeTruthy();
-    expect(screen.getByText('Tuần 1: Đi bộ nhẹ')).toBeTruthy();
   });
 });

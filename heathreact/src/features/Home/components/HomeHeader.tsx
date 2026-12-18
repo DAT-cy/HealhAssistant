@@ -9,6 +9,7 @@ import {
   Platform,
   StyleSheet,
   Text,
+  useWindowDimensions,
   View,
 } from 'react-native';
 import * as Haptics from 'expo-haptics';
@@ -17,6 +18,7 @@ import { Pressable } from '@/components/ui/Pressable';
 import { fitnessTheme } from './HomeTypes';
 import { navigationService } from '@/routes';
 import Avatar, { type ProfileGender } from '@/components/ui/Avatar';
+import NotificationBell from '@/components/ui/NotificationBell';
 import { profileService, type ProfileResponse } from '@/api/services/profile.service';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -31,6 +33,7 @@ interface Props {
 }
 
 export default function HomeHeader({ username, avatarUrl, gender, onLogout, topInset, onMenu }: Props) {
+  const { width: windowWidth, height: windowHeight } = useWindowDimensions();
   const [showDropdown, setShowDropdown] = useState(false);
   const [showNotificationModal, setShowNotificationModal] = useState(false);
   const [showLogoutConfirmModal, setShowLogoutConfirmModal] = useState(false);
@@ -189,7 +192,7 @@ export default function HomeHeader({ username, avatarUrl, gender, onLogout, topI
           style={styles.modalBackdrop}
           onPress={() => setShowNotificationModal(false)}
         >
-          <View style={[styles.notificationCard, { top: topInset + 60 }]}>
+          <View style={[styles.notificationCard, { top: topInset + 60, width: Math.min(310, windowWidth - 36), maxHeight: windowHeight - topInset - 90 }]}>
             <View style={styles.notificationHeader}>
               <View style={styles.notificationTitleRow}>
                 <Ionicons name="notifications" size={18} color={fitnessTheme.primary} />
@@ -204,11 +207,8 @@ export default function HomeHeader({ username, avatarUrl, gender, onLogout, topI
             </View>
 
             <View style={styles.dropdownDivider} />
-            <View style={styles.notificationsEmpty}>
-              <View style={styles.notificationsEmptyIcon}><Ionicons name="notifications-off-outline" size={22} color={fitnessTheme.primary} /></View>
-              <Text style={styles.tipHeadline}>Chưa có thông báo</Text>
-              <Text style={styles.tipBody}>Thông báo sẽ xuất hiện tại đây khi backend hỗ trợ nhắc lịch.</Text>
-            </View>
+            {/* Danh sách thông báo thật, cập nhật realtime qua WebSocket */}
+            <NotificationBell compact tint={fitnessTheme.primary} />
           </View>
         </Pressable>
       </Modal>
@@ -559,7 +559,6 @@ const styles = StyleSheet.create({
   notificationCard: {
     position: 'absolute',
     right: 18,
-    width: 310,
     backgroundColor: '#FFFFFF',
     borderRadius: 20,
     borderWidth: 1,

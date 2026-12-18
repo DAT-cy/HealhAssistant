@@ -43,6 +43,9 @@ export default function UserLayout() {
       <Stack.Screen name="roadmap" options={{ animation: 'none' }} />
       <Stack.Screen name="roadmap-overview" options={{ animation: 'none' }} />
       <Stack.Screen name="roadmap-detail" options={{ animation: 'slide_from_right' }} />
+      <Stack.Screen name="roadmap-day" options={{ animation: 'slide_from_right' }} />
+      <Stack.Screen name="roadmap-day-detail" options={{ animation: 'slide_from_right' }} />
+      <Stack.Screen name="running-evidence" options={{ animation: 'slide_from_right' }} />
       <Stack.Screen name="running-cardio" options={{ animation: 'slide_from_right' }} />
       <Stack.Screen name="profile" options={{ animation: 'none' }} />
       <Stack.Screen name="home" options={{ animation: 'none' }} />

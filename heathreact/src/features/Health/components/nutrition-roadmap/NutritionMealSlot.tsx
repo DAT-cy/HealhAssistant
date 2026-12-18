@@ -208,7 +208,17 @@ export default function NutritionMealSlot({ meal, editable, busy, dayIndex, date
       {meal.status === 'COMPLETED' && meal.completedAt ? (
         <Text style={styles.finished}>Hoàn thành lúc {new Date(meal.completedAt).toLocaleString('vi-VN', { hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit' })}</Text>
       ) : null}
-      {meal.status === 'SKIPPED' ? <Text style={styles.finished}>Đã bỏ qua{meal.skippedReason ? `: ${meal.skippedReason}` : ''}</Text> : null}
+      {meal.status === 'SKIPPED' ? (
+        <View style={styles.skippedBox}>
+          <Ionicons name="close-circle-outline" size={14} color={colors.warning} />
+          <Text style={styles.skippedText} numberOfLines={3}>
+            Đã bỏ qua{meal.skippedReason ? `: ${meal.skippedReason}` : ''} · Không tính là hoàn thành.
+          </Text>
+        </View>
+      ) : null}
+      {meal.status !== 'COMPLETED' && !editable ? (
+        <Text style={styles.lockedHint}>Chỉ xem: ngày này không còn thao tác được nữa.</Text>
+      ) : null}
 
       <Pressable
         onPress={() => openAi(selected)}
@@ -311,6 +321,9 @@ const styles = StyleSheet.create({
   secondaryAction: { flex: 1, alignItems: 'center', justifyContent: 'center', minHeight: 46, borderRadius: radius.md, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface },
   secondaryActionText: { ...typography.label, color: colors.textSecondary },
   finished: { ...typography.caption, color: colors.textSecondary },
+  skippedBox: { flexDirection: 'row', alignItems: 'flex-start', gap: 6, padding: spacing.sm, borderRadius: radius.md, backgroundColor: colors.warningSoft },
+  skippedText: { flex: 1, ...typography.caption, color: colors.textPrimary, lineHeight: 18 },
+  lockedHint: { ...typography.micro, color: colors.textTertiary },
   askBubble: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, padding: spacing.md, borderRadius: radius.lg, backgroundColor: colors.aiAccentSoft, borderWidth: 1, borderColor: colors.aiAccent + '33' },
   askBubbleIcon: { width: 28, height: 28, borderRadius: 10, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.aiAccent },
   askTitle: { ...typography.overline, color: colors.aiAccent },

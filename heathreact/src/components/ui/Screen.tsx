@@ -16,6 +16,12 @@ interface Props {
   scroll?: boolean;
   showBack?: boolean;
   right?: React.ReactNode;
+  /** Ref tới ScrollView của màn hình để màn con tự cuộn tới một mục. */
+  scrollRef?: React.RefObject<React.ComponentRef<typeof ScrollView> | null>;
+  /** Header gọn (chữ nhỏ, ít khoảng đệm) cho màn hình cần nhiều nội dung. */
+  compactHeader?: boolean;
+  /** Khối ghim cố định ngay dưới header, không cuộn theo nội dung. */
+  sticky?: React.ReactNode;
   /** Tab dang active trong bottom navigation. */
   activeTab?: AppTabKey;
   /** An header mac dinh (dung khi man hinh tu ve header rieng). */
@@ -34,6 +40,9 @@ export default function Screen({
   scroll = true,
   showBack = false,
   right,
+  scrollRef,
+  compactHeader = false,
+  sticky,
   activeTab,
   hideHeader = false,
   footer,
@@ -45,16 +54,16 @@ export default function Screen({
   const activeRouteName = useMemo(() => routeNameFromSegments(segments), [segments]);
 
   const header = hideHeader ? null : (
-    <View style={[styles.header, showBack && styles.headerCompact]}>
+    <View style={[styles.header, showBack && styles.headerCompact, compactHeader && styles.headerTight]}>
       <View style={styles.titleRow}>
         {showBack ? (
           <Pressable
             onPress={() => navigationService.goBack()}
-            style={({ pressed }) => [styles.iconButton, pressed && styles.pressed]}
+            style={({ pressed }) => [styles.iconButton, compactHeader && styles.iconButtonCompact, pressed && styles.pressed]}
             accessibilityRole="button"
             accessibilityLabel="Quay lại"
           >
-            <Ionicons name="chevron-back" size={22} color={colors.textPrimary} />
+            <Ionicons name="chevron-back" size={compactHeader ? 19 : 22} color={colors.textPrimary} />
           </Pressable>
         ) : (
           <Pressable
@@ -67,8 +76,8 @@ export default function Screen({
           </Pressable>
         )}
         <View style={styles.titleWrap}>
-          <Text style={styles.title} numberOfLines={2}>{title}</Text>
-          {subtitle ? <Text style={styles.subtitle} numberOfLines={2}>{subtitle}</Text> : null}
+          <Text style={[styles.title, compactHeader && styles.titleCompact]} numberOfLines={1}>{title}</Text>
+          {subtitle ? <Text style={[styles.subtitle, compactHeader && styles.subtitleCompact]} numberOfLines={1}>{subtitle}</Text> : null}
         </View>
         {right ? <View style={styles.headerAction}>{right}</View> : null}
       </View>
@@ -83,8 +92,10 @@ export default function Screen({
   return (
     <View style={styles.screen}>
       <View style={{ paddingTop: insets.top }}>{header}</View>
+      {sticky ? <View style={styles.stickyBar}>{sticky}</View> : null}
       {scroll ? (
         <ScrollView
+          ref={scrollRef}
           showsVerticalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"
           contentContainerStyle={[styles.scrollContent, { paddingBottom: insets.bottom + (activeTab || footer ? 104 : spacing.xxl) }]}
@@ -119,6 +130,8 @@ const styles = StyleSheet.create({
     paddingBottom: spacing.md,
   },
   headerCompact: { paddingTop: spacing.xs },
+  headerTight: { paddingTop: spacing.xs, paddingBottom: spacing.xs },
+  stickyBar: { paddingHorizontal: screenPadding, paddingBottom: spacing.sm, backgroundColor: colors.background },
   titleRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
   titleWrap: { flex: 1, minWidth: 0 },
   headerAction: { flexShrink: 0, alignItems: 'center', justifyContent: 'center' },
@@ -132,8 +145,11 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surface,
     ...shadows.card,
   },
+  iconButtonCompact: { width: 32, height: 32, borderRadius: radius.sm },
   pressed: { opacity: 0.7 },
   title: { ...typography.largeTitle, color: colors.textPrimary },
+  titleCompact: { ...typography.heading1 },
   subtitle: { ...typography.caption, color: colors.textSecondary, marginTop: 4 },
+  subtitleCompact: { ...typography.micro, marginTop: 0 },
   body: { paddingHorizontal: screenPadding, gap: spacing.md },
 });

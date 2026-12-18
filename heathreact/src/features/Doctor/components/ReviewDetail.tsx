@@ -1,11 +1,12 @@
 import { Ionicons } from '@expo/vector-icons';
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 import type { DoctorReviewRequest } from '@/api/services/doctor.service';
-import RoadmapReferences from '@/components/common/RoadmapReferences';
+import { coachService, type RoadmapDayDetail } from '@/api/services/coach.service';
 import { Pressable } from '@/components/ui/Pressable';
 import { palette } from '@/theme/tokens';
-import { canDecide, canStart, decisionLabel, doctorStatusLabel, prettyProfileText, priorityLabel, REVIEW_ACTIONS, stripWeekPrefix, viSeverityText, type ReviewAction } from '@/utils/doctorReview';
+import { canDecide, canStart, decisionLabel, doctorStatusLabel, prettyProfileText, priorityLabel, REVIEW_ACTIONS, viSeverityText, type ReviewAction } from '@/utils/doctorReview';
+import RoadmapDaySchedule from '@/features/Health/components/RoadmapDaySchedule';
 
 interface Props {
   request: DoctorReviewRequest;
@@ -26,6 +27,18 @@ function formatDate(value: string | null) {
 /** Màn chi tiết một yêu cầu kiểm tra: đủ thông tin để bác sĩ quyết định. */
 export default function ReviewDetail({ request, starting, onBack, onStart, onDecide }: Props) {
   const [showFull, setShowFull] = useState(false);
+  // Lịch tập chi tiết người dùng đã xác nhận → tải kèm để bác sĩ đánh giá đúng phương án.
+  const [dayDetails, setDayDetails] = useState<RoadmapDayDetail[]>([]);
+  useEffect(() => {
+    let alive = true;
+    const fallback = () => coachService.doctorRequestDays(request.id).catch(() => []);
+    // Lộ trình đã kích hoạt có lịch đã lưu; yêu cầu đang chờ thì lịch nằm trong yêu cầu → thử lộ trình trước, rỗng thì lấy từ yêu cầu.
+    const load = request.roadmapId
+      ? coachService.doctorRoadmapDays(request.roadmapId).then((days) => days.length ? days : fallback()).catch(fallback)
+      : fallback();
+    load.then((days) => { if (alive) setDayDetails(days); });
+    return () => { alive = false; };
+  }, [request.id, request.roadmapId]);
   const diseaseCodes = (request.diseaseCodes || '').split(',').map((code) => code.trim()).filter(Boolean);
   const fullText = request.fullText?.trim() ?? '';
   const longText = fullText.length > 600;
@@ -95,17 +108,12 @@ export default function ReviewDetail({ request, starting, onBack, onStart, onDec
         </Section>
       ) : null}
 
-      <Section icon="sparkles-outline" title="Phương án AI đề xuất">
-        {request.aiPlan?.length ? request.aiPlan.map((option, index) => (
-          <View key={`${option.title}-${index}`} style={styles.option} testID={`ai-plan-${index}`}>
-            <Text style={styles.optionTitle}>Phương án {index + 1}: {option.title}</Text>
-            {option.overview ? <Text style={styles.body}>{option.overview}</Text> : null}
-            {(option.weeklyPlan ?? []).map((week, weekIndex) => <Text key={weekIndex} style={styles.muted}>Tuần {weekIndex + 1}: {stripWeekPrefix(week)}</Text>)}
-            {option.safetyNotes?.length ? <Text style={styles.muted}>Lưu ý an toàn: {option.safetyNotes.join(' · ')}</Text> : null}
-            <RoadmapReferences references={option.references} />
-          </View>
-        )) : <Text style={styles.muted}>Yêu cầu này chưa kèm phương án AI (tạo trước bản cập nhật). Duyệt xong, người dùng sẽ được AI lập phương án mới.</Text>}
-      </Section>
+      {dayDetails.length ? (
+        <Section icon="calendar-outline" title="Lịch tập chi tiết người dùng đã xác nhận">
+          {/* Dùng chung đúng component với màn người dùng để hai bên luôn hiển thị giống nhau; bác sĩ chỉ xem. */}
+          <RoadmapDaySchedule days={dayDetails} pendingDoctor={false} readOnly />
+        </Section>
+      ) : null}
 
       {canStart(request) ? (
         <Pressable onPress={onStart} disabled={starting} style={[styles.startButton, starting && styles.dim]} accessibilityRole="button">

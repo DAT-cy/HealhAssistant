@@ -8,6 +8,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { Toaster } from 'sonner-native';
 import { useUserStore } from '@/stores/user';
 import { clearCacheOnSessionChange } from '@/utils/sessionCache';
+import { ensureNotificationPermission } from '@/services/systemNotifications';
 
 // Keep the file-based root route as the only app entry point. The root route
 // then decides between auth and the protected area after token restoration.
@@ -28,6 +29,8 @@ export default function RootLayout() {
   React.useEffect(() => {
     void init();
     void SystemUI.setBackgroundColorAsync('#F6F3F7').catch(() => {});
+    // Xin quyền thông báo hệ thống một lần (web/thiết bị không hỗ trợ thì bỏ qua im lặng).
+    void ensureNotificationPermission();
   }, [init]);
 
   return (

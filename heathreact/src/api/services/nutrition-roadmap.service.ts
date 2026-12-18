@@ -170,6 +170,8 @@ export interface RoadmapDay {
   focus: string;
   weeklyFocus?: string | null;
   editable: boolean;
+  /** Người dùng đã chủ động bỏ qua cả ngày. */
+  overrodeDay: boolean;
   meals: DayMeal[];
 }
 
@@ -180,12 +182,19 @@ export interface RoadmapEvaluation {
   mealCompletionRate: number | null;
   completedMeals: number | null;
   skippedMeals: number | null;
+  missedMeals: number | null;
   eligibleMeals: number | null;
+  totalDays: number | null;
+  completedDays: number | null;
+  skippedDays: number | null;
+  missedDays: number | null;
+  pendingDays: number | null;
   summary: string;
   strengths: string[];
   gaps: string[];
   limitations: string[];
   recommendations: string[];
+  aiAssessment: string | null;
   modelVersion: string;
   createdAt: string;
 }

@@ -103,7 +103,25 @@ export default function NutritionDayPage() {
                 <AppButton label="Confirm" icon="checkmark" loading={activateMutation.isPending} onPress={() => activateMutation.mutate()} />
               </View>
             ) : null}
-            {!day.editable && day.roadmapStatus !== 'DRAFT' ? <Text style={styles.locked}>Ngày này đã qua hoặc chưa đến: chỉ xem nội dung, không thao tác được.</Text> : null}
+            {day.overrodeDay ? (
+              <View style={styles.skippedDayBox}>
+                <View style={styles.skippedDayHeader}>
+                  <Ionicons name="close-circle" size={16} color={colors.warning} />
+                  <Text style={styles.skippedDayTitle}>Ngày này đã được bỏ qua</Text>
+                </View>
+                <Text style={styles.skippedDayHint}>Bạn vẫn xem được nội dung và món đã chọn, nhưng không thể thực hiện thêm. Các bữa chưa hoàn thành được tính là không hoàn thành khi tổng kết cuối kỳ.</Text>
+              </View>
+            ) : null}
+            {!day.editable && day.roadmapStatus !== 'DRAFT' && !day.overrodeDay ? (
+              <Text style={styles.locked}>
+                {day.status === 'MISSED'
+                  ? 'Ngày này đã qua và chưa được xử lý: chỉ xem nội dung, được tính là bỏ lỡ khi tổng kết.'
+                  : 'Ngày này đã qua hoặc chưa đến: chỉ xem nội dung, không thao tác được.'}
+              </Text>
+            ) : null}
+            {day.status === 'PARTIALLY_COMPLETED' ? (
+              <Text style={styles.locked}>Hoàn thành một phần: một số bữa đã xong, các bữa còn lại chưa hoàn thành.</Text>
+            ) : null}
             {day.editable && day.status !== 'SKIPPED' && day.status !== 'COMPLETED' ? (
               <Pressable onPress={() => setShowSkipDay((value) => !value)} accessibilityRole="button" style={({ pressed }) => [styles.skipDayLink, pressed && { opacity: 0.7 }]}>
                 <Ionicons name="close-circle-outline" size={15} color={colors.textSecondary} />
@@ -159,6 +177,10 @@ const styles = StyleSheet.create({
   focus: { ...typography.body, color: colors.textPrimary, lineHeight: 21, marginTop: spacing.sm },
   weeklyFocus: { ...typography.caption, color: colors.primary, lineHeight: 18, marginTop: spacing.xs },
   locked: { ...typography.caption, color: colors.textSecondary, marginTop: spacing.sm, lineHeight: 18 },
+  skippedDayBox: { marginTop: spacing.md, padding: spacing.md, borderRadius: radius.lg, backgroundColor: colors.warningSoft, gap: 4 },
+  skippedDayHeader: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  skippedDayTitle: { ...typography.label, color: colors.textPrimary },
+  skippedDayHint: { ...typography.caption, color: colors.textSecondary, lineHeight: 18 },
   draftBox: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, marginTop: spacing.md, padding: spacing.md, borderRadius: radius.lg, backgroundColor: colors.warningSoft },
   draftTitle: { ...typography.label, color: colors.textPrimary },
   draftHint: { ...typography.caption, color: colors.textSecondary, marginTop: 2, lineHeight: 17 },

@@ -15,6 +15,10 @@ export type AppRoute =
   | 'Roadmap'
   | 'RoadmapOverview'
   | 'RoadmapDetail'
+  | 'RoadmapDay'
+  | 'RoadmapDayDetail'
+  | 'RoadmapToday'
+  | 'RunningEvidence'
   | 'RunningCardio'
   | 'DailyPlan'
   | 'DailyCheckin'
@@ -58,6 +62,10 @@ const routePaths: Record<AppRoute, string> = {
   Roadmap: '/(user)/roadmap',
   RoadmapOverview: '/(user)/roadmap-overview',
   RoadmapDetail: '/(user)/roadmap-detail',
+  RoadmapDay: '/(user)/roadmap-day',
+  RoadmapDayDetail: '/(user)/roadmap-day-detail',
+  RoadmapToday: '/(user)/roadmap-today',
+  RunningEvidence: '/(user)/running-evidence',
   RunningCardio: '/(user)/running-cardio',
   DailyPlan: '/(user)/daily-plan',
   DailyCheckin: '/(user)/daily-check-in',

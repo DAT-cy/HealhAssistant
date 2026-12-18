@@ -3,8 +3,10 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import React, { useEffect, useState } from 'react';
 import { ActivityIndicator, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useLocalSearchParams } from 'expo-router';
 import { doctorService, type Disease, type DoctorDashboard as DoctorDashboardData, type DoctorReviewRequest } from '@/api/services/doctor.service';
 import { Pressable } from '@/components/ui/Pressable';
+import NotificationBell from '@/components/ui/NotificationBell';
 import { navigationService } from '@/routes';
 import { useUserStore } from '@/stores/user';
 import { palette } from '@/theme/tokens';
@@ -33,10 +35,19 @@ export default function DoctorDashboard() {
   const logout = useUserStore((state) => state.logout);
   const username = useUserStore((state) => state.username);
   const queryClient = useQueryClient();
-  const [tab, setTab] = useState<Tab>('overview');
+  // Chuông thông báo điều hướng tới đây kèm tab/yêu cầu cần mở.
+  const routeParams = useLocalSearchParams<{ tab?: string; requestId?: string }>();
+  const requestedTab = routeParams.tab;
+  const requestedRequestId = Number(routeParams.requestId);
+  const [tab, setTab] = useState<Tab>(requestedTab === 'reviews' || requestedTab === 'diseases' ? requestedTab : 'overview');
   const [query, setQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
-  const [selectedId, setSelectedId] = useState<number | null>(null);
+  const [selectedId, setSelectedId] = useState<number | null>(Number.isFinite(requestedRequestId) && requestedRequestId > 0 ? requestedRequestId : null);
+
+  useEffect(() => {
+    if (requestedTab === 'reviews' || requestedTab === 'diseases') setTab(requestedTab);
+    if (Number.isFinite(requestedRequestId) && requestedRequestId > 0) { setSelectedId(requestedRequestId); setTab('reviews'); }
+  }, [requestedTab, requestedRequestId]);
   const [pendingAction, setPendingAction] = useState<ReviewAction | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -93,6 +104,7 @@ export default function DoctorDashboard() {
             <Text style={[styles.presenceText, online && { color: palette.success }]}>{online ? 'Đang trực' : 'Ngoại tuyến'}</Text>
           </View>
         </View>
+        <NotificationBell tint={palette.primary} testID="doctor-notification-bell" />
         <Pressable onPress={() => navigationService.navigate('DoctorKnowledge')} style={styles.logout} accessibilityRole="button" accessibilityLabel="Kho tri thức" testID="doctor-open-knowledge"><Ionicons name="library-outline" size={20} color={palette.primary} /></Pressable>
         <Pressable onPress={() => navigationService.navigate('DoctorExercises')} style={styles.logout} accessibilityRole="button" accessibilityLabel="Thư viện bài tập" testID="doctor-open-exercises"><Ionicons name="barbell-outline" size={20} color={palette.primary} /></Pressable>
         <Pressable onPress={() => void logout()} style={styles.logout} accessibilityLabel="Đăng xuất"><Ionicons name="log-out-outline" size={20} color={palette.textMuted} /></Pressable>

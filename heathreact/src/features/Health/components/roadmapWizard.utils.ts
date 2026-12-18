@@ -1,7 +1,6 @@
 import type { RoadmapSlotRequest, SessionPeriod } from '@/api/services/coach.service';
 
 export const weekdays = ['Thứ 2', 'Thứ 3', 'Thứ 4', 'Thứ 5', 'Thứ 6', 'Thứ 7', 'Chủ nhật'];
-export const variants = ['Vận động nhẹ', 'Linh hoạt và phục hồi', 'Sức mạnh toàn thân'];
 export const periods: { key: SessionPeriod; label: string; icon: 'sunny-outline' | 'partly-sunny-outline' | 'moon-outline' }[] = [
   { key: 'MORNING', label: 'Sáng', icon: 'sunny-outline' },
   { key: 'AFTERNOON', label: 'Chiều', icon: 'partly-sunny-outline' },
@@ -16,6 +15,57 @@ export const activityTypes = [
   { key: 'OTHER' as const, label: 'Khác' },
 ];
 export const activityPresets = ['Tập luyện', 'Khởi động', 'Đi bộ thư giãn', 'Giãn cơ'];
+
+/** Chế độ dinh dưỡng áp dụng kèm lộ trình tập (gửi AI làm ngữ cảnh, không thay đổi lịch tập). */
+export const nutritionModes = [
+  { key: 'BALANCED', label: 'Cân bằng' },
+  { key: 'WEIGHT_LOSS', label: 'Giảm cân' },
+  { key: 'MUSCLE_GAIN', label: 'Tăng cơ' },
+  { key: 'LOW_CARB', label: 'Ít tinh bột' },
+  { key: 'VEGETARIAN', label: 'Ăn chay' },
+] as const;
+export type NutritionMode = typeof nutritionModes[number]['key'];
+
+/** Tóm tắt chế độ dinh dưỡng theo ngày để đưa vào ngữ cảnh AI; rỗng khi người dùng không áp dụng. */
+export function nutritionSummary(enabled: boolean, mode: NutritionMode, dates: string[]) {
+  if (!enabled || !dates.length) return '';
+  const label = nutritionModes.find((item) => item.key === mode)?.label ?? mode;
+  const days = dates.slice().sort().map((date) => `${weekdays[dayOfWeekOf(date) - 1]} ${date.slice(8, 10)}/${date.slice(5, 7)}`);
+  return `Chế độ dinh dưỡng: ${label} vào ${days.join(', ')}.`;
+}
+
+/** Giờ 3 bữa trong ngày (HH:mm) – người dùng chỉnh được, mặc định 07:00/12:00/18:30. */
+export interface MealTimes { breakfast: string; lunch: string; dinner: string }
+
+export const MEAL_LABELS: { key: keyof MealTimes; label: string }[] = [
+  { key: 'breakfast', label: 'Sáng' },
+  { key: 'lunch', label: 'Trưa' },
+  { key: 'dinner', label: 'Tối' },
+];
+
+export function defaultMealTimes(): MealTimes {
+  return { breakfast: '07:00', lunch: '12:00', dinner: '18:30' };
+}
+
+/** Giờ bữa phải đúng HH:mm và tăng dần (sáng < trưa < tối). Trả lý do chặn hoặc chuỗi rỗng. */
+export function mealTimeError(times: MealTimes | undefined) {
+  if (!times) return 'Chưa có giờ bữa ăn.';
+  const values = MEAL_LABELS.map((meal) => timeMinutes(times[meal.key]));
+  if (values.some((value) => value === null)) return 'Nhập giờ bữa ăn đúng dạng HH:mm.';
+  const [breakfast, lunch, dinner] = values as number[];
+  if (!(breakfast < lunch && lunch < dinner)) return 'Giờ bữa phải tăng dần: sáng < trưa < tối.';
+  return '';
+}
+
+/** Áp giờ của một ngày cho tất cả ngày ăn đã chọn (giữ nguyên bản gốc). */
+export function applyMealTimesToAll(dates: string[], source: MealTimes): Record<string, MealTimes> {
+  return Object.fromEntries(dates.map((date) => [date, { ...source }]));
+}
+
+/** Danh sách giờ bữa theo ngày để gửi backend; ngày thiếu giờ dùng mặc định. */
+export function mealTimesPayload(dates: string[], mealTimes: Record<string, MealTimes>) {
+  return dates.slice().sort().map((date) => ({ date, ...(mealTimes[date] ?? defaultMealTimes()) }));
+}
 
 export function timeMinutes(value: string) {
   const match = /^(\d{2}):(\d{2})$/.exec(value);
@@ -105,11 +155,30 @@ export function upcomingDates(count = 7, from = new Date()) {
   });
 }
 
-/** Bước hiển thị: bỏ bước 3 cũ (chọn thứ) nên bước nội bộ 4, 5 hiện là 3, 4 trên tổng 4. */
+export const DISPLAY_STEPS = 8;
+/** Bước hiển thị: bước 7 (chọn phương án), 8 (chi tiết) và 9 (lịch chi tiết) là các bước riêng, nên 1…9 hiện là 1…8. */
 export function displayStep(step: number) {
-  return step <= 2 ? step : step - 1;
+  return Math.min(step, DISPLAY_STEPS);
 }
-export const DISPLAY_STEPS = 4;
+
+/**
+ * Lịch chi tiết AI sinh phải khớp ĐÚNG các khung giờ người dùng chọn ở bước 4:
+ * cùng ngày, cùng giờ bắt đầu, không thừa, không thiếu. Trả về lý do chặn hoặc chuỗi rỗng.
+ */
+export function scheduleMismatch(
+  slots: RoadmapSlotRequest[],
+  days: { dayOfWeek: number; startTime?: string | null; endTime?: string | null; meals?: string[] | null }[],
+): string {
+  if (!days.length) return 'Chưa có lịch chi tiết cho các khung giờ đã chọn. Hãy tạo lại lịch.';
+  const key = (dayOfWeek: number, startTime: string | null | undefined) => `${dayOfWeek}@${startTime ?? ''}`;
+  const expected = slots.map((slot) => key(slot.dayOfWeek, slot.startTime)).sort();
+  // Bữa ăn (không phải buổi tập) không tính khi đối chiếu khung giờ đã chọn.
+  const actual = days.filter((day) => !(day.meals?.length && !day.endTime)).map((day) => key(day.dayOfWeek, day.startTime)).sort();
+  if (expected.join('|') === actual.join('|')) return '';
+  const missing = expected.filter((item) => !actual.includes(item)).length;
+  const extra = actual.filter((item) => !expected.includes(item)).length;
+  return `Lịch AI chưa khớp lịch bạn chọn ở bước 4${missing ? ` (thiếu ${missing} buổi)` : ''}${extra ? ` (thừa ${extra} buổi)` : ''}. Hãy tạo lại lịch.`;
+}
 
 /** Hồ sơ lưu mục tiêu mặc định "HEALTH_RECORD" khi chưa chọn → hiển thị câu dễ hiểu. */
 export function goalLabel(goal: string | null | undefined) {

@@ -1,11 +1,10 @@
 import { Ionicons } from '@expo/vector-icons';
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { LinearGradient } from 'expo-linear-gradient';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Animated,
   KeyboardAvoidingView,
-  Modal,
-  PanResponder,
   Platform,
   ScrollView,
   StyleSheet,
@@ -16,8 +15,9 @@ import {
 } from 'react-native';
 import { useMutation } from '@tanstack/react-query';
 import { Pressable } from '@/components/ui/Pressable';
+import AppModal from '@/components/ui/AppModal';
 import { ApiError } from '@/api/client';
-import { colors, radius, shadows, spacing, typography } from '@/theme/tokens';
+import { colors, gradients, radius, shadows, spacing, typography } from '@/theme/tokens';
 import {
   MEAL_LABELS,
   nutritionRoadmapService,
@@ -81,31 +81,23 @@ export default function NutritionAiChatModal({ visible, onClose, meal, dayIndex,
   threadKeyRef.current = threadKey;
   const scrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
   const { width: windowWidth, height: windowHeight } = useWindowDimensions();
-  const chatWidth = Math.min(440, windowWidth - 24);
-  const chatHeight = Math.min(600, windowHeight - 90);
-  // Cửa sổ chat nổi: kéo phần tiêu đề để di chuyển, luôn giữ trong màn hình.
-  const pan = useRef(new Animated.ValueXY()).current;
-  const offset = useRef({ x: 0, y: 0 });
-  const panResponder = useMemo(() => PanResponder.create({
-    onStartShouldSetPanResponder: () => true,
-    onMoveShouldSetPanResponder: (_, gesture) => Math.abs(gesture.dx) > 3 || Math.abs(gesture.dy) > 3,
-    onPanResponderGrant: () => {
-      pan.setOffset(offset.current);
-      pan.setValue({ x: 0, y: 0 });
-    },
-    onPanResponderMove: Animated.event([null, { dx: pan.x, dy: pan.y }], { useNativeDriver: false }),
-    onPanResponderRelease: (_, gesture) => {
-      pan.flattenOffset();
-      const maxX = Math.max(0, (windowWidth - chatWidth) / 2 - 12);
-      const maxY = Math.max(0, (windowHeight - chatHeight) / 2 - 24);
-      const next = {
-        x: Math.min(maxX, Math.max(-maxX, offset.current.x + gesture.dx)),
-        y: Math.min(maxY, Math.max(-maxY, offset.current.y + gesture.dy)),
-      };
-      offset.current = next;
-      Animated.spring(pan, { toValue: next, useNativeDriver: false, bounciness: 3 }).start();
-    },
-  }), [pan, windowWidth, windowHeight, chatWidth, chatHeight]);
+  const chatWidth = Math.min(400, windowWidth - 28);
+  const chatHeight = Math.min(560, windowHeight - 150);
+  // Bong bóng chat: bấm mở rộng ra khung chat, có thể thu gọn lại thành bong bóng.
+  const [expanded, setExpanded] = useState(true);
+  const anim = useRef(new Animated.Value(1)).current;
+  useEffect(() => {
+    Animated.spring(anim, {
+      toValue: expanded ? 1 : 0,
+      useNativeDriver: true,
+      bounciness: 4,
+      speed: 16,
+    }).start();
+  }, [anim, expanded]);
+  // Mở lại chat (visible đổi sang true) hoặc bấm hỏi AI về món khác thì luôn hiện ở dạng rộng.
+  useEffect(() => {
+    if (visible) setExpanded(true);
+  }, [visible, selectedOption?.id, threadKey]);
 
   const contextTitle = selectedOption
     ? `${selectedOption.name} · ${MEAL_LABELS[meal.mealType]} · Ngày ${dayIndex}`
@@ -167,45 +159,63 @@ export default function NutritionAiChatModal({ visible, onClose, meal, dayIndex,
   };
 
   return (
-    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
-      <View style={styles.overlay} pointerEvents="box-none">
+    <AppModal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
+      <Pressable
+        style={styles.overlay}
+        onPress={expanded ? undefined : onClose}
+        accessibilityRole={expanded ? undefined : 'button'}
+        accessibilityLabel={expanded ? undefined : 'Đóng chat dinh dưỡng AI'}
+      >
         <Animated.View
-          style={[styles.window, { width: chatWidth, height: chatHeight }, { transform: pan.getTranslateTransform() }]}
+          pointerEvents={expanded ? 'auto' : 'none'}
+          style={[
+            styles.bubbleWrap,
+            { width: chatWidth, height: chatHeight },
+            {
+              opacity: anim,
+              transform: [
+                { scale: anim.interpolate({ inputRange: [0, 1], outputRange: [0.92, 1] }) },
+                { translateY: anim.interpolate({ inputRange: [0, 1], outputRange: [40, 0] }) },
+              ],
+            },
+          ]}
         >
           <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.sheet}>
             <View style={styles.header}>
-              <View style={styles.dragHandle} accessibilityRole="button" accessibilityLabel="Kéo để di chuyển cửa sổ chat" {...panResponder.panHandlers}>
-                <Ionicons name="ellipsis-horizontal" size={14} color={colors.textTertiary} />
-              </View>
-              <View style={styles.avatar}>
-                <Ionicons name="sparkles" size={16} color={colors.textInverse} />
-              </View>
+              <LinearGradient colors={gradients.aiStrong} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.avatar}>
+                <Ionicons name="sparkles" size={17} color={colors.textInverse} />
+              </LinearGradient>
               <View style={{ flex: 1, minWidth: 0 }}>
                 <Text style={styles.title}>Trợ lý dinh dưỡng AI</Text>
                 <Text style={styles.subtitle} numberOfLines={1}>{contextTitle}</Text>
               </View>
-              <Pressable onPress={onClose} accessibilityRole="button" accessibilityLabel="Đóng" style={({ pressed }) => [styles.close, pressed && styles.pressed]}>
-                <Ionicons name="close" size={18} color={colors.textSecondary} />
+              <Pressable onPress={() => setExpanded(false)} accessibilityRole="button" accessibilityLabel="Thu gọn chat" style={({ pressed }) => [styles.iconButton, pressed && styles.pressed]}>
+                <Ionicons name="chevron-down" size={17} color={colors.textSecondary} />
+              </Pressable>
+              <Pressable onPress={onClose} accessibilityRole="button" accessibilityLabel="Đóng" style={({ pressed }) => [styles.iconButton, pressed && styles.pressed]}>
+                <Ionicons name="close" size={17} color={colors.textSecondary} />
               </Pressable>
             </View>
 
             <View style={styles.contextRow}>
-              <Ionicons name="calendar-outline" size={13} color={colors.aiAccent} />
+              <View style={styles.contextIcon}>
+                <Ionicons name="calendar-outline" size={12} color={colors.aiAccent} />
+              </View>
               <Text style={styles.contextText} numberOfLines={2}>
                 Ngày {dayIndex} · {fmtDate(date)} · {MEAL_LABELS[meal.mealType]}
                 {selectedOption ? ` · Đang chọn: ${selectedOption.name}` : ' · Chưa chọn món'}
               </Text>
             </View>
 
-            <ScrollView ref={scrollRef} style={styles.chat} contentContainerStyle={styles.chatContent} onContentSizeChange={() => scrollRef.current?.scrollToEnd({ animated: true })}>
+            <ScrollView ref={scrollRef} style={styles.chat} contentContainerStyle={styles.chatContent} showsVerticalScrollIndicator={false} onContentSizeChange={() => scrollRef.current?.scrollToEnd({ animated: true })}>
               {messages.map((message) => {
                 const mine = message.role === 'user';
                 return (
                   <View key={message.id} style={[styles.msgRow, mine && styles.msgRowMine]}>
                     {!mine ? (
-                      <View style={styles.miniAvatar}>
-                        <Ionicons name="sparkles" size={11} color={colors.textInverse} />
-                      </View>
+                      <LinearGradient colors={gradients.aiStrong} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.miniAvatar}>
+                        <Ionicons name="sparkles" size={10} color={colors.textInverse} />
+                      </LinearGradient>
                     ) : null}
                     <View style={[styles.bubble, mine ? styles.bubbleUser : styles.bubbleAi]}>
                       <Text style={[styles.bubbleText, mine && styles.bubbleTextUser]}>{message.text}</Text>
@@ -216,9 +226,9 @@ export default function NutritionAiChatModal({ visible, onClose, meal, dayIndex,
               })}
               {askMutation.isPending ? (
                 <View style={[styles.msgRow]}>
-                  <View style={styles.miniAvatar}>
-                    <Ionicons name="sparkles" size={11} color={colors.textInverse} />
-                  </View>
+                  <LinearGradient colors={gradients.aiStrong} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.miniAvatar}>
+                    <Ionicons name="sparkles" size={10} color={colors.textInverse} />
+                  </LinearGradient>
                   <View style={[styles.bubble, styles.bubbleAi, styles.typing]}>
                     <ActivityIndicator size="small" color={colors.aiAccent} />
                     <Text style={styles.typingText}>AI đang đọc hồ sơ và số liệu dinh dưỡng…</Text>
@@ -227,13 +237,15 @@ export default function NutritionAiChatModal({ visible, onClose, meal, dayIndex,
               ) : null}
             </ScrollView>
 
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.quickRow}>
-              {QUICK_PROMPTS.map((prompt) => (
-                <Pressable key={prompt} onPress={() => send(prompt)} disabled={askMutation.isPending} accessibilityRole="button" style={({ pressed }) => [styles.quickChip, pressed && styles.pressed, askMutation.isPending && styles.disabled]}>
-                  <Text style={styles.quickText}>{prompt}</Text>
-                </Pressable>
-              ))}
-            </ScrollView>
+            <View style={styles.quickWrap}>
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.quickRow}>
+                {QUICK_PROMPTS.map((prompt) => (
+                  <Pressable key={prompt} onPress={() => send(prompt)} disabled={askMutation.isPending} accessibilityRole="button" style={({ pressed }) => [styles.quickChip, pressed && styles.pressed, askMutation.isPending && styles.disabled]}>
+                    <Text style={styles.quickText} numberOfLines={1}>{prompt}</Text>
+                  </Pressable>
+                ))}
+              </ScrollView>
+            </View>
 
             <View style={styles.inputRow}>
               <TextInput
@@ -245,62 +257,111 @@ export default function NutritionAiChatModal({ visible, onClose, meal, dayIndex,
                 style={styles.input}
                 onSubmitEditing={() => send(question)}
               />
-              <Pressable onPress={() => send(question)} disabled={askMutation.isPending || !question.trim()} accessibilityRole="button" accessibilityLabel="Gửi câu hỏi" style={({ pressed }) => [styles.send, pressed && styles.pressed, (askMutation.isPending || !question.trim()) && styles.disabled]}>
-                <Ionicons name="arrow-up" size={18} color={colors.textInverse} />
+              <Pressable onPress={() => send(question)} disabled={askMutation.isPending || !question.trim()} accessibilityRole="button" accessibilityLabel="Gửi câu hỏi" style={({ pressed }) => [styles.sendPressable, pressed && styles.pressed, (askMutation.isPending || !question.trim()) && styles.disabled]}>
+                <LinearGradient colors={gradients.aiStrong} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.send}>
+                  <Ionicons name="arrow-up" size={19} color={colors.textInverse} />
+                </LinearGradient>
               </Pressable>
             </View>
             <Text style={styles.footnote}>AI chỉ tư vấn dinh dưỡng chung, không thay thế bác sĩ.</Text>
           </KeyboardAvoidingView>
         </Animated.View>
-      </View>
-    </Modal>
+
+        {!expanded ? (
+          <Pressable
+            onPress={() => setExpanded(true)}
+            accessibilityRole="button"
+            accessibilityLabel="Mở rộng chat dinh dưỡng AI"
+            style={({ pressed }) => [styles.fab, pressed && styles.pressed]}
+          >
+            <LinearGradient colors={gradients.aiStrong} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.fabIcon}>
+              <Ionicons name="sparkles" size={21} color={colors.textInverse} />
+            </LinearGradient>
+            <View style={{ flex: 1, minWidth: 0 }}>
+              <Text style={styles.fabTitle}>Trợ lý dinh dưỡng AI</Text>
+              <Text style={styles.fabSubtitle} numberOfLines={1}>{contextTitle}</Text>
+            </View>
+            <View style={styles.fabChevron}>
+              <Ionicons name="chevron-up" size={16} color={colors.aiAccent} />
+            </View>
+          </Pressable>
+        ) : null}
+      </Pressable>
+    </AppModal>
   );
 }
 
 const styles = StyleSheet.create({
-  overlay: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(15, 23, 42, 0.28)' },
-  window: {
-    borderRadius: radius.xl,
+  overlay: { flex: 1, backgroundColor: colors.scrimSoft },
+  bubbleWrap: {
+    position: 'absolute',
+    right: 14,
+    bottom: 14,
+    borderRadius: radius.xxl,
     backgroundColor: colors.surface,
     overflow: 'hidden',
-    ...shadows.float,
+    borderWidth: 1,
+    borderColor: colors.border,
+    ...shadows.modal,
   },
+  fab: {
+    position: 'absolute',
+    right: 14,
+    bottom: 14,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    maxWidth: 340,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: spacing.sm,
+    borderRadius: radius.pill,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.aiAccent + '55',
+    ...shadows.raised,
+  },
+  fabIcon: { width: 38, height: 38, borderRadius: 19, alignItems: 'center', justifyContent: 'center' },
+  fabTitle: { ...typography.label, color: colors.textPrimary },
+  fabSubtitle: { ...typography.micro, color: colors.textSecondary, marginTop: 1, fontWeight: '500' },
+  fabChevron: { width: 24, height: 24, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.aiAccentSoft },
   sheet: {
     flex: 1,
     paddingHorizontal: spacing.lg,
-    paddingTop: spacing.sm,
+    paddingTop: spacing.md,
     paddingBottom: spacing.md,
     gap: spacing.sm,
   },
-  dragHandle: { alignItems: 'center', justifyContent: 'center', width: 22, cursor: 'grab' as never },
-  header: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingTop: 2 },
-  avatar: { width: 32, height: 32, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.aiAccent },
+  header: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  avatar: { width: 36, height: 36, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
+  iconButton: { width: 30, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surfaceRaised },
   title: { ...typography.heading3, color: colors.textPrimary },
-  subtitle: { ...typography.micro, color: colors.textSecondary, marginTop: 1 },
-  close: { padding: 6 },
-  contextRow: { flexDirection: 'row', alignItems: 'center', gap: 6, padding: spacing.sm, borderRadius: radius.md, backgroundColor: colors.aiAccentSoft },
-  contextText: { ...typography.micro, color: colors.aiAccent, flex: 1, lineHeight: 16 },
-  chat: { flexGrow: 1, flexShrink: 1, backgroundColor: colors.surfaceRaised, borderRadius: radius.lg, paddingHorizontal: spacing.sm },
-  chatContent: { gap: spacing.sm, paddingVertical: spacing.sm },
-  msgRow: { flexDirection: 'row', alignItems: 'flex-end', gap: 6, maxWidth: '92%' },
+  subtitle: { ...typography.micro, color: colors.textSecondary, marginTop: 1, fontWeight: '500' },
+  contextRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingHorizontal: spacing.sm, paddingVertical: spacing.sm, borderRadius: radius.md, backgroundColor: colors.aiAccentSoft, borderWidth: 1, borderColor: colors.aiAccent + '22' },
+  contextIcon: { width: 22, height: 22, borderRadius: 11, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surface },
+  contextText: { ...typography.micro, color: colors.aiAccent, flex: 1, lineHeight: 15, fontWeight: '500' },
+  chat: { flexGrow: 1, flexShrink: 1, backgroundColor: colors.surfaceRaised, borderRadius: radius.lg, paddingHorizontal: spacing.sm, borderWidth: 1, borderColor: colors.border },
+  chatContent: { gap: spacing.sm, paddingVertical: spacing.md },
+  msgRow: { flexDirection: 'row', alignItems: 'flex-end', gap: 6, maxWidth: '90%' },
   msgRowMine: { alignSelf: 'flex-end', justifyContent: 'flex-end' },
-  miniAvatar: { width: 22, height: 22, borderRadius: 11, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.aiAccent, marginBottom: 12 },
-  bubble: { paddingHorizontal: spacing.md, paddingVertical: spacing.sm, borderRadius: 18, gap: 2, maxWidth: '100%', flexShrink: 1 },
-  bubbleAi: { alignSelf: 'flex-start', backgroundColor: colors.surface, borderBottomLeftRadius: 6, borderWidth: 1, borderColor: colors.border },
-  bubbleUser: { alignSelf: 'flex-end', backgroundColor: colors.primary, borderBottomRightRadius: 6 },
+  miniAvatar: { width: 22, height: 22, borderRadius: 11, alignItems: 'center', justifyContent: 'center', marginBottom: 14 },
+  bubble: { paddingHorizontal: spacing.md, paddingVertical: 9, borderRadius: 18, gap: 3, maxWidth: '100%', flexShrink: 1 },
+  bubbleAi: { alignSelf: 'flex-start', backgroundColor: colors.surface, borderBottomLeftRadius: 6, borderWidth: 1, borderColor: colors.border, ...shadows.card },
+  bubbleUser: { alignSelf: 'flex-end', backgroundColor: colors.primary, borderBottomRightRadius: 6, ...shadows.card },
   bubbleText: { ...typography.caption, color: colors.textPrimary, lineHeight: 19, flexShrink: 1 },
   bubbleTextUser: { color: colors.textInverse },
-  bubbleTime: { ...typography.micro, color: colors.textTertiary, alignSelf: 'flex-end', fontSize: 9 },
+  bubbleTime: { ...typography.micro, color: colors.textTertiary, alignSelf: 'flex-end', fontSize: 9, fontWeight: '500' },
   bubbleTimeUser: { color: 'rgba(255,255,255,0.75)' },
-  typing: { alignItems: 'center', flexDirection: 'row' },
-  typingText: { ...typography.micro, color: colors.aiAccent },
-  quickRow: { gap: 6, paddingVertical: 2 },
-  quickChip: { paddingHorizontal: 10, paddingVertical: 6, borderRadius: radius.pill, backgroundColor: colors.aiAccentSoft, borderWidth: 1, borderColor: colors.border },
-  quickText: { ...typography.micro, color: colors.aiAccent },
+  typing: { alignItems: 'center', flexDirection: 'row', gap: 6 },
+  typingText: { ...typography.micro, color: colors.aiAccent, fontWeight: '500' },
+  quickWrap: { flexGrow: 0, flexShrink: 0 },
+  quickRow: { gap: 6, alignItems: 'center', paddingVertical: 2 },
+  quickChip: { paddingHorizontal: 12, paddingVertical: 7, borderRadius: radius.pill, backgroundColor: colors.aiAccentSoft, borderWidth: 1, borderColor: colors.aiAccent + '2E' },
+  quickText: { ...typography.micro, color: colors.aiAccent, fontWeight: '500' },
   inputRow: { flexDirection: 'row', alignItems: 'flex-end', gap: spacing.sm },
-  input: { flex: 1, minHeight: 44, maxHeight: 110, ...typography.caption, color: colors.textPrimary, backgroundColor: colors.surfaceRaised, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.border, paddingHorizontal: spacing.md, paddingVertical: spacing.sm },
-  send: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.aiAccent },
-  footnote: { ...typography.micro, color: colors.textTertiary, textAlign: 'center' },
+  input: { flex: 1, minHeight: 46, maxHeight: 110, ...typography.caption, color: colors.textPrimary, backgroundColor: colors.surfaceRaised, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.borderStrong, paddingHorizontal: spacing.md, paddingVertical: 12 },
+  sendPressable: { width: 46, height: 46 },
+  send: { width: 46, height: 46, borderRadius: 23, alignItems: 'center', justifyContent: 'center' },
+  footnote: { ...typography.micro, color: colors.textTertiary, textAlign: 'center', fontWeight: '500' },
   pressed: { opacity: 0.78 },
   disabled: { opacity: 0.5 },
 });
