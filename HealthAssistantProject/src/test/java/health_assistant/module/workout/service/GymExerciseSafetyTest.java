@@ -1,7 +1,6 @@
 package health_assistant.module.workout.service;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import health_assistant.module.access.service.FeatureAccessService;
 import health_assistant.module.coach.repository.RoadmapPlanSlotRepository;
 import health_assistant.module.coach.repository.RoadmapRecordRepository;
 import health_assistant.module.ai.service.GeminiClient;
@@ -29,7 +28,7 @@ class GymExerciseSafetyTest {
     private final DiseaseRepository diseases = mock(DiseaseRepository.class);
     private final GymWorkoutService service = new GymWorkoutService(exercises, mock(WorkoutSessionRepository.class),
             mock(RoadmapRecordRepository.class), mock(RoadmapPlanSlotRepository.class), profiles,
-            mock(CloudinaryUploadService.class), mock(FeatureAccessService.class), mock(GeminiClient.class), new ObjectMapper());
+            mock(CloudinaryUploadService.class), mock(GeminiClient.class), new ObjectMapper());
 
     private static ExerciseCatalog exercise(String code, String name, String blockedDiseases) {
         ExerciseCatalog exercise = new ExerciseCatalog();

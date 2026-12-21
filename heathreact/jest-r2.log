@@ -1,0 +1,31 @@
+﻿node.exe : npm warn Unknown env config "devdir". This will stop working in the next major version of npm. See `npm 
+help npmrc` for supported config options.
+At line:1 char:1
++ & "C:\Program Files\nodejs/node.exe" "C:\Program Files\nodejs/node_mo ...
++ ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (npm warn Unknow...config options.:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+FAIL src/features/Health/pages/Roadmap.test.tsx
+  ΓùÅ M├án Lß╗Ö tr├¼nh: danh s├ích + bß╗Ö lß╗ìc trß║íng th├íi ΓÇ║ kh├┤ng hiß╗çn thß║╗ theo d├╡i ri├¬ng: y├¬u cß║ºu 
+─æang mß╗ƒ nß║▒m ngay d╞░ß╗¢i lß╗Ö tr├¼nh cß╗ºa n├│
+
+    Found multiple elements with text: /Y├¬u cß║ºu #/
+
+      92 |     expect(screen.queryByText('THEO D├òI Y├èU Cß║ªU B├üC S─¿')).toBeNull();
+      93 |     expect(screen.queryByTestId('doctor-reply-input')).toBeNull();
+    > 94 |     expect(screen.getByText(/Y├¬u cß║ºu #/)).toBeTruthy();
+         |                   ^
+      95 |     expect(screen.queryByText(/─Éang chß╗¥ b├íc s─⌐ x├íc nhß║¡n \(/)).toBeNull();
+      96 |   });
+      97 | });
+
+      at Object.getByText (src/features/Health/pages/Roadmap.test.tsx:94:19)
+      at asyncGeneratorStep (node_modules/@babel/runtime/helpers/asyncToGenerator.js:3:17)
+      at _next (node_modules/@babel/runtime/helpers/asyncToGenerator.js:17:9)
+
+Test Suites: 1 failed, 1 total
+Tests:       1 failed, 14 passed, 15 total
+Snapshots:   0 total
+Time:        4.741 s, estimated 12 s
+Ran all test suites matching src/features/Health/pages/Roadmap.test.tsx.

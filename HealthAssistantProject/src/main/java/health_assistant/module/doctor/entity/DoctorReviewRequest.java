@@ -37,7 +37,17 @@ public class DoctorReviewRequest {
     @Column(name = "previous_request_id") private Long previousRequestId;
     /** Thông tin người dùng bổ sung khi bác sĩ cần thêm thông tin. */
     @Column(name = "user_reply", columnDefinition = "TEXT") private String userReply;
+    /** Lúc AI bắt đầu điều chỉnh theo góp ý (để app hiện "AI đang điều chỉnh…" và biết khi nào quá hạn). */
+    @Column(name = "revision_started_at") private Instant revisionStartedAt;
+    /** Tóm tắt ngắn những gì AI đã thay đổi so với bản trước để bác sĩ duyệt lại nhanh. */
+    @Column(name = "revision_summary", columnDefinition = "TEXT") private String revisionSummary;
+    /** Lịch tập chi tiết người dùng đã xác nhận gửi bác sĩ (JSON List<RoadmapDayDetail>). */
+    @Column(name = "day_details_json", columnDefinition = "LONGTEXT") private String dayDetailsJson;
     /** Thời điểm phương án đã duyệt được kích hoạt thành lộ trình. */
     @Column(name = "applied_at") private Instant appliedAt;
+    /** Phương án người dùng chọn khi gửi bác sĩ (0–2) → bác sĩ duyệt xong thì kích hoạt đúng phương án này. */
+    @Column(name = "selected_option_index") private Integer selectedOptionIndex;
+    /** Gửi từ chế độ "Tạo lộ trình tiếp theo": duyệt xong thì ghép vào lộ trình này thay vì tạo lộ trình mới. */
+    @Column(name = "merge_into_roadmap_id") private Long mergeIntoRoadmapId;
     @Version private Long rowVersion;
 }

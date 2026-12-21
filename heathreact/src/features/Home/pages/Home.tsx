@@ -251,8 +251,7 @@ export default function HomePage() {
       <AppTabBar bottomInset={insets.bottom} activeTab="Dashboard" onSelectTab={(tab) => {
         const map = {
           Dashboard: '/(user)',
-          Nutrition: '/(user)/nutrition',
-          Beauty: '/(user)/beauty',
+          Nutrition: '/(user)/nutrition-day',
           Coach: '/(user)/coach',
           Roadmap: '/(user)/roadmap',
           Profile: '/(user)/profile',

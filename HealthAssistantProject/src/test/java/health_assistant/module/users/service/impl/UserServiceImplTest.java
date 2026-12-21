@@ -30,7 +30,7 @@ class UserServiceImplTest {
         verify(userMapper, times(3)).insertUser(inserted.capture());
         assertThat(inserted.getAllValues()).allMatch(User::isEmailVerified);
         assertThat(inserted.getAllValues()).extracting(User::getUsername).containsExactly("admin", "user", "doctor");
-        verify(passwordEncoder, never()).encode("doctor");
+        verify(passwordEncoder, times(1)).encode("doctor");
         verifyNoInteractions(authenticationManager);
     }
 }

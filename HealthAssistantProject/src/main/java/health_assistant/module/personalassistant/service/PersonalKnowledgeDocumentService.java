@@ -6,7 +6,6 @@ import health_assistant.module.personalassistant.entity.PersonalKnowledgeChunk;
 import health_assistant.module.personalassistant.entity.PersonalKnowledgeDocument;
 import health_assistant.module.personalassistant.repository.PersonalKnowledgeChunkRepository;
 import health_assistant.module.personalassistant.repository.PersonalKnowledgeDocumentRepository;
-import health_assistant.module.access.service.FeatureAccessService;
 import jakarta.persistence.EntityNotFoundException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -44,7 +43,6 @@ public class PersonalKnowledgeDocumentService {
     private static final int OVERLAP = 150;
     private final PersonalKnowledgeDocumentRepository documentRepository;
     private final PersonalKnowledgeChunkRepository chunkRepository;
-    private final FeatureAccessService featureAccessService;
     private final Tika tika = new Tika();
 
     @Value("${spring.personal-assistant.storage-dir:./storage/personal-assistant}")
@@ -52,7 +50,6 @@ public class PersonalKnowledgeDocumentService {
 
     @Transactional
     public PersonalDocumentResponse uploadPdf(Long userId, MultipartFile file, String title, String description) {
-        requirePremium(userId);
         validateMetadata(title, description);
         byte[] bytes = readPdf(file);
         PersonalKnowledgeDocument document = newDocument(userId, title, description, "PDF", safeFilename(file.getOriginalFilename()), bytes.length, sha256(bytes));
@@ -76,7 +73,6 @@ public class PersonalKnowledgeDocumentService {
 
     @Transactional
     public PersonalDocumentResponse createText(Long userId, PersonalDocumentTextRequest request) {
-        requirePremium(userId);
         validateMetadata(request.title(), request.description());
         String content = cleanText(request.content());
         if (content.isBlank()) throw new IllegalArgumentException("Nội dung văn bản đang trống.");
@@ -89,13 +85,11 @@ public class PersonalKnowledgeDocumentService {
 
     @Transactional(readOnly = true)
     public List<PersonalDocumentResponse> list(Long userId) {
-        requirePremium(userId);
         return documentRepository.findTop100ByUserIdOrderByCreatedAtDesc(userId).stream().map(this::toResponse).toList();
     }
 
     @Transactional(readOnly = true)
     public PersonalKnowledgeDocument owned(Long userId, Long documentId) {
-        requirePremium(userId);
         return documentRepository.findByIdAndUserId(documentId, userId)
                 .orElseThrow(() -> new EntityNotFoundException("Không tìm thấy tài liệu của tài khoản này."));
     }
@@ -105,7 +99,6 @@ public class PersonalKnowledgeDocumentService {
 
     @Transactional
     public PersonalDocumentResponse retry(Long userId, Long documentId) {
-        requirePremium(userId);
         PersonalKnowledgeDocument document = owned(userId, documentId);
         if (!"FAILED".equals(document.getStatus())) throw new IllegalArgumentException("Chỉ có thể thử lại tài liệu FAILED.");
         document.setStatus("PENDING");
@@ -123,7 +116,6 @@ public class PersonalKnowledgeDocumentService {
 
     @Transactional
     public PersonalDocumentResponse updateText(Long userId, Long documentId, PersonalDocumentTextRequest request) {
-        requirePremium(userId);
         PersonalKnowledgeDocument document = owned(userId, documentId);
         if (!"TEXT".equals(document.getSourceType())) throw new IllegalArgumentException("Nội dung tài liệu PDF chỉ có thể cập nhật bằng cách xóa và tải file mới.");
         validateMetadata(request.title(), request.description());
@@ -141,7 +133,6 @@ public class PersonalKnowledgeDocumentService {
 
     @Transactional
     public void delete(Long userId, Long documentId) {
-        requirePremium(userId);
         PersonalKnowledgeDocument document = owned(userId, documentId);
         if (document.getStorageKey() != null) {
             Path path = resolveDocumentPath(userId, document);
@@ -162,7 +153,6 @@ public class PersonalKnowledgeDocumentService {
 
     @Transactional
     public PersonalDocumentResponse updateMetadata(Long userId, Long documentId, String title, String description) {
-        requirePremium(userId);
         validateMetadata(title, description);
         PersonalKnowledgeDocument document = owned(userId, documentId);
         document.setTitle(title.trim());
@@ -177,8 +167,6 @@ public class PersonalKnowledgeDocumentService {
         try { return Files.readAllBytes(resolveDocumentPath(userId, document)); }
         catch (IOException exception) { throw new EntityNotFoundException("Không tìm thấy file PDF."); }
     }
-
-    private void requirePremium(Long userId) { featureAccessService.requireFeature(userId, "AI_PERSONAL_ASSISTANT"); }
 
     @Transactional(readOnly = true)
     public PersonalKnowledgeDocument requireCompleted(Long userId, Long documentId) {

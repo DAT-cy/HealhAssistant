@@ -167,11 +167,11 @@ export interface ActivityReview {
 }
 /** Giờ 3 bữa của một ngày ăn dinh dưỡng (HH:mm). */
 export interface NutritionMealTime { date: string; breakfast: string; lunch: string; dinner: string }
-export interface RoadmapRequest { goal: string; weeks: number; postureSummary?: string; restrictions?: string; schedule?: RoadmapSlotRequest[]; diseaseCodes?: string[]; objective?: string; nutritionPlan?: string; nutritionDates?: string[]; nutritionMealTimes?: NutritionMealTime[] }
+export interface RoadmapRequest { goal: string; weeks: number; postureSummary?: string; restrictions?: string; schedule?: RoadmapSlotRequest[]; diseaseCodes?: string[]; objective?: string; nutritionPlan?: string; nutritionDates?: string[]; nutritionMealTimes?: NutritionMealTime[]; /** Ghép lộ trình mới vào lộ trình đang chạy ("Tạo lộ trình tiếp theo"). */ mergeIntoRoadmapId?: number | null }
 export type RoadmapPreviewRequest = RoadmapRequest & { schedule: RoadmapSlotRequest[] };
 export interface RoadmapPreview { previewId: string | null; options: GeminiRoadmapResponse[]; routingDecision?: 'AUTO_ROADMAP' | 'DOCTOR_REVIEW_REQUIRED' | 'NEED_MORE_INFORMATION' | 'URGENT_MEDICAL_ATTENTION'; reviewRequestId?: number | null; routingReason?: string | null; selectedOptionIndex?: number | null }
 /** Lịch tập chi tiết AI sinh cho 1 ngày đã đăng ký (1 = Thứ 2 … 7 = Chủ nhật). */
-export interface RoadmapExerciseDetail { name: string; sets: number; reps: string; restSeconds: string; note: string; distanceKm?: number | null; steps?: number | null; durationMinutes?: number | null; metricLabel?: string }
+export interface RoadmapExerciseDetail { name: string; sets: number; reps: string; restSeconds: string; note: string; distanceKm?: number | null; steps?: number | null; durationMinutes?: number | null; paceMinPerKm?: number | null; speedKmh?: number | null; rounds?: number | null; intensity?: string | null; restType?: 'ACTIVE_RECOVERY' | 'FULL_REST' | string | null; distancePerRoundKm?: number | null; restBetweenRoundsSeconds?: number | null; metricLabel?: string }
 export interface RoadmapMealOption { name: string; reason?: string | null; caloriesKcal?: number | null; proteinG?: number | null; carbG?: number | null; fatG?: number | null }
 export interface RoadmapDayDetail { dayOfWeek: number; date: string | null; sessionName: string; focus: string; estimatedMinutes: number; exercises: RoadmapExerciseDetail[]; guidance: string; safetyNote: string; startTime?: string | null; endTime?: string | null; mealTips?: string[]; meals?: string[]; mealOptions?: RoadmapMealOption[]; selectedMeal?: string | null; activityType?: string | null; targetMetrics?: RoadmapTargetMetrics | null; completionMethod?: 'AI_IMAGE_VERIFICATION' | 'USER_CONFIRMATION' | null }
 export interface RoadmapRecord {
@@ -187,6 +187,9 @@ export interface RoadmapRecord {
   durationWeeks: number | null;
   versionNumber: number | null;
   previousRoadmapId: number | null;
+  nextRoadmapId?: number | null;
+  /** Ngày cuối của phần lộ trình cũ trước lần ghép gần nhất; ngày sau mốc này là phần mới. */
+  mergedFromDate?: string | null;
   changeReason: string | null;
   promptVersion: string | null;
   schemaVersion: string | null;
@@ -281,7 +284,6 @@ export interface PlanReschedulePreview {
   roadmapId: number;
   scope: RescheduleScope;
   targetDate: string;
-  premium: boolean;
   status: 'PENDING' | 'ACCEPTED' | 'REJECTED' | 'EXPIRED';
   summary: string;
   differences: string[];
@@ -318,13 +320,18 @@ export const coachService = {
   /** Người dùng chọn 1 trong 3 món gợi ý cho một bữa (chỉ sau khi lộ trình đã được duyệt). */
   selectMeal: (roadmapId: number, selection: { date: string; meal: string; option: string }) => apiClient.request<RoadmapDayDetail[]>(`${apiVersion}/coach/roadmaps/${roadmapId}/meals`, { method: 'PATCH', body: JSON.stringify(selection) }),
   /** Bước chi tiết: AI sinh lịch tập từng ngày cho phương án đã chọn (chưa gửi bác sĩ). */
-  generateDays: (previewId: string, optionIndex: number) => apiClient.request<RoadmapDayDetail[]>(`${apiVersion}/coach/roadmap/preview/${previewId}/days?optionIndex=${optionIndex}`, { method: 'POST', ai: true }),
+  generateDays: (previewId: string, optionIndex: number) => apiClient.request<RoadmapDayDetail[]>(`${apiVersion}/coach/roadmap/preview/${previewId}/days?optionIndex=${optionIndex}`, { method: 'POST', ai: true, abortKey: `roadmap-days:${previewId}:${optionIndex}` }),
+  cancelGenerateDays: (previewId: string, optionIndex: number) => apiClient.abort(`roadmap-days:${previewId}:${optionIndex}`),
   previewDays: (previewId: string, optionIndex?: number) => apiClient.request<RoadmapDayDetail[]>(`${apiVersion}/coach/roadmap/preview/${previewId}/days${optionIndex == null ? '' : `?optionIndex=${optionIndex}`}`),
   /** Người dùng xác nhận lịch trình → trả id yêu cầu bác sĩ (nếu có). */
   confirmDays: (previewId: string) => apiClient.request<number | null>(`${apiVersion}/coach/roadmap/preview/${previewId}/confirm`, { method: 'POST' }),
   requestDays: (requestId: number) => apiClient.request<RoadmapDayDetail[]>(`${apiVersion}/coach/roadmap/request/${requestId}/days`),
   doctorRequestDays: (requestId: number) => apiClient.request<RoadmapDayDetail[]>(`${apiVersion}/coach/roadmap/request/${requestId}/days/doctor`),
-  activate: (previewId: string, optionIndex: number, title?: string, draftId?: number | null, startDate?: string) => apiClient.request<ActiveRoadmap>(`${apiVersion}/coach/roadmap/activate`, { method: 'POST', body: JSON.stringify({ previewId, optionIndex, title, draftId, startDate }) }),
+  /** Bác sĩ sửa tay lịch tập / món ăn: chỉ nội dung, giờ/thứ/ngày của người dùng giữ nguyên ở backend. */
+  doctorSaveRequestDays: (requestId: number, days: RoadmapDayDetail[]) => apiClient.request<RoadmapDayDetail[]>(`${apiVersion}/coach/roadmap/request/${requestId}/days/doctor`, { method: 'PUT', body: JSON.stringify(days) }),
+  /** Bác sĩ nhờ AI điều chỉnh lịch tập / món ăn theo chỉ dẫn; khung giờ người dùng không đổi. */
+  doctorAiReviseRequestDays: (requestId: number, instruction: string) => apiClient.request<RoadmapDayDetail[]>(`${apiVersion}/coach/roadmap/request/${requestId}/days/doctor/ai`, { method: 'POST', body: JSON.stringify({ instruction }), ai: true }),
+  activate: (previewId: string, optionIndex: number, title?: string, draftId?: number | null, startDate?: string, mergeIntoRoadmapId?: number | null) => apiClient.request<ActiveRoadmap>(`${apiVersion}/coach/roadmap/activate`, { method: 'POST', body: JSON.stringify({ previewId, optionIndex, title, draftId, startDate, mergeIntoRoadmapId }) }),
   createDraft: (title: string) => apiClient.request<RoadmapRecord>(`${apiVersion}/coach/roadmaps/draft`, { method: 'POST', body: JSON.stringify({ title }) }),
   renameDraft: (id: number, title: string) => apiClient.request<RoadmapRecord>(`${apiVersion}/coach/roadmaps/draft/${id}`, { method: 'PATCH', body: JSON.stringify({ title }) }),
   deleteDraft: (id: number) => apiClient.request<boolean>(`${apiVersion}/coach/roadmaps/draft/${id}`, { method: 'DELETE' }),
@@ -342,8 +349,9 @@ export const coachService = {
       const status = (error as { status?: number })?.status;
       if (status !== 404) throw error;
       const records = await apiClient.request<RoadmapRecord[]>(`${apiVersion}/coach/roadmaps/me`);
+      // Lộ trình "chờ bắt đầu" (PENDING) chưa chạy nên không được coi là lộ trình đang hoạt động.
       const fallback = records
-        .filter((item) => item.status !== 'DRAFT' && item.source !== 'user-draft')
+        .filter((item) => item.status !== 'DRAFT' && item.status !== 'PENDING' && item.source !== 'user-draft')
         .sort((a, b) => (b.createdAt > a.createdAt ? 1 : -1))[0];
       if (!fallback) return null;
       const weeks = parseJsonList(fallback.weeklyPlan);

@@ -39,12 +39,7 @@ import static org.mockito.ArgumentMatchers.any;
         "spring.profiles.active=dev",
         "app.otp.rate-limit-secret=integration-only-otp-pepper-never-use-in-production",
         "app.otp.resend-cooldown-seconds=0",
-        "gemini.api-key=",
-        "billing.stripe-secret-key=",
-        "billing.stripe-webhook-secret=",
-        "billing.paypal-client-id=",
-        "billing.paypal-client-secret=",
-        "billing.paypal-webhook-id="
+        "gemini.api-key="
 })
 @EnabledIfEnvironmentVariable(named = "ASSISTANT_INTEGRATION_DB_URL", matches = ".+")
 class BackendApiSmokeIT {
@@ -61,8 +56,8 @@ class BackendApiSmokeIT {
     }
 
     @Test
-    void fullContextAndFreeTierApiSecurityAreLive() {
-        ResponseEntity<JsonNode> anonymousStatus = http.getForEntity("/api/v1/billing/me", JsonNode.class);
+    void fullContextAndApiSecurityAreLive() {
+        ResponseEntity<JsonNode> anonymousStatus = http.getForEntity("/api/v1/personal-assistant/profile", JsonNode.class);
         assertEquals(HttpStatus.UNAUTHORIZED, anonymousStatus.getStatusCode());
 
         String email = "a-" + UUID.randomUUID() + "@gmail.com";
@@ -92,23 +87,12 @@ class BackendApiSmokeIT {
         headers.setContentType(MediaType.APPLICATION_JSON);
         HttpEntity<Void> authenticated = new HttpEntity<>(headers);
 
-        ResponseEntity<JsonNode> billing = http.exchange("/api/v1/billing/me", HttpMethod.GET, authenticated, JsonNode.class);
-        assertEquals(HttpStatus.OK, billing.getStatusCode());
-        assertEquals("FREE", billing.getBody().path("data").path("tier").asText());
-        assertFalse(billing.getBody().path("data").path("premiumActive").asBoolean());
-
-        ResponseEntity<JsonNode> feature = http.exchange(
-                "/api/v1/features/access?featureCode=AI_PERSONAL_ASSISTANT", HttpMethod.GET, authenticated, JsonNode.class);
-        assertEquals(HttpStatus.OK, feature.getStatusCode());
-        assertFalse(feature.getBody().path("data").path("enabled").asBoolean());
-
         ResponseEntity<JsonNode> personalAssistantProfile = http.exchange(
                 "/api/v1/personal-assistant/profile", HttpMethod.GET, authenticated, JsonNode.class);
         assertEquals(HttpStatus.OK, personalAssistantProfile.getStatusCode());
-        ResponseEntity<JsonNode> personalAssistantChat = http.exchange(
-                "/api/v1/personal-assistant/chat", HttpMethod.POST,
-                new HttpEntity<>(Map.of("message", "Tôi nên tập gì hôm nay?"), headers), JsonNode.class);
-        assertEquals(HttpStatus.FORBIDDEN, personalAssistantChat.getStatusCode());
+        ResponseEntity<JsonNode> personalDocuments = http.exchange(
+                "/api/v1/personal-assistant/documents", HttpMethod.GET, authenticated, JsonNode.class);
+        assertEquals(HttpStatus.OK, personalDocuments.getStatusCode());
 
         ResponseEntity<JsonNode> forgot = http.postForEntity("/api/v1/auth/forgot-password", Map.of("email", email), JsonNode.class);
         assertEquals(HttpStatus.ACCEPTED, forgot.getStatusCode());
@@ -127,7 +111,7 @@ class BackendApiSmokeIT {
                 Map.of("email", email, "resetToken", grant, "newPassword", newPassword), JsonNode.class);
         assertEquals(HttpStatus.OK, reset.getStatusCode());
 
-        ResponseEntity<JsonNode> revokedOldToken = http.exchange("/api/v1/billing/me", HttpMethod.GET, authenticated, JsonNode.class);
+        ResponseEntity<JsonNode> revokedOldToken = http.exchange("/api/v1/personal-assistant/profile", HttpMethod.GET, authenticated, JsonNode.class);
         assertEquals(HttpStatus.UNAUTHORIZED, revokedOldToken.getStatusCode());
         ResponseEntity<JsonNode> oldPassword = http.postForEntity("/api/v1/auth/login",
                 Map.of("username", email, "password", password), JsonNode.class);

@@ -7,4 +7,5 @@ import java.util.List;
 
 public interface KnowledgeAuditLogRepository extends JpaRepository<KnowledgeAuditLog, Long> {
     List<KnowledgeAuditLog> findTop50ByDocumentIdOrderByCreatedAtDesc(Long documentId);
+    void deleteAllByDocumentId(Long documentId);
 }

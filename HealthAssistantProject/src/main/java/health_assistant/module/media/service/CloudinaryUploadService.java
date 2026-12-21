@@ -97,6 +97,30 @@ public class CloudinaryUploadService {
         }
     }
 
+    public UploadedMealPhoto uploadActivityEvidence(Long userId, MultipartFile file) {
+        validateImage(file);
+        Cloudinary cloudinary = cloudinaryProvider.getIfAvailable();
+        if (cloudinary == null) throw new CloudinaryUploadException("Cloudinary chưa được cấu hình ở backend.");
+        String folder = "health-assistant/activity-evidence/user-" + userId;
+        try {
+            Map<?, ?> result = cloudinary.uploader().upload(file.getBytes(), ObjectUtils.asMap(
+                    "resource_type", "image",
+                    "public_id", folder + "/" + UUID.randomUUID(),
+                    "allowed_formats", new String[] { "jpg", "jpeg", "png" }));
+            String secureUrl = String.valueOf(result.get("secure_url"));
+            String publicId = String.valueOf(result.get("public_id"));
+            if (secureUrl.isBlank() || "null".equals(secureUrl) || !publicId.startsWith(folder + "/")) {
+                throw new CloudinaryUploadException("Cloudinary không trả về ảnh bằng chứng hợp lệ.");
+            }
+            return new UploadedMealPhoto(secureUrl, publicId);
+        } catch (CloudinaryUploadException exception) {
+            throw exception;
+        } catch (Exception exception) {
+            log.warn("Cloudinary activity evidence upload failed ({})", exception.getClass().getSimpleName());
+            throw new CloudinaryUploadException("Không thể lưu ảnh bằng chứng.");
+        }
+    }
+
     public void validateImageFile(MultipartFile file) {
         if (file == null || file.isEmpty()) throw new IllegalArgumentException("Chưa chọn ảnh.");
         if (file.getSize() > MAX_BYTES) throw new IllegalArgumentException("Ảnh vượt quá giới hạn 5 MB.");

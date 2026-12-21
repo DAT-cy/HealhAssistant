@@ -1,15 +1,18 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import React, { useState } from 'react';
-import { ActivityIndicator, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 import { ApiError } from '@/api/client';
 import { coachService } from '@/api/services/coach.service';
 import { doctorRequestService } from '@/api/services/doctor-request.service';
 import type { DoctorReviewRequest } from '@/api/services/doctor.service';
 import Card from '@/components/ui/Card';
+import ChatLauncher from '@/components/ui/ChatLauncher';
+import ReviewChatModal from '@/components/ui/ReviewChatModal';
 import { Pressable } from '@/components/ui/Pressable';
+import { useRequestChatUnread } from '@/stores/reviewChat';
 import { colors } from '@/theme/tokens';
-import { isOpenReview, revisionStalled, userReviewView } from '@/utils/doctorReview';
+import { canActivateApproved, isOpenReview, revisionStalled, userReviewView } from '@/utils/doctorReview';
 import { notify } from '@/utils/notify';
 
 interface Props {
@@ -25,8 +28,9 @@ interface Props {
  */
 export default function DoctorResultBlock({ request, onOpenApproved, onRetryRevision, retryingRevision = false }: Props) {
   const queryClient = useQueryClient();
-  const [reply, setReply] = useState('');
-  const view = userReviewView(request.status, request.appliedAt, request.previousRequestId);
+  const [chatOpen, setChatOpen] = useState(false);
+  const chatUnread = useRequestChatUnread(request.id);
+  const view = userReviewView(request.status, request.appliedAt, request.previousRequestId, request.revisionStartedAt);
   const tone = view.tone === 'success' ? colors.success
     : view.tone === 'warning' ? '#B58444'
       : view.tone === 'danger' ? colors.error : colors.primary;
@@ -36,7 +40,7 @@ export default function DoctorResultBlock({ request, onOpenApproved, onRetryRevi
   const canReply = request.status === 'NEED_MORE_INFO';
   const approved = request.status === 'COMPLETED' && !request.appliedAt;
   // Yêu cầu mới đã lưu phương án người dùng chọn → kích hoạt thẳng, không bắt chọn lại.
-  const canActivateDirectly = approved && request.selectedOptionIndex != null && !!request.aiPlan?.length;
+  const canActivateDirectly = canActivateApproved(request);
   const canApply = approved && !canActivateDirectly && !!request.aiPlan?.length && !!onOpenApproved;
   const stalled = revisionStalled(request) && !!onRetryRevision;
 
@@ -53,7 +57,6 @@ export default function DoctorResultBlock({ request, onOpenApproved, onRetryRevi
   const replyMutation = useMutation({
     mutationFn: (message: string) => doctorRequestService.reply(request.id, message),
     onSuccess: () => {
-      setReply('');
       notify.success('Đã gửi bác sĩ', 'Bác sĩ sẽ xem thông tin bạn bổ sung.');
       void queryClient.invalidateQueries({ queryKey: ['doctor-requests'] });
     },
@@ -72,34 +75,24 @@ export default function DoctorResultBlock({ request, onOpenApproved, onRetryRevi
         </View>
       </View>
       {view.message ? <Text style={styles.message}>{view.message}</Text> : null}
-      {request.doctorNote ? (
-        <View style={styles.note}>
-          <Text style={styles.noteLabel}>Nhận xét của bác sĩ</Text>
-          <Text style={styles.noteText}>{request.doctorNote}</Text>
-        </View>
-      ) : null}
-      {request.userReply ? <Text style={styles.meta}>Bạn đã bổ sung: {request.userReply.replace(/^\[[^\]]*\]\s*/gm, '')}</Text> : null}
       {request.completedAt && !isOpenReview(request.status) ? <Text style={styles.meta}>Kết luận lúc {new Date(request.completedAt).toLocaleString('vi-VN')}</Text> : null}
 
-      {canReply ? (
-        <View style={styles.replyBox}>
-          <TextInput
-            testID="detail-reply-input"
-            value={reply}
-            onChangeText={setReply}
-            placeholder="Trả lời bác sĩ (thuốc đang dùng, triệu chứng, chỉ số…)"
-            placeholderTextColor={colors.textSecondary}
-            multiline
-            maxLength={3000}
-            style={styles.replyInput}
-          />
-          <Pressable testID="detail-reply-send" onPress={() => reply.trim() && replyMutation.mutate(reply.trim())}
-            disabled={replyMutation.isPending || !reply.trim()} accessibilityRole="button"
-            style={[styles.button, (replyMutation.isPending || !reply.trim()) && styles.dim]}>
-            {replyMutation.isPending ? <ActivityIndicator color="#FFFFFF" /> : <Text style={styles.buttonText}>Gửi bác sĩ</Text>}
-          </Pressable>
-        </View>
-      ) : null}
+      {/* Hội thoại bổ sung thông tin: mở dạng bong bóng chat nổi như bên bác sĩ, dấu đỏ khi có tin mới. */}
+      <ChatLauncher
+        onPress={() => setChatOpen(true)}
+        unread={chatUnread}
+        testID="open-user-chat"
+        subtitle={canReply ? 'Bác sĩ đang chờ bạn trả lời' : undefined}
+      />
+      <ReviewChatModal
+        request={chatOpen ? request : null}
+        visible={chatOpen}
+        onClose={() => setChatOpen(false)}
+        viewer="USER"
+        sending={replyMutation.isPending}
+        canSend={canReply}
+        onSend={(content) => replyMutation.mutate(content)}
+      />
 
       {stalled ? (
         <Pressable testID="detail-retry-revision" onPress={() => onRetryRevision!(request.id)} disabled={retryingRevision} accessibilityRole="button" style={[styles.button, retryingRevision && styles.dim]}>

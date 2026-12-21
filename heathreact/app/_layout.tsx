@@ -9,10 +9,17 @@ import { Toaster } from 'sonner-native';
 import { useUserStore } from '@/stores/user';
 import { clearCacheOnSessionChange } from '@/utils/sessionCache';
 import { ensureNotificationPermission } from '@/services/systemNotifications';
+import { useReviewChatRealtime } from '@/hooks/useReviewChatRealtime';
 
 // Keep the file-based root route as the only app entry point. The root route
 // then decides between auth and the protected area after token restoration.
 export const unstable_settings = { initialRouteName: 'index' };
+
+/** Nhận tin nhắn bổ sung thông tin realtime ở mọi trang (dấu đỏ trên biểu tượng nhận tin). */
+function RealtimeChatBridge() {
+  useReviewChatRealtime();
+  return null;
+}
 
 export default function RootLayout() {
   const [queryClient] = useState(() => new QueryClient({
@@ -37,6 +44,8 @@ export default function RootLayout() {
     <GestureHandlerRootView style={{ flex: 1 }}>
     <SafeAreaProvider>
       <QueryClientProvider client={queryClient}>
+        {/* Nằm trong provider: hook realtime dùng useQueryClient của React Query. */}
+        <RealtimeChatBridge />
         <Stack screenOptions={{ headerShown: false, animation: 'slide_from_right' }}>
           <Stack.Screen name="index" options={{ animation: 'fade' }} />
           <Stack.Screen name="welcome" options={{ animation: 'fade' }} />

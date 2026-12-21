@@ -19,9 +19,10 @@ import { navigationService } from '@/routes';
 
 const statusMeta: Record<string, { label: string; color: string }> = {
   ACTIVE: { label: 'Đang thực hiện', color: colors.success },
+  PENDING: { label: 'Chờ bắt đầu', color: colors.primary },
   COMPLETED: { label: 'Hoàn thành', color: colors.primary },
   REBUILD_REQUIRED: { label: 'Cần lập lại', color: colors.warning },
-  ARCHIVED: { label: 'Đã lưu trữ', color: colors.textSecondary },
+  PAUSED: { label: 'Tạm dừng', color: colors.textSecondary },
   DRAFT: { label: 'Bản nháp', color: colors.textTertiary },
 };
 
@@ -94,7 +95,7 @@ function OverviewCard({ record }: { record: RoadmapRecord }) {
       <View style={styles.titleRow}>
         <View style={styles.titleCopy}>
           <Text style={styles.title} numberOfLines={2}>{record.title}</Text>
-          <Text style={styles.meta}>{meta.label} · Tạo {record.createdAt.slice(0, 10)}</Text>
+          <Text style={styles.meta}>Lộ trình #{record.id} · {meta.label} · Tạo {record.createdAt.slice(0, 10)}</Text>
         </View>
         <View style={[styles.badge, { backgroundColor: `${meta.color}1A` }]}>
           <Text style={[styles.badgeText, { color: meta.color }]}>{percent}%</Text>

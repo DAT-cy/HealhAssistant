@@ -1,0 +1,36 @@
+Upload started: 2026-12-22T00:06:33.6017614+07:00
+Login OK as admin
+OK OBESITY-Nutrition.md id=42 status=APPROVED disease=OBESITY category=NUTRITION
+OK OBESITY-Training.md id=43 status=APPROVED disease=OBESITY category=EXERCISE
+OK KNEE_OA-Nutrition.md id=44 status=APPROVED disease=KNEE_OA category=NUTRITION
+OK KNEE_OA-Training.md id=45 status=APPROVED disease=KNEE_OA category=EXERCISE
+OK ANEMIA-Nutrition.md id=46 status=APPROVED disease=ANEMIA category=NUTRITION
+OK ANEMIA-Training.md id=47 status=APPROVED disease=ANEMIA category=EXERCISE
+OK LOW_BACK_PAIN-Nutrition.md id=48 status=APPROVED disease=LOW_BACK_PAIN category=NUTRITION
+OK LOW_BACK_PAIN-Training.md id=49 status=APPROVED disease=LOW_BACK_PAIN category=EXERCISE
+OK GOUT-Nutrition.md id=50 status=APPROVED disease=GOUT category=NUTRITION
+OK GOUT-Training.md id=51 status=APPROVED disease=GOUT category=EXERCISE
+OK INSOMNIA-Nutrition.md id=52 status=APPROVED disease=INSOMNIA category=NUTRITION
+OK INSOMNIA-Training.md id=53 status=APPROVED disease=INSOMNIA category=EXERCISE
+OK ANXIETY-Nutrition.md id=54 status=APPROVED disease=ANXIETY category=NUTRITION
+OK ANXIETY-Training.md id=55 status=APPROVED disease=ANXIETY category=EXERCISE
+OK DYSLIPIDEMIA-Nutrition.md id=56 status=APPROVED disease=DYSLIPIDEMIA category=NUTRITION
+OK DYSLIPIDEMIA-Training.md id=57 status=APPROVED disease=DYSLIPIDEMIA category=EXERCISE
+OK OSTEOPOROSIS-Nutrition.md id=58 status=APPROVED disease=OSTEOPOROSIS category=NUTRITION
+OK OSTEOPOROSIS-Training.md id=59 status=APPROVED disease=OSTEOPOROSIS category=EXERCISE
+OK ASTHMA-Nutrition.md id=60 status=APPROVED disease=ASTHMA category=NUTRITION
+OK ASTHMA-Training.md id=61 status=APPROVED disease=ASTHMA category=EXERCISE
+OK DEPRESSION-Nutrition.md id=62 status=APPROVED disease=DEPRESSION category=NUTRITION
+OK DEPRESSION-Training.md id=63 status=APPROVED disease=DEPRESSION category=EXERCISE
+OK PREGNANCY-Nutrition.md id=64 status=APPROVED disease=PREGNANCY category=NUTRITION
+OK PREGNANCY-Training.md id=65 status=APPROVED disease=PREGNANCY category=EXERCISE
+OK COPD-Nutrition.md id=66 status=APPROVED disease=COPD category=NUTRITION
+OK COPD-Training.md id=67 status=APPROVED disease=COPD category=EXERCISE
+OK CHRONIC_KIDNEY_DISEASE-Nutrition.md id=68 status=APPROVED disease=CHRONIC_KIDNEY_DISEASE category=NUTRITION
+OK CHRONIC_KIDNEY_DISEASE-Training.md id=69 status=APPROVED disease=CHRONIC_KIDNEY_DISEASE category=EXERCISE
+OK HYPERTENSION-Nutrition.md id=70 status=APPROVED disease=HYPERTENSION category=NUTRITION
+OK HYPERTENSION-Training.md id=71 status=APPROVED disease=HYPERTENSION category=EXERCISE
+OK TYPE2_DIABETES-Nutrition.md id=72 status=APPROVED disease=TYPE2_DIABETES category=NUTRITION
+OK TYPE2_DIABETES-Training.md id=73 status=APPROVED disease=TYPE2_DIABETES category=EXERCISE
+Done. OK=32 FAIL=0
+Finished: 2026-12-22T00:06:38.5125819+07:00

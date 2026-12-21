@@ -3,10 +3,12 @@ package health_assistant.module.coach.service;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import health_assistant.module.coach.dto.GeminiRoadmapResponse;
+import health_assistant.module.coach.dto.NutritionMealTime;
 import health_assistant.module.coach.dto.RoadmapResponse;
 import health_assistant.module.coach.dto.RoadmapSlotRequest;
 import health_assistant.module.coach.dto.DailyReviewChanges;
 import health_assistant.module.coach.dto.DailyScheduleChange;
+import health_assistant.module.coach.dto.RoadmapDayDetail;
 import health_assistant.module.coach.entity.RoadmapRecord;
 import health_assistant.module.coach.entity.RoadmapPlanSlot;
 import health_assistant.module.coach.repository.RoadmapRecordRepository;
@@ -22,6 +24,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
 import java.util.List;
 
 @Service
@@ -50,29 +53,88 @@ public class RoadmapLifecycleService {
 
     @Transactional
     public RoadmapResponse activate(String previewId, int optionIndex, String requestedTitle, Long draftId, LocalDate requestedStartDate) {
+        return activate(previewId, optionIndex, requestedTitle, draftId, requestedStartDate, null);
+    }
+
+    /**
+     * Kích hoạt phương án thành lộ trình.
+     * parentRoadmapId != null: đây là "Tạo lộ trình tiếp theo" từ lộ trình cha đã hoàn thành
+     * → tạo BẢN GHI MỚI là con của cha (previousRoadmapId = cha), cha giữ nguyên trạng thái.
+     */
+    @Transactional
+    public RoadmapResponse activate(String previewId, int optionIndex, String requestedTitle, Long draftId, LocalDate requestedStartDate, Long parentRoadmapId) {
         Long userId = SecurityUtils.getCurrentUserId();
+        // Lộ trình cha: chỉ được tạo tiếp theo khi nó đã hoàn thành và chưa có nhánh con.
+        RoadmapRecord parent = null;
+        if (parentRoadmapId != null) {
+            parent = roadmapRepository.findByIdAndUserId(parentRoadmapId, userId)
+                    .orElseThrow(() -> new EntityNotFoundException("Không tìm thấy lộ trình của tài khoản này."));
+            if (!"COMPLETED".equals(parent.getStatus()))
+                throw new IllegalArgumentException("Chỉ tạo lộ trình tiếp theo từ lộ trình đã hoàn thành.");
+            if (roadmapRepository.findFirstByPreviousRoadmapIdOrderByCreatedAtDesc(parent.getId()).isPresent())
+                throw new IllegalArgumentException("Lộ trình này đã có lộ trình tiếp theo. Hãy tạo phần tiếp theo ở lộ trình mới nhất.");
+        }
         UserProfile profile = profileRepository.findByUserIdForUpdate(userId).orElse(null);
         Instant profileVersion = profile == null ? Instant.EPOCH : profile.getUpdatedAt();
         RoadmapPreviewService.Selection selection = previewService.selectWithSchedule(previewId, userId, profileVersion, optionIndex);
         GeminiRoadmapResponse selected = selection.plan();
         RoadmapRecord draft = draftId == null ? null : roadmapRepository.findByIdAndUserId(draftId, userId).orElse(null);
-        RoadmapRecord previous = roadmapRepository.findFirstByUserIdAndStatusOrderByCreatedAtDesc(userId, "ACTIVE")
-                .or(() -> roadmapRepository.findFirstByUserIdAndStatusOrderByCreatedAtDesc(userId, RoadmapPlanSlotService.REBUILD_REQUIRED))
-                .orElse(null);
+        RoadmapRecord previous = parent != null ? parent
+                : roadmapRepository.findFirstByUserIdAndStatusOrderByCreatedAtDesc(userId, "ACTIVE")
+                    .or(() -> roadmapRepository.findFirstByUserIdAndStatusOrderByCreatedAtDesc(userId, RoadmapPlanSlotService.REBUILD_REQUIRED))
+                    .or(() -> roadmapRepository.findFirstByUserIdAndStatusOrderByCreatedAtDesc(userId, "COMPLETED"))
+                    .orElse(null);
         String title = requestedTitle == null || requestedTitle.isBlank()
                 ? (draft == null ? selected.title() : draft.getTitle()) : requestedTitle.trim();
-        if (draft != null && "DRAFT".equals(draft.getStatus())) {
-            draft.setStatus("ARCHIVED");
-            roadmapRepository.save(draft);
+        // Tên AI thường dài và các lộ trình trong một nhánh gần giống nhau → thêm mốc thời gian + giai đoạn để dễ nhớ, dễ phân biệt.
+        if (requestedTitle == null || requestedTitle.isBlank()) {
+            LocalDate start = requestedStartDate != null ? requestedStartDate : LocalDate.now();
+            int stage = roadmapStage(parent, userId);
+            String stamp = " · " + start.format(java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy"))
+                    + (stage > 1 ? " · giai đoạn " + stage : "");
+            int maxBase = Math.max(20, 160 - stamp.length());
+            String base = title.length() > maxBase ? title.substring(0, maxBase).trim() : title;
+            title = base + stamp;
         }
-        RoadmapRecord activated = createVersion(userId, previous, title, selected.overview(),
+        if (draft != null && "DRAFT".equals(draft.getStatus())) {
+            // Nháp đã dùng để tạo lộ trình thật → xóa, không giữ trạng thái "lưu trữ".
+            roadmapRepository.delete(draft);
+        }
+        String changeReason = parent != null ? "NEXT_ROADMAP"
+                : previous == null ? "INITIAL_PLAN" : "USER_CONFIRMED_NEW_PLAN";
+        // Lộ trình mới tạo ra ở trạng thái CHỜ: người dùng bấm bắt đầu (activateExisting) mới chạy,
+        // và chỉ lúc đó lộ trình đang chạy trước đó mới chuyển sang tạm dừng.
+        RoadmapRecord activated = createVersion(userId, previous, parent == null ? null : parent.getId(), title, selected.overview(),
                 selected.weeklyPlan(), selected.safetyNotes(), selected.source(),
-                previous == null ? "INITIAL_PLAN" : "USER_CONFIRMED_NEW_PLAN",
-                GeminiCoachService.PROMPT_VERSION, GeminiCoachService.SCHEMA_VERSION);
+                changeReason,
+                GeminiCoachService.PROMPT_VERSION, GeminiCoachService.SCHEMA_VERSION, false);
         if (requestedStartDate != null) activated.setStartDate(requestedStartDate);
+        // Lưu đánh giá tình trạng cơ thể vào lộ trình để AI dùng lại cho các đánh giá/phương án sau này.
+        String posture = previewService.postureSummaryOf(previewId, userId);
+        if (posture != null && !posture.isBlank()) { activated.setPostureSummary(posture); roadmapRepository.save(activated); }
+        // Lộ trình con nối sau cha: đánh dấu ngày cuối của phần CŨ để lịch phân biệt được hai phần.
+        if (parent != null && activated.getStartDate() != null) {
+            parent.setMergedFromDate(activated.getStartDate().minusDays(1));
+            roadmapRepository.save(parent);
+        }
+        // Chế độ dinh dưỡng đã chọn ở bước 4 đi theo lộ trình để màn chi tiết hiển thị bữa ăn đúng ngày.
+        String nutritionPlan = previewService.nutritionPlanOf(previewId, userId);
+        // Chỉ giữ ngày ăn thuộc đúng khoảng của lộ trình: chọn nhầm ngày của tuần sau thì không lưu.
+        List<String> nutritionDates = withinRoadmapRange(previewService.nutritionDatesOf(previewId, userId), activated);
+        List<NutritionMealTime> nutritionMealTimes = previewService.nutritionMealTimesOf(previewId, userId).stream()
+                .filter(time -> time.date() != null && nutritionDates.contains(time.date())).toList();
+        if (nutritionPlan != null && !nutritionPlan.isBlank()) activated.setNutritionPlan(nutritionPlan);
+        if (!nutritionDates.isEmpty()) activated.setNutritionDatesJson(writeJson(nutritionDates));
+        if (!nutritionMealTimes.isEmpty()) activated.setNutritionMealTimesJson(writeJson(nutritionMealTimes));
+        if ((nutritionPlan != null && !nutritionPlan.isBlank()) || !nutritionDates.isEmpty() || !nutritionMealTimes.isEmpty()) roadmapRepository.save(activated);
         saveSchedule(activated, selection.schedule());
         return toResponse(activated);
     }
+
+    /**
+     * "Tạo lộ trình tiếp theo": không còn ghép vào lộ trình cha.
+     * Việc tạo lộ trình con đi qua activate(..., parentRoadmapId) để B là bản ghi mới với previousRoadmapId = A.
+     */
 
     @Transactional
     public RoadmapResponse createDraft(String title) {
@@ -129,7 +191,7 @@ public class RoadmapLifecycleService {
             safetyNotes.add("Đây là đề xuất giảm tải dựa trên nhật ký tự khai báo, không phải chẩn đoán.");
         }
         List<RoadmapPlanSlot> priorSchedule = slotRepository.findAllByRoadmap_IdOrderByDayIndexAscStartTimeAsc(active.getId());
-        RoadmapRecord adjusted = createVersion(userId, active, active.getTitle(), active.getOverview(),
+        RoadmapRecord adjusted = createVersion(userId, active, null, active.getTitle(), active.getOverview(),
                 proposedWeeklyPlan, safetyNotes, "rule-adjustment", "USER_CONFIRMED_RECOVERY_ADJUSTMENT",
                 "RULES_V1", "ROADMAP_ADJUSTMENT_V1");
         slotRepository.saveAll(priorSchedule.stream().map(slot -> copySlot(slot, adjusted)).toList());
@@ -184,7 +246,7 @@ public class RoadmapLifecycleService {
             validateSessionPeriod(change);
         }
 
-        RoadmapRecord newVersion = createVersion(userId, active, active.getTitle(), active.getOverview(),
+        RoadmapRecord newVersion = createVersion(userId, active, null, active.getTitle(), active.getOverview(),
                 readJsonWeeklyPlan(active.getWeeklyPlan()), readJson(active.getSafetyNotes()), "gemini-reschedule", changeReason,
                 GeminiCoachService.PROMPT_VERSION, schemaVersion);
         newVersion.setStartDate(active.getStartDate());
@@ -194,6 +256,31 @@ public class RoadmapLifecycleService {
                 .map(slot -> copyWithDailyChange(slot, adjustedVersion, changeById.get(slot.getId()), true)).toList();
         slotRepository.saveAll(replacements);
         return toResponse(adjustedVersion);
+    }
+
+    @Transactional
+    public RoadmapResponse activateExisting(Long id) {
+        Long userId = SecurityUtils.getCurrentUserId();
+        RoadmapRecord target = roadmapRepository.findByIdAndUserIdForUpdate(id, userId)
+                .orElseThrow(() -> new EntityNotFoundException("Không tìm thấy lộ trình của tài khoản này."));
+        if ("ACTIVE".equals(target.getStatus())) {
+            return toResponse(target);
+        }
+        if ("COMPLETED".equals(target.getStatus())) {
+            throw new IllegalArgumentException("Lộ trình đã hoàn thành không bật lại được. Hãy tạo lộ trình mới hoặc tạo lộ trình tiếp theo từ lộ trình này.");
+        }
+        // Chỉ một lộ trình được hoạt động: lộ trình đang chạy trước đó chuyển sang tạm dừng (không phải hoàn thành).
+        for (String current : List.of("ACTIVE", RoadmapPlanSlotService.REBUILD_REQUIRED)) {
+            roadmapRepository.findFirstByUserIdAndStatusOrderByCreatedAtDesc(userId, current).ifPresent(active -> {
+                if (!active.getId().equals(target.getId())) {
+                    active.setStatus("PAUSED");
+                    roadmapRepository.save(active);
+                }
+            });
+        }
+        target.setStatus("ACTIVE");
+        if (target.getStartDate() == null) target.setStartDate(LocalDate.now());
+        return toResponse(roadmapRepository.save(target));
     }
 
     @Transactional(readOnly = true)
@@ -209,8 +296,17 @@ public class RoadmapLifecycleService {
     @Transactional(readOnly = true)
     public List<RoadmapResponse> history() {
         Long userId = SecurityUtils.getCurrentUserId();
+        List<RoadmapRecord> records = roadmapRepository.findTop10ByUserIdOrderByCreatedAtDesc(userId);
+        // Không còn trạng thái "lưu trữ": mọi lộ trình đã tạo đều hiện (bản nháp riêng chưa phải lộ trình chính thức thì ẩn).
+        return records.stream()
+                .filter(record -> !"DRAFT".equals(record.getStatus()))
+                .map(this::toResponse).toList();
+    }
+
+    @Transactional(readOnly = true)
+    public List<RoadmapResponse> fullHistory() {
+        Long userId = SecurityUtils.getCurrentUserId();
         return roadmapRepository.findTop10ByUserIdOrderByCreatedAtDesc(userId).stream()
-                .filter(record -> !"ARCHIVED".equals(record.getStatus()))
                 .map(this::toResponse).toList();
     }
 
@@ -221,7 +317,7 @@ public class RoadmapLifecycleService {
                 .orElseThrow(() -> new EntityNotFoundException("Không tìm thấy lộ trình của tài khoản này."));
     }
 
-    private String writeJson(List<String> values) {
+    private String writeJson(Object values) {
         try {
             return objectMapper.writeValueAsString(values);
         } catch (JsonProcessingException exception) {
@@ -229,19 +325,45 @@ public class RoadmapLifecycleService {
         }
     }
 
-    private RoadmapRecord createVersion(Long userId, RoadmapRecord previous, String title, String overview,
+    /** Giai đoạn của lộ trình trong nhánh: đếm ngược theo chuỗi previousRoadmapId (gốc = 1). */
+    private int roadmapStage(RoadmapRecord parent, Long userId) {
+        int stage = 1;
+        RoadmapRecord current = parent;
+        // Chặn vòng lặp dữ liệu lỗi: tối đa 50 tầng.
+        while (current != null && stage < 50) {
+            stage++;
+            Long previousId = current.getPreviousRoadmapId();
+            current = previousId == null ? null : roadmapRepository.findByIdAndUserId(previousId, userId).orElse(null);
+        }
+        return stage;
+    }
+
+    private RoadmapRecord createVersion(Long userId, RoadmapRecord previous, Long previousRoadmapId, String title, String overview,
                                         List<String> weeklyPlan, List<String> safetyNotes, String source,
                                         String reason, String promptVersion, String schemaVersion) {
+        return createVersion(userId, previous, previousRoadmapId, title, overview, weeklyPlan, safetyNotes, source,
+                reason, promptVersion, schemaVersion, true);
+    }
+
+    /**
+     * activate=false: lộ trình mới ở trạng thái chờ người dùng bắt đầu, không đụng tới lộ trình đang chạy.
+     */
+    private RoadmapRecord createVersion(Long userId, RoadmapRecord previous, Long previousRoadmapId, String title, String overview,
+                                        List<String> weeklyPlan, List<String> safetyNotes, String source,
+                                        String reason, String promptVersion, String schemaVersion, boolean activate) {
         long existingVersionCount = roadmapRepository.countByUserId(userId);
         if (previous != null && previous.getVersionNumber() == null) {
             previous.setVersionNumber(Math.toIntExact(existingVersionCount));
             roadmapRepository.save(previous);
         }
-        for (String current : List.of("ACTIVE", RoadmapPlanSlotService.REBUILD_REQUIRED)) {
-            roadmapRepository.findFirstByUserIdAndStatusOrderByCreatedAtDesc(userId, current).ifPresent(active -> {
-                active.setStatus("ARCHIVED");
-                roadmapRepository.save(active);
-            });
+        // Chỉ một lộ trình hoạt động tại một thời điểm: lộ trình đang chạy chuyển sang tạm dừng.
+        if (activate) {
+            for (String current : List.of("ACTIVE", RoadmapPlanSlotService.REBUILD_REQUIRED)) {
+                roadmapRepository.findFirstByUserIdAndStatusOrderByCreatedAtDesc(userId, current).ifPresent(active -> {
+                    active.setStatus("PAUSED");
+                    roadmapRepository.save(active);
+                });
+            }
         }
 
         RoadmapRecord record = new RoadmapRecord();
@@ -252,11 +374,11 @@ public class RoadmapLifecycleService {
         record.setSafetyNotes(writeJson(safetyNotes));
         record.setFullText(buildFullText(title, overview, weeklyPlan, safetyNotes));
         record.setSource(source);
-        record.setStatus("ACTIVE");
+        record.setStatus(activate ? "ACTIVE" : "PENDING");
         record.setStartDate(LocalDate.now());
         record.setDurationWeeks(weeklyPlan.size());
         record.setVersionNumber(Math.toIntExact(existingVersionCount + 1));
-        record.setPreviousRoadmapId(previous == null ? null : previous.getId());
+        record.setPreviousRoadmapId(previousRoadmapId);
         record.setChangeReason(reason);
         record.setPromptVersion(promptVersion);
         record.setSchemaVersion(schemaVersion);
@@ -279,7 +401,9 @@ public class RoadmapLifecycleService {
                 slot.setEndTime(source.endTime());
                 slot.setDurationMinutes(Math.toIntExact(java.time.Duration.between(source.startTime(), source.endTime()).toMinutes()));
                 slot.setActivityType(source.activityType());
-                slot.setActivity(source.activity());
+                // Nội dung buổi tập là tùy chọn ở request; cột DB NOT NULL nên để chuỗi rỗng thay vì null.
+                slot.setActivity(source.activity() == null ? "" : source.activity().trim());
+                slot.setCompletionMethod(RoadmapDayDetail.completionMethodFor(source.activityType()));
                 slots.add(slot);
             }
         }
@@ -296,6 +420,8 @@ public class RoadmapLifecycleService {
         copy.setDurationMinutes(source.getDurationMinutes());
         copy.setActivityType(source.getActivityType());
         copy.setActivity(source.getActivity());
+        copy.setCompletionMethod(source.getCompletionMethod());
+        copy.setTargetJson(source.getTargetJson());
         copy.setStatus("UPCOMING");
         return copy;
     }
@@ -315,6 +441,7 @@ public class RoadmapLifecycleService {
         copy.setDurationMinutes(Math.toIntExact(java.time.Duration.between(change.startTime(), change.endTime()).toMinutes()));
         copy.setActivityType(change.activityType());
         copy.setActivity(change.activity());
+        copy.setCompletionMethod(RoadmapDayDetail.completionMethodFor(change.activityType()));
         copy.setNotes("Điều chỉnh theo đánh giá ngày: " + change.reason());
         return copy;
     }
@@ -356,11 +483,41 @@ public class RoadmapLifecycleService {
         }
     }
 
+    /** Ngày ăn thuộc đúng khoảng [startDate, startDate + số tuần) của lộ trình; ngày sai định dạng thì bỏ. */
+    static List<String> withinRoadmapRange(List<String> dates, RoadmapRecord roadmap) {
+        if (dates == null || dates.isEmpty() || roadmap.getStartDate() == null) return dates == null ? List.of() : dates;
+        java.time.LocalDate start = roadmap.getStartDate();
+        java.time.LocalDate end = start.plusDays(Math.max(1, roadmap.getDurationWeeks() == null ? 1 : roadmap.getDurationWeeks()) * 7L);
+        return dates.stream().filter(date -> {
+            try {
+                java.time.LocalDate day = java.time.LocalDate.parse(date);
+                return !day.isBefore(start) && day.isBefore(end);
+            } catch (java.time.format.DateTimeParseException exception) {
+                return false;
+            }
+        }).toList();
+    }
+
     private RoadmapResponse toResponse(RoadmapRecord record) {
+        // Liên kết hai chiều: lộ trình trước biết lộ trình kế tiếp đã được tạo hay chưa.
+        Long nextRoadmapId = roadmapRepository.findFirstByPreviousRoadmapIdOrderByCreatedAtDesc(record.getId())
+                .map(RoadmapRecord::getId).orElse(null);
         return new RoadmapResponse(record.getId(), record.getTitle(), record.getOverview(), record.getWeeklyPlan(),
                 record.getSafetyNotes(), record.getFullText(), record.getSource(), record.getStatus(), record.getStartDate(),
                 record.getDurationWeeks(), record.getVersionNumber(), record.getPreviousRoadmapId(),
-                record.getChangeReason(), record.getPromptVersion(), record.getSchemaVersion(), record.getCreatedAt());
+                record.getChangeReason(), record.getPromptVersion(), record.getSchemaVersion(), record.getCreatedAt(),
+                record.getNutritionPlan(), readJsonSafe(record.getNutritionDatesJson()), nextRoadmapId, record.getMergedFromDate());
+    }
+
+    private List<String> readJsonSafe(String value) {
+        if (value == null || value.isBlank()) return List.of();
+        try { return objectMapper.readValue(value, objectMapper.getTypeFactory().constructCollectionType(List.class, String.class)); }
+        catch (JsonProcessingException exception) { return List.of(); }
+    }
+
+    private List<RoadmapDayDetail> readDetails(String json) {
+        try { return objectMapper.readValue(json, objectMapper.getTypeFactory().constructCollectionType(List.class, RoadmapDayDetail.class)); }
+        catch (JsonProcessingException exception) { return List.of(); }
     }
 
     private String buildFullText(String title, String overview, List<String> weeklyPlan, List<String> safetyNotes) {

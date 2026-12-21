@@ -106,15 +106,15 @@ public class UserServiceImpl implements UserService {
         if (existingDoctor == null) {
             User doctor = new User();
             doctor.setUsername("doctor");
-            doctor.setPassword(passwordEncoder.encode("password")); // khớp với bước reset mật khẩu bên dưới
+            doctor.setPassword(passwordEncoder.encode("doctor")); // khớp với bước reset mật khẩu bên dưới
             doctor.setEnable(true);
             doctor.setIsDeleted(false);
             doctor.setEmailVerified(true);
             doctor.setRole(Role.ROLE_DOCTOR);
             userMapper.insertUser(doctor);
             log.info("Created default doctor account: doctor");
-        } else if (existingDoctor.getPassword() == null || !passwordEncoder.matches("password", existingDoctor.getPassword())) {
-            userMapper.updatePasswordByUsername("doctor", passwordEncoder.encode("password"));
+        } else if (existingDoctor.getPassword() == null || !passwordEncoder.matches("doctor", existingDoctor.getPassword())) {
+            userMapper.updatePasswordByUsername("doctor", passwordEncoder.encode("doctor"));
             log.info("Reset default doctor account password");
         }
     }

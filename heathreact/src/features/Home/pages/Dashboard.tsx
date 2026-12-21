@@ -173,7 +173,6 @@ export default function DashboardPage() {
   const quickActions = [
     { label: 'Check-in', icon: 'journal-outline' as const, tint: colors.primary, onPress: () => router.push('/(user)/daily-check-in') },
     { label: 'Cân nặng', icon: 'scale-outline' as const, tint: colors.success, onPress: () => router.push('/(user)/progress') },
-    { label: 'Quét tư thế', icon: 'scan-outline' as const, tint: colors.info, onPress: () => router.push('/(user)/scan') },
   ];
 
   return (
@@ -278,12 +277,46 @@ export default function DashboardPage() {
           ) : null}
         </Card>
 
-        {/* Bữa ăn hôm nay */}
-        <SectionHeader title="Bữa ăn hôm nay" subtitle={`${macros.loggedMeals} bữa đã ghi nhận`} />
-        {MEAL_SLOTS.map((slot) => {
-          const entry = (meals ?? []).find((item) => item.mealType === slot.type);
-          return <MealRow key={slot.type} slot={slot} entry={entry} />;
-        })}
+        {/* Menu dinh dưỡng hôm nay: cùng kiểu thẻ với lịch tập */}
+        <SectionHeader title="Menu dinh dưỡng hôm nay" subtitle={`${macros.loggedMeals} bữa đã ghi nhận`} />
+        <Card style={styles.todayCard}>
+          <Pressable
+            onPress={() => router.push('/(user)/nutrition-today')}
+            style={({ pressed }) => [styles.todayRow, pressed && styles.pressed]}
+            accessibilityRole="button"
+            accessibilityLabel="Mở menu dinh dưỡng hôm nay"
+          >
+            <View style={[styles.todayIcon, { backgroundColor: colors.successSoft }]}>
+              <Ionicons name="nutrition-outline" size={17} color={colors.success} />
+            </View>
+            <View style={styles.todayCopy}>
+              <Text style={styles.todayTitle}>Menu dinh dưỡng hôm nay</Text>
+              <Text style={styles.todayMeta} numberOfLines={1}>
+                {calorieTarget
+                  ? `${caloriesConsumed} / ${calorieTarget} kcal · còn ${caloriesRemaining} kcal`
+                  : `${macros.loggedMeals} bữa đã ghi nhận`}
+              </Text>
+            </View>
+            <Ionicons name="chevron-forward" size={16} color={colors.success} />
+          </Pressable>
+
+          <View style={styles.progressBlock}>
+            <ProgressBar value={caloriePercent} height={7} color={colors.success} />
+            <View style={styles.miniGrid}>
+              <MiniStat label="Mục tiêu" value={calorieTarget ? String(calorieTarget) : '--'} />
+              <MiniStat label="Đã nạp" value={String(caloriesConsumed)} />
+              <MiniStat label="Còn lại" value={caloriesRemaining != null ? String(caloriesRemaining) : '--'} />
+              <MiniStat label="Bữa" value={`${macros.loggedMeals}/3`} />
+            </View>
+          </View>
+
+          <View style={styles.mealList}>
+            {MEAL_SLOTS.map((slot, index) => {
+              const entry = (meals ?? []).find((item) => item.mealType === slot.type);
+              return <MealRow key={slot.type} slot={slot} entry={entry} first={index === 0} />;
+            })}
+          </View>
+        </Card>
 
         {/* Duyệt bác sĩ: chỉ hiện khi có việc */}
         {pendingDoctor > 0 ? <Pressable
@@ -355,8 +388,7 @@ export default function DashboardPage() {
       <AppTabBar bottomInset={insets.bottom} activeTab="Dashboard" onSelectTab={(tab) => {
         const map = {
           Dashboard: '/(user)',
-          Nutrition: '/(user)/nutrition',
-          Beauty: '/(user)/beauty',
+          Nutrition: '/(user)/nutrition-day',
           Coach: '/(user)/coach',
           Roadmap: '/(user)/roadmap',
           Profile: '/(user)/profile',
@@ -403,37 +435,35 @@ function formatNumber(value: number | null | undefined, suffix: string) {
   return `${rounded}${suffix}`;
 }
 
-function MealRow({ slot, entry }: { slot: typeof MEAL_SLOTS[number]; entry?: MealLogEntry }) {
+function MealRow({ slot, entry, first }: { slot: typeof MEAL_SLOTS[number]; entry?: MealLogEntry; first?: boolean }) {
   const estimate = entry?.analysis?.nutritionEstimate;
   const calories = estimate?.available
     ? Math.round(((estimate.caloriesMin ?? 0) + (estimate.caloriesMax ?? 0)) / 2)
     : null;
   return (
-    <Card style={styles.mealCard} padded={false}>
-      <View style={styles.mealRow}>
-        {entry?.photoUrl ? (
-          <Image source={{ uri: entry.photoUrl }} accessibilityLabel={`Ảnh ${entry.dishName ?? slot.label}`} resizeMode="cover" style={styles.mealThumb} />
-        ) : (
-          <View style={styles.mealThumbEmpty}>
-            <Ionicons name={slot.icon} size={20} color={colors.primary} />
-          </View>
-        )}
-        <View style={styles.mealCopy}>
-          <Text style={styles.mealLabel}>{slot.label}</Text>
-          <Text style={styles.mealDish} numberOfLines={1}>
-            {entry?.dishName ?? (entry ? 'Đã ghi nhận' : 'Chưa ghi nhận')}
-          </Text>
+    <View style={[styles.mealRow, !first && styles.mealRowDivider]}>
+      {entry?.photoUrl ? (
+        <Image source={{ uri: entry.photoUrl }} accessibilityLabel={`Ảnh ${entry.dishName ?? slot.label}`} resizeMode="cover" style={styles.mealThumb} />
+      ) : (
+        <View style={styles.mealThumbEmpty}>
+          <Ionicons name={slot.icon} size={20} color={colors.primary} />
         </View>
-        {calories ? (
-          <View style={styles.mealKcal}>
-            <Text style={styles.mealKcalValue}>{calories}</Text>
-            <Text style={styles.mealKcalUnit}>kcal</Text>
-          </View>
-        ) : (
-          <Ionicons name="add-circle-outline" size={22} color={colors.textTertiary} />
-        )}
+      )}
+      <View style={styles.mealCopy}>
+        <Text style={styles.mealLabel}>{slot.label}</Text>
+        <Text style={styles.mealDish} numberOfLines={1}>
+          {entry?.dishName ?? (entry ? 'Đã ghi nhận' : 'Chưa ghi nhận')}
+        </Text>
       </View>
-    </Card>
+      {calories ? (
+        <View style={styles.mealKcal}>
+          <Text style={styles.mealKcalValue}>{calories}</Text>
+          <Text style={styles.mealKcalUnit}>kcal</Text>
+        </View>
+      ) : (
+        <Ionicons name="add-circle-outline" size={22} color={colors.textTertiary} />
+      )}
+    </View>
   );
 }
 
@@ -495,7 +525,7 @@ const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.background },
   container: { paddingHorizontal: screenPadding, gap: spacing.md },
   pressed: { opacity: 0.75 },
-  header: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  header: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, zIndex: 20 },
   headerIcon: {
     width: 38,
     height: 38,
@@ -539,8 +569,9 @@ const styles = StyleSheet.create({
   miniStatLabel: { ...typography.caption, color: colors.textSecondary, marginTop: 1 },
   notice: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, padding: spacing.md, borderRadius: radius.lg, backgroundColor: colors.warningSoft },
   noticeText: { flex: 1, ...typography.caption, color: colors.textPrimary, fontWeight: '700' },
-  mealCard: { padding: spacing.md },
-  mealRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
+  mealList: { gap: 0, borderRadius: radius.md, backgroundColor: colors.surfaceRaised, paddingHorizontal: spacing.md },
+  mealRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingVertical: spacing.sm + 2 },
+  mealRowDivider: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
   mealThumb: { width: 48, height: 48, borderRadius: radius.md, backgroundColor: colors.secondarySoft },
   mealThumbEmpty: { width: 48, height: 48, borderRadius: radius.md, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.primarySoft },
   mealCopy: { flex: 1, minWidth: 0 },

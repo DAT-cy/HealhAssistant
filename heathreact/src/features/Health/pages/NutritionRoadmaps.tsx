@@ -101,7 +101,7 @@ export default function NutritionRoadmapsPage() {
             {item.status === 'DRAFT' ? (
               <Action icon="checkmark-circle-outline" label={confirmingId === item.id ? 'Hủy xác nhận' : 'Xác nhận lộ trình'} onPress={() => setConfirmingId(confirmingId === item.id ? null : item.id)} />
             ) : null}
-            {item.status === 'ACTIVE' ? <Action icon="restaurant-outline" label="Hôm nay" onPress={() => navigationService.navigate('NutritionToday')} /> : null}
+            {item.status === 'ACTIVE' ? <Action icon="restaurant-outline" label="Hôm nay" onPress={() => navigationService.navigate('NutritionToday', { roadmapId: item.id })} /> : null}
             {item.status === 'ACTIVE' ? <Action icon="flag-outline" label="Kết thúc sớm" onPress={() => navigationService.navigate('NutritionEvaluation', { roadmapId: item.id })} /> : null}
             {item.hasEvaluation ? <Action icon="document-text-outline" label="Đánh giá" onPress={() => navigationService.navigate('NutritionEvaluation', { roadmapId: item.id })} /> : null}
           </View>

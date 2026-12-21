@@ -11,6 +11,8 @@ import { Pressable } from '@/components/ui/Pressable';
 import AppButton from '@/components/ui/AppButton';
 import Screen from '@/components/ui/Screen';
 import { colors, radius, spacing } from '@/theme/tokens';
+import { useFavoriteActivities } from '@/features/Health/hooks/useFavoriteActivities';
+import { activityTypeForLabel, favoriteError, FAVORITE_LABEL_MAX } from '@/features/Health/services/favoriteActivities';
 
 type Settings = { age: string; gender: ProfileGender | null; biologicalFactors: string; fitnessGoal: string; dailyRoutine: string; availableTrainingTime: string; dietPreferences: string; availableEquipment: string; fitnessLevel: string; avatarUrl: string | null };
 const empty: Settings = { age: '', gender: null, biologicalFactors: '', fitnessGoal: '', dailyRoutine: '', availableTrainingTime: '', dietPreferences: '', availableEquipment: '', fitnessLevel: '', avatarUrl: null };
@@ -23,6 +25,45 @@ function Choice({ label, selected, onPress }: { label: string; selected: boolean
 }
 function Section({ title, hint, children }: { title: string; hint?: string; children: React.ReactNode }) {
   return <View style={styles.section}><Text style={styles.sectionTitle}>{title}</Text>{hint ? <Text style={styles.hint}>{hint}</Text> : null}{children}</View>;
+}
+
+/**
+ * Bộ môn yêu thích dùng ở bước 5 khi tạo lộ trình: thêm, đổi tên, xoá tại đây và ở wizard
+ * (cùng dữ liệu lưu trên thiết bị nên hai nơi luôn khớp nhau).
+ */
+function FavoriteActivitiesSection() {
+  const favorites = useFavoriteActivities();
+  const [draft, setDraft] = useState('');
+  const [editing, setEditing] = useState<{ id: string; label: string } | null>(null);
+  const [message, setMessage] = useState('');
+  const run = async (action: () => Promise<unknown>, success: string) => {
+    setMessage('');
+    try { await action(); setMessage(success); }
+    catch (error) { setMessage(error instanceof Error ? error.message : 'Không lưu được bộ môn.'); }
+  };
+  const add = () => {
+    const error = favoriteError(favorites.items, draft);
+    if (error) { setMessage(error); return; }
+    void run(() => favorites.add.mutateAsync({ label: draft, activityType: activityTypeForLabel(draft) }), 'Đã thêm bộ môn.').then(() => setDraft(''));
+  };
+  return <Section title="Bộ môn yêu thích" hint="Danh sách này hiện ở bước chọn lịch tập để chọn nhanh, và được gửi cho AI khi lập lịch chi tiết.">
+    {favorites.items.length ? <View style={styles.favorites}>{favorites.items.map((item) => editing?.id === item.id
+      ? <View key={item.id} style={styles.favoriteRow}>
+        <TextInput autoFocus value={editing.label} onChangeText={(label) => setEditing({ id: item.id, label })} maxLength={FAVORITE_LABEL_MAX} style={styles.favoriteInput} accessibilityLabel="Tên bộ môn mới" />
+        <Pressable accessibilityRole="button" accessibilityLabel="Lưu tên bộ môn" onPress={() => { const error = favoriteError(favorites.items, editing.label, item.id); if (error) { setMessage(error); return; } void run(() => favorites.rename.mutateAsync({ id: item.id, label: editing.label }), 'Đã đổi tên bộ môn.').then(() => setEditing(null)); }} style={styles.favoriteSave}><Text style={styles.favoriteSaveText}>Lưu</Text></Pressable>
+        <Pressable accessibilityRole="button" accessibilityLabel="Huỷ đổi tên" onPress={() => setEditing(null)} style={styles.favoriteRemove}><Text style={styles.favoriteRemoveText}>Huỷ</Text></Pressable>
+      </View>
+      : <View key={item.id} style={styles.favoriteRow}>
+        <Text style={styles.favoriteLabel}>{item.label}</Text>
+        <Pressable accessibilityRole="button" accessibilityLabel={`Đổi tên ${item.label}`} onPress={() => { setEditing({ id: item.id, label: item.label }); setMessage(''); }} style={styles.favoriteEdit}><Text style={styles.favoriteEditText}>Sửa</Text></Pressable>
+        <Pressable accessibilityRole="button" accessibilityLabel={`Xoá ${item.label}`} onPress={() => void run(() => favorites.remove.mutateAsync(item.id), 'Đã xoá bộ môn.')} style={styles.favoriteRemove}><Text style={styles.favoriteRemoveText}>Xoá</Text></Pressable>
+      </View>)}</View> : <Text style={styles.hint}>Chưa có bộ môn nào. Thêm ở đây hoặc ngay trong lúc chọn lịch tập.</Text>}
+    <View style={styles.favoriteRow}>
+      <TextInput value={draft} onChangeText={setDraft} maxLength={FAVORITE_LABEL_MAX} placeholder="Ví dụ: Bơi lội, Yoga, Cầu lông" placeholderTextColor={colors.textTertiary} style={styles.favoriteInput} accessibilityLabel="Thêm bộ môn yêu thích" onSubmitEditing={add} returnKeyType="done" />
+      <Pressable accessibilityRole="button" accessibilityLabel="Thêm bộ môn" onPress={add} style={styles.favoriteSave}><Text style={styles.favoriteSaveText}>Thêm</Text></Pressable>
+    </View>
+    {message ? <Text style={styles.hint}>{message}</Text> : null}
+  </Section>;
 }
 
 export default function PersonalSettingsPage() {
@@ -50,6 +91,7 @@ export default function PersonalSettingsPage() {
     <Section title="Sở thích ăn uống"><Field label="Chế độ và sở thích ăn uống" value={settings.dietPreferences} onChangeText={(value) => update('dietPreferences', value)} placeholder="Món thích, món không thích, số bữa, khả năng nấu..." multiline /></Section>
     <Section title="Điều kiện tập luyện"><Field label="Nơi tập và dụng cụ hiện có" value={settings.availableEquipment} onChangeText={(value) => update('availableEquipment', value)} placeholder="Ví dụ: Tại nhà, có thảm và tạ đơn" multiline /></Section>
     <Section title="Kinh nghiệm tập luyện"><Field label="Mức kinh nghiệm" value={settings.fitnessLevel} onChangeText={(value) => update('fitnessLevel', value)} placeholder="Mới bắt đầu, cơ bản, nâng cao" /></Section>
+    <FavoriteActivitiesSection />
     {message ? <Text accessibilityLiveRegion="polite" style={messageKind === 'success' ? styles.success : styles.error}>{message}</Text> : null}<AppButton label="Lưu cài đặt cá nhân" onPress={() => void save()} loading={saving} disabled={saving} />
   </ScrollView></KeyboardAvoidingView></Screen>;
 }
@@ -74,4 +116,14 @@ const styles = StyleSheet.create({
   avatarCopy: { flex: 1, gap: 10 },
   error: { color: colors.error, fontSize: 12, lineHeight: 18 },
   success: { color: colors.success, fontSize: 12, fontWeight: '700' },
+  favorites: { gap: 8 },
+  favoriteRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  favoriteLabel: { flex: 1, color: colors.textPrimary, fontSize: 13, fontWeight: '700' },
+  favoriteInput: { flex: 1, minHeight: 44, paddingHorizontal: 12, borderRadius: radius.md, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surfaceRaised, color: colors.textPrimary, fontSize: 13 },
+  favoriteSave: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 14, borderRadius: radius.md, backgroundColor: colors.primary },
+  favoriteSaveText: { color: colors.textInverse, fontSize: 12, fontWeight: '800' },
+  favoriteEdit: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 10, borderRadius: radius.md, backgroundColor: colors.primarySoft },
+  favoriteEditText: { color: colors.primary, fontSize: 12, fontWeight: '800' },
+  favoriteRemove: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 10, borderRadius: radius.md, backgroundColor: colors.errorSoft },
+  favoriteRemoveText: { color: colors.error, fontSize: 12, fontWeight: '800' },
 });

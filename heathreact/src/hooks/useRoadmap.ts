@@ -20,7 +20,7 @@ export function useRoadmap() {
   const [doctorWait, setDoctorWait] = useState<DoctorWaitInfo | null>(null);
   const attempts = useRef(0);
 
-  const generate = useCallback(async (goal: string, weeks: number, schedule: RoadmapSlotRequest[], postureSummary?: string, restrictions?: string, diseaseCodes?: string[], objective?: string, nutritionPlan?: string, nutritionDates?: string[], nutritionMealTimes?: NutritionMealTime[]) => {
+  const generate = useCallback(async (goal: string, weeks: number, schedule: RoadmapSlotRequest[], postureSummary?: string, restrictions?: string, diseaseCodes?: string[], objective?: string, nutritionPlan?: string, nutritionDates?: string[], nutritionMealTimes?: NutritionMealTime[], mergeIntoRoadmapId?: number | null) => {
     if (attempts.current >= 3) {
       setState({ status: 'error', data: null, message: 'Đã thử lại quá số lần cho phép. Vui lòng thử lại sau.', canRetry: false, routingDecision, routingMessage });
       return null;
@@ -33,7 +33,7 @@ export function useRoadmap() {
     setReviewRequestId(null);
     setState({ status: 'loading', data: null, message: '', canRetry: false, routingDecision: null, routingMessage: '' });
     try {
-      const preview = await coachService.preview({ goal, weeks, schedule, postureSummary, restrictions, diseaseCodes, objective, nutritionPlan, nutritionDates, nutritionMealTimes });
+      const preview = await coachService.preview({ goal, weeks, schedule, postureSummary, restrictions, diseaseCodes, objective, nutritionPlan, nutritionDates, nutritionMealTimes, mergeIntoRoadmapId });
       setOptions(preview.options);
       setPreviewId(preview.previewId);
       setRoutingDecision(preview.routingDecision ?? 'AUTO_ROADMAP');
@@ -51,11 +51,11 @@ export function useRoadmap() {
     }
   }, [routingDecision, routingMessage]);
 
-  const activate = useCallback(async (plan: GeminiRoadmapResponse, optionIndex: number, title?: string, draftId?: number | null, startDate?: string): Promise<'activated' | 'sent' | false> => {
+  const activate = useCallback(async (plan: GeminiRoadmapResponse, optionIndex: number, title?: string, draftId?: number | null, startDate?: string, mergeIntoRoadmapId?: number | null): Promise<'activated' | 'sent' | false> => {
     setState({ status: 'loading', data: plan, message: '', canRetry: false, routingDecision, routingMessage });
     try {
       if (!previewId) throw new Error('Hãy tạo lại bản xem trước trước khi kích hoạt.');
-      await coachService.activate(previewId, optionIndex, title, draftId, startDate);
+      await coachService.activate(previewId, optionIndex, title, draftId, startDate, mergeIntoRoadmapId);
       setActivated(true);
       setState({ status: 'success', data: plan, message: '', canRetry: false, routingDecision, routingMessage });
       return 'activated';

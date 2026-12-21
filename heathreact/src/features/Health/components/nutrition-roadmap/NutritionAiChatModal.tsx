@@ -4,7 +4,6 @@ import React, { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Animated,
-  KeyboardAvoidingView,
   Platform,
   ScrollView,
   StyleSheet,
@@ -18,6 +17,7 @@ import { Pressable } from '@/components/ui/Pressable';
 import AppModal from '@/components/ui/AppModal';
 import { ApiError } from '@/api/client';
 import { colors, gradients, radius, shadows, spacing, typography } from '@/theme/tokens';
+import { useKeyboardHeight } from '@/hooks/useKeyboardHeight';
 import {
   MEAL_LABELS,
   nutritionRoadmapService,
@@ -81,8 +81,11 @@ export default function NutritionAiChatModal({ visible, onClose, meal, dayIndex,
   threadKeyRef.current = threadKey;
   const scrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
   const { width: windowWidth, height: windowHeight } = useWindowDimensions();
+  // Khối chat đặt absolute nên không được KeyboardAvoidingView đẩy: tự dời lên theo bàn phím (chỉ iOS; Android dùng resize).
+  const keyboardHeight = useKeyboardHeight();
+  const keyboardOffset = Platform.OS === 'ios' ? keyboardHeight : 0;
   const chatWidth = Math.min(400, windowWidth - 28);
-  const chatHeight = Math.min(560, windowHeight - 150);
+  const chatHeight = Math.max(220, Math.min(560, windowHeight - 150 - keyboardOffset));
   // Bong bóng chat: bấm mở rộng ra khung chat, có thể thu gọn lại thành bong bóng.
   const [expanded, setExpanded] = useState(true);
   const anim = useRef(new Animated.Value(1)).current;
@@ -170,7 +173,7 @@ export default function NutritionAiChatModal({ visible, onClose, meal, dayIndex,
           pointerEvents={expanded ? 'auto' : 'none'}
           style={[
             styles.bubbleWrap,
-            { width: chatWidth, height: chatHeight },
+            { width: chatWidth, height: chatHeight, bottom: 14 + keyboardOffset },
             {
               opacity: anim,
               transform: [
@@ -180,7 +183,7 @@ export default function NutritionAiChatModal({ visible, onClose, meal, dayIndex,
             },
           ]}
         >
-          <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.sheet}>
+          <View style={styles.sheet}>
             <View style={styles.header}>
               <LinearGradient colors={gradients.aiStrong} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.avatar}>
                 <Ionicons name="sparkles" size={17} color={colors.textInverse} />
@@ -264,7 +267,7 @@ export default function NutritionAiChatModal({ visible, onClose, meal, dayIndex,
               </Pressable>
             </View>
             <Text style={styles.footnote}>AI chỉ tư vấn dinh dưỡng chung, không thay thế bác sĩ.</Text>
-          </KeyboardAvoidingView>
+          </View>
         </Animated.View>
 
         {!expanded ? (

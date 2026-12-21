@@ -5,6 +5,7 @@
 import { render } from '@testing-library/react-native';
 import { router } from 'expo-router';
 import React from 'react';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
 import type { Role } from '@/api/types';
 import { useUserStore } from '@/stores/user';
 import IndexRoute from '../app/index';
@@ -20,6 +21,10 @@ jest.mock('expo-router', () => {
 });
 
 const replace = router.replace as jest.Mock;
+
+// Layout Admin/Bác sĩ có thanh menu cố định (dùng safe area) nên test cần provider như app thật.
+const metrics = { frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } };
+const renderWithSafeArea = (ui: React.ReactElement) => render(<SafeAreaProvider initialMetrics={metrics}>{ui}</SafeAreaProvider>);
 
 function setSession(role: Role | null, { initialized = true }: { initialized?: boolean } = {}) {
   useUserStore.setState({ initialized, token: role ? 'tok' : null, role, username: role ? 'u' : '' });
@@ -51,14 +56,14 @@ describe.each([
 ])('layout %s', (_name, Layout, ownRole) => {
   it('đúng role -> hiển thị nội dung, không điều hướng', async () => {
     setSession(ownRole);
-    const screen = await render(<Layout />);
+    const screen = await renderWithSafeArea(<Layout />);
     expect(screen.getByText('STACK')).toBeTruthy();
     expect(replace).not.toHaveBeenCalled();
   });
 
   it('chưa đăng nhập -> về /login, không lộ nội dung', async () => {
     setSession(null);
-    const screen = await render(<Layout />);
+    const screen = await renderWithSafeArea(<Layout />);
     expect(replace).toHaveBeenCalledWith('/login');
     expect(screen.queryByText('STACK')).toBeNull();
   });
@@ -67,7 +72,7 @@ describe.each([
     'role khác (%s) -> bị chuyển đi, không lộ nội dung',
     async (otherRole) => {
       setSession(otherRole);
-      const screen = await render(<Layout />);
+      const screen = await renderWithSafeArea(<Layout />);
       expect(replace).toHaveBeenCalledTimes(1);
       expect(replace).not.toHaveBeenCalledWith('/login');
       expect(screen.queryByText('STACK')).toBeNull();

@@ -3,6 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { notificationService } from '@/api/services/notification.service';
 import { useUserStore } from '@/stores/user';
 import { subscribeNotifications } from '@/services/notificationSocket';
+import { useReviewChatStore } from '@/stores/reviewChat';
 import type { Notification, NotificationSocketEvent } from '@/api/types';
 import { showSystemNotification } from '@/services/systemNotifications';
 
@@ -16,6 +17,9 @@ export const UNREAD_COUNT_KEY = ['notifications', 'unread-count'] as const;
 export function useNotifications() {
   const queryClient = useQueryClient();
   const token = useUserStore((state) => state.token);
+  const role = useUserStore((state) => state.role);
+  const receiveChat = useReviewChatStore((state) => state.receive);
+  const hydrateChat = useReviewChatStore((state) => state.hydrate);
 
   const listQuery = useQuery({
     queryKey: NOTIFICATIONS_KEY,
@@ -31,6 +35,8 @@ export function useNotifications() {
 
   useEffect(() => {
     if (!token) return;
+    void hydrateChat();
+    const viewer = role === 'ROLE_DOCTOR' ? 'DOCTOR' : 'USER';
     const unsubscribe = subscribeNotifications({
       onEvent: (event: NotificationSocketEvent) => {
         // Cập nhật ngay badge và chèn đầu danh sách, không chờ tải lại.
@@ -40,14 +46,18 @@ export function useNotifications() {
           : [event.notification]);
         void showSystemNotification(event.notification);
       },
+      // Tin nhắn hội thoại bổ sung thông tin: cộng vào dấu đỏ của chuông ngay cả khi không mở trang.
+      onReviewMessage: (event) => {
+        if (event.message) receiveChat(event.requestId, event.message, viewer);
+      },
       // Mất kết nối xong nối lại: tải lại một lần để không bỏ lỡ thông báo trong lúc đứt.
       onReconnected: () => {
         void queryClient.invalidateQueries({ queryKey: NOTIFICATIONS_KEY });
         void queryClient.invalidateQueries({ queryKey: ['doctor-requests'] });
       },
-    }, true);
+    });
     return unsubscribe;
-  }, [queryClient, token]);
+  }, [queryClient, token, role, receiveChat, hydrateChat]);
 
   return {
     notifications: listQuery.data ?? [],

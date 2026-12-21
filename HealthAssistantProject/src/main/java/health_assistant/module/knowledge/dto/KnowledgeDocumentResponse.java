@@ -28,5 +28,10 @@ public record KnowledgeDocumentResponse(
         LocalDateTime updatedAt,
         LocalDateTime reviewedAt,
         String diseaseCode,
-        String diseaseName
+        String diseaseName,
+        /** Bộ môn áp dụng (sport_catalog.code) hoặc ALL = mọi bộ môn; null = tài liệu chung. */
+        String sportCode,
+        String sportName,
+        /** false = đã ngừng sử dụng, AI bỏ qua nhưng tài liệu vẫn được giữ. */
+        boolean active
 ) {}

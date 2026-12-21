@@ -10,6 +10,35 @@ import { colors, radius } from '@/theme/tokens';
 interface Props {
   roadmapId: number;
   slotId: number;
+  /** JSON mục tiêu của buổi (distanceKm, steps...) để so sánh đạt/chưa đạt. */
+  targetJson?: string | null;
+}
+
+type SlotTarget = { distanceKm?: number | null; steps?: number | null };
+
+function parseTarget(targetJson?: string | null): SlotTarget {
+  if (!targetJson) return {};
+  try {
+    const parsed = JSON.parse(targetJson) as SlotTarget;
+    return {
+      distanceKm: typeof parsed.distanceKm === 'number' && parsed.distanceKm > 0 ? parsed.distanceKm : null,
+      steps: typeof parsed.steps === 'number' && parsed.steps > 0 ? parsed.steps : null,
+    };
+  } catch { return {}; }
+}
+
+/** Mục tiêu chỉ gồm các chỉ số đo được; đạt khi mọi chỉ số có mục tiêu đều đạt. */
+function goalResult(target: SlotTarget, distanceMeters: number, steps: number) {
+  const checks: { label: string; reached: boolean }[] = [];
+  if (target.distanceKm) {
+    const reached = distanceMeters >= target.distanceKm * 1000;
+    checks.push({ label: `${formatDistance(distanceMeters)} / ${target.distanceKm.toFixed(1)} km`, reached });
+  }
+  if (target.steps) {
+    const reached = steps >= target.steps;
+    checks.push({ label: `${steps} / ${target.steps.toLocaleString('vi-VN')} bước`, reached });
+  }
+  return checks;
 }
 
 function formatDuration(seconds: number) {
@@ -28,7 +57,7 @@ function formatDistance(meters: number) {
  * - Kết quả phiên gần nhất (quãng đường nguồn GPS hay nhập tay, bước từ cảm biến hay nhập tay).
  * Không có phiên nào thì báo chưa ghi nhận, kèm gợi ý bấm Bắt đầu.
  */
-export default function SlotActivitySummary({ roadmapId, slotId }: Props) {
+export default function SlotActivitySummary({ roadmapId, slotId, targetJson }: Props) {
   const [review, setReview] = useState<ActivityReview | null>(null);
   const [reviewError, setReviewError] = useState('');
   const historyQuery = useQuery({
@@ -59,6 +88,9 @@ export default function SlotActivitySummary({ roadmapId, slotId }: Props) {
   const totalDistance = completed.reduce((sum, session) => sum + (session.distanceMeters ?? 0), 0);
   const totalSteps = completed.reduce((sum, session) => sum + (session.steps ?? 0), 0);
   const totalSeconds = completed.reduce((sum, session) => sum + (session.durationSeconds ?? 0), 0);
+  const target = parseTarget(targetJson);
+  const goalChecks = goalResult(target, totalDistance, totalSteps);
+  const goalMet = goalChecks.length > 0 && goalChecks.every((check) => check.reached);
 
   return <View style={styles.box}>
     <View style={styles.chips}>
@@ -75,6 +107,16 @@ export default function SlotActivitySummary({ roadmapId, slotId }: Props) {
         <Text style={styles.chipText}>{formatDuration(totalSeconds)}</Text>
       </View>
     </View>
+      {goalChecks.length ? <View style={[styles.goalBox, { backgroundColor: goalMet ? colors.success + '14' : colors.warning + '14' }]}>
+        <View style={styles.goalHeader}>
+          <Ionicons name={goalMet ? 'checkmark-circle' : 'close-circle-outline'} size={13} color={goalMet ? colors.success : colors.warning} />
+          <Text style={[styles.goalTitle, { color: goalMet ? colors.success : colors.warning }]}>{goalMet ? 'Đạt mục tiêu' : 'Chưa đạt mục tiêu'}</Text>
+        </View>
+        {goalChecks.map((check) => <View key={check.label} style={styles.goalRow}>
+          <Ionicons name={check.reached ? 'checkmark' : 'remove'} size={11} color={check.reached ? colors.success : colors.textTertiary} />
+          <Text style={[styles.goalText, { color: check.reached ? colors.success : colors.textSecondary }]}>{check.label}</Text>
+        </View>)}
+      </View> : null}
     <Text style={styles.caption}>
       Phiên gần nhất: {latest.distanceMeters !== null ? `${formatDistance(latest.distanceMeters)} (${latest.distanceSource})` : 'chưa có quãng đường'}
       {' · '}{latest.steps !== null ? `${latest.steps} bước (${latest.stepsSource})` : 'chưa có số bước'}
@@ -116,6 +158,11 @@ const styles = {
   chip: { flexDirection: 'row', alignItems: 'center', gap: 3, paddingHorizontal: 6, paddingVertical: 3, borderRadius: radius.pill, backgroundColor: colors.primarySoft } as const,
   chipText: { color: colors.primary, fontSize: 10, fontWeight: '800' } as const,
   caption: { width: '100%', color: colors.textSecondary, fontSize: 10, lineHeight: 14 } as const,
+  goalBox: { width: '100%', gap: 3, marginTop: 2, padding: 7, borderRadius: radius.sm } as const,
+  goalHeader: { flexDirection: 'row', alignItems: 'center', gap: 4 } as const,
+  goalTitle: { fontSize: 10, fontWeight: '800' } as const,
+  goalRow: { flexDirection: 'row', alignItems: 'center', gap: 4 } as const,
+  goalText: { fontSize: 10, lineHeight: 14 } as const,
   muted: { flex: 1, color: colors.textTertiary, fontSize: 10, lineHeight: 14 } as const,
   reviewBox: { width: '100%', gap: 3, marginTop: 4, padding: 8, borderRadius: radius.sm, backgroundColor: colors.aiAccentSoft } as const,
   reviewHeader: { flexDirection: 'row', alignItems: 'center', gap: 4 } as const,

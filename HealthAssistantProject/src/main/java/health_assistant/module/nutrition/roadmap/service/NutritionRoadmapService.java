@@ -1,6 +1,7 @@
 package health_assistant.module.nutrition.roadmap.service;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import health_assistant.module.knowledge.entity.KnowledgeDocument;
 import health_assistant.module.nutrition.dto.MealRecipe;
@@ -354,10 +355,11 @@ public class NutritionRoadmapService {
             if (month != null && year != null && (day.getRoadmapDate().getMonthValue() != month || day.getRoadmapDate().getYear() != year)) continue;
             List<NutritionRoadmapMeal> meals = mealsByDay.getOrDefault(day.getId(), List.of());
             int completed = (int) meals.stream().filter(meal -> "COMPLETED".equals(meal.getStatus())).count();
-            if ("COMPLETED".equals(day.getStatus())) completedDays++;
+            String dayStatus = computeDayStatus(day, meals);
+            if ("COMPLETED".equals(dayStatus)) completedDays++;
             List<String> labels = meals.stream().map(meal -> shortMealLabel(meal.getMealType()) + ": "
                     + selectedName(meal).orElse("Chưa chọn")).toList();
-            cells.add(new NutritionRoadmapCalendarResponse.DayCell(day.getRoadmapDate(), day.getDayIndex(), day.getStatus(),
+            cells.add(new NutritionRoadmapCalendarResponse.DayCell(day.getRoadmapDate(), day.getDayIndex(), dayStatus,
                     completed + "/" + meals.size() + " bữa", completed, meals.size(), labels));
         }
         LocalDate start = roadmap.getStartDate();
@@ -393,7 +395,7 @@ public class NutritionRoadmapService {
                     }).toList());
         }).toList();
         return new NutritionRoadmapDayResponse(day.getId(), roadmapId, roadmap.getStatus(), day.getDayIndex(), day.getRoadmapDate(),
-                day.getStatus(), day.getFocus(), day.getWeeklyFocus(), editable, orderMeals(mealViews));
+                day.getStatus(), day.getFocus(), day.getWeeklyFocus(), editable, "SKIPPED".equals(day.getStatus()), orderMeals(mealViews));
     }
 
     // ---------------------------------------------------------------- Bữa ăn
@@ -536,6 +538,8 @@ public class NutritionRoadmapService {
         int completed = (int) meals.stream().filter(meal -> "COMPLETED".equals(meal.getStatus())).count();
         int skipped = (int) meals.stream().filter(meal -> "SKIPPED".equals(meal.getStatus())).count();
         int eligible = (int) meals.stream().filter(meal -> !"CANCELLED".equals(meal.getStatus())).count();
+        // Bữa "bỏ lỡ": ngày đã qua mà bữa chưa hoàn thành (không phải người dùng chủ động bỏ qua).
+        int missed = missedMeals(roadmapId, meals);
         double weightChange = endline.getWeightKg().subtract(baseline.getWeightKg()).doubleValue();
         double completionRate = eligible == 0 ? 0 : Math.round(completed * 10000.0 / eligible) / 100.0;
 
@@ -545,33 +549,53 @@ public class NutritionRoadmapService {
         limitations.add("Ảnh chỉ được mô tả khác biệt có thể quan sát; không suy ra tỷ lệ mỡ, khối lượng cơ hay tình trạng bệnh.");
         if (eligible == 0) limitations.add("Không có bữa nào thuộc phạm vi thực hiện nên không tính được mức độ tuân thủ.");
 
+        // Thống kê theo ngày: bao nhiêu ngày miss, bao nhiêu bữa, để tổng kết toàn lộ trình.
+        List<NutritionRoadmapDay> days = dayRepository.findAllByRoadmapIdOrderByDayIndexAsc(roadmapId);
+        Map<Long, List<NutritionRoadmapMeal>> mealsByDay = mealsByDay(days);
+        DayStats stats = dayStats(days, mealsByDay);
+
         List<String> strengths = new ArrayList<>();
         if (completed > 0) strengths.add("Đã hoàn thành " + completed + " bữa theo lộ trình.");
         if (completionRate >= 70) strengths.add("Mức độ tuân thủ khá tốt (" + completionRate + "%).");
+        if (stats.completed() > 0) strengths.add("Hoàn thành " + stats.completed() + "/" + stats.total() + " ngày.");
         if (weightChange < 0 && isWeightLossGoal(roadmap.getGoal())) strengths.add("Cân nặng giảm " + Math.abs(weightChange) + " kg, cùng hướng với mục tiêu.");
         List<String> gaps = new ArrayList<>();
-        if (skipped > 0) gaps.add(skipped + " bữa bị bỏ qua.");
-        int pending = eligible - completed - skipped;
+        if (skipped > 0) gaps.add(skipped + " bữa bị bỏ qua (chủ động).");
+        if (missed > 0) gaps.add(missed + " bữa bỏ lỡ (ngày đã qua, chưa xử lý).");
+        int pending = eligible - completed - skipped - missed;
         if (pending > 0) gaps.add(pending + " bữa chưa xử lý.");
+        if (stats.missed() > 0) gaps.add(stats.missed() + " ngày bị bỏ lỡ (không ghi nhận bữa nào).");
+        if (stats.skipped() > 0) gaps.add(stats.skipped() + " ngày chủ động bỏ qua.");
         if (completionRate < 50 && eligible > 0) gaps.add("Mức độ tuân thủ dưới 50%.");
         List<String> recommendations = new ArrayList<>();
         recommendations.add(weightChange == 0 ? "Tiếp tục theo dõi cân nặng định kỳ để có dữ liệu so sánh." :
                 weightChange < 0 ? "Giữ nhịp ăn đều và bổ sung đủ đạm để duy trì." :
                         "Xem lại khẩu phần và số bữa thực tế nếu mục tiêu giảm cân.");
         if (completionRate < 60) recommendations.add("Chọn ít món hơn mỗi bữa hoặc chuẩn bị nguyên liệu trước để dễ hoàn thành.");
+        if (stats.missed() > 0) recommendations.add("Xem lại các ngày bỏ lỡ để biết lý do (quên, bận, thiếu nguyên liệu) và điều chỉnh lịch cho vừa sức.");
         recommendations.add("Tham khảo bác sĩ hoặc chuyên gia dinh dưỡng nếu bạn có bệnh lý nền hoặc thay đổi cân nặng bất thường.");
         String summary = "Cân nặng thay đổi " + (weightChange > 0 ? "+" : "") + round1(weightChange) + " kg ("
                 + baseline.getWeightKg() + " → " + endline.getWeightKg() + " kg); hoàn thành " + completed + "/" + eligible
-                + " bữa (" + completionRate + "%).";
+                + " bữa (" + completionRate + "%) · " + stats.completed() + "/" + stats.total() + " ngày hoàn thành, "
+                + stats.missed() + " ngày bỏ lỡ.";
+
+        // Nhận định tổng hợp cho toàn bộ lộ trình: AI nếu cấu hình được, không thì dùng bản tóm tắt theo quy tắc.
+        String aiAssessment = aiAssessment(roadmap, days, mealsByDay, stats, completed, skipped, missed, pending,
+                eligible, completionRate, baseline.getWeightKg(), endline.getWeightKg(), weightChange, summary, gaps);
+        // AI có thể không dùng được (chưa cấu hình / lỗi) → nhận định là tóm tắt theo quy tắc.
+        boolean aiUsedForAssessment = !aiAssessment.equals(summary);
+        String modelVersion = aiUsedForAssessment ? aiService.modelLabel() : "RULE_BASED_V1";
 
         NutritionRoadmapEvaluationResponse response = new NutritionRoadmapEvaluationResponse(roadmapId,
                 weightChange > 0 ? "+" + round1(weightChange) + " kg" : round1(weightChange) + " kg", round1(weightChange),
-                completionRate, completed, skipped, eligible, summary, strengths, gaps, limitations, recommendations,
-                "RULE_BASED_V1", LocalDateTime.now().toString());
+                completionRate, completed, skipped, missed, eligible,
+                stats.total(), stats.completed(), stats.skipped(), stats.missed(), stats.pending(),
+                summary, strengths, gaps, limitations, recommendations, aiAssessment,
+                modelVersion, LocalDateTime.now().toString());
         NutritionRoadmapEvaluation entity = new NutritionRoadmapEvaluation();
         entity.setRoadmapId(roadmapId);
         entity.setEvaluationJson(writeEvaluation(response));
-        entity.setModelVersion("RULE_BASED_V1");
+        entity.setModelVersion(modelVersion);
         entity.setCreatedAt(LocalDateTime.now());
         evaluationRepository.save(entity);
         if ("ACTIVE".equals(roadmap.getStatus())) {
@@ -581,6 +605,78 @@ public class NutritionRoadmapService {
             roadmapRepository.save(roadmap);
         }
         return response;
+    }
+
+    /** Nhận định cuối kỳ: gọi Gemini với số liệu đã thống kê; lỗi/không cấu hình thì tóm tắt theo quy tắc. */
+    private String aiAssessment(NutritionRoadmap roadmap, List<NutritionRoadmapDay> days,
+                                Map<Long, List<NutritionRoadmapMeal>> mealsByDay, DayStats stats, int completed,
+                                int skipped, int missed, int pending, int eligible, double completionRate,
+                                BigDecimal baselineKg, BigDecimal endlineKg, double weightChange, String summary,
+                                List<String> gaps) {
+        StringBuilder data = new StringBuilder();
+        data.append("Lộ trình: ").append(roadmap.getName()).append('\n');
+        data.append("Mục tiêu: ").append(roadmap.getGoal() == null ? "chưa rõ" : roadmap.getGoal()).append('\n');
+        data.append("Thời gian: ").append(roadmap.getStartDate()).append(" → ").append(roadmap.getEndDate()).append('\n');
+        data.append("Cân nặng: ").append(baselineKg).append(" kg → ").append(endlineKg).append(" kg (").append(round1(weightChange)).append(" kg)\n");
+        data.append("Ngày: tổng ").append(stats.total()).append(", hoàn thành ").append(stats.completed())
+                .append(", bỏ qua ").append(stats.skipped()).append(", bỏ lỡ ").append(stats.missed())
+                .append(", chưa xử lý ").append(stats.pending()).append('\n');
+        data.append("Bữa: hoàn thành ").append(completed).append('/').append(eligible).append(", bỏ qua ").append(skipped)
+                .append(", bỏ lỡ ").append(missed).append(", chưa xử lý ").append(pending)
+                .append(", tỷ lệ hoàn thành ").append(completionRate).append("%\n");
+        if (!gaps.isEmpty()) data.append("Điểm cần cải thiện: ").append(String.join("; ", gaps)).append('\n');
+
+        // Diễn biến theo tuần: biết giai đoạn nào duy trì tốt, từ đâu bắt đầu bỏ lỡ.
+        data.append("Diễn biến theo tuần (tuần: hoàn thành / bỏ qua / bỏ lỡ / chưa xử lý):\n");
+        Map<Integer, int[]> weeks = new java.util.TreeMap<>();
+        for (NutritionRoadmapDay day : days) {
+            // dayIndex tính từ ngày bắt đầu và bắt đầu bằng 0 (ChronoUnit.DAYS.between) → tuần = dayIndex / 7 + 1.
+            int week = Math.max(0, day.getDayIndex()) / 7 + 1;
+            int[] counters = weeks.computeIfAbsent(week, ignored -> new int[4]);
+            switch (computeDayStatus(day, mealsByDay.getOrDefault(day.getId(), List.of()))) {
+                case "COMPLETED", "PARTIALLY_COMPLETED" -> counters[0]++;
+                case "SKIPPED" -> counters[1]++;
+                case "MISSED" -> counters[2]++;
+                default -> counters[3]++;
+            }
+        }
+        weeks.forEach((week, counters) -> data.append("Tuần ").append(week).append(": ")
+                .append(counters[0]).append(" / ").append(counters[1]).append(" / ")
+                .append(counters[2]).append(" / ").append(counters[3]).append('\n'));
+
+        // Lý do bỏ qua bữa do người dùng ghi lại (nếu có) để AI hiểu nguyên nhân.
+        Map<String, Integer> skipReasons = new java.util.TreeMap<>();
+        for (NutritionRoadmapMeal meal : mealsByDay.values().stream().flatMap(List::stream).toList()) {
+            if ("SKIPPED".equals(meal.getStatus())) {
+                String reason = meal.getSkippedReason() == null || meal.getSkippedReason().isBlank()
+                        ? "không ghi lý do" : meal.getSkippedReason().trim();
+                skipReasons.merge(reason, 1, Integer::sum);
+            }
+        }
+        if (!skipReasons.isEmpty()) {
+            data.append("Lý do bỏ qua bữa: ");
+            data.append(skipReasons.entrySet().stream().map(entry -> entry.getKey() + " (" + entry.getValue() + ")")
+                    .collect(java.util.stream.Collectors.joining("; ")));
+            data.append('\n');
+        }
+        try {
+            String prompt = """
+                    Bạn là chuyên gia dinh dưỡng. Dựa CHỈ trên số liệu thống kê cuối kỳ dưới đây, hãy nhận định ngắn gọn bằng tiếng Việt (tối đa 180 từ):
+                    - Mức độ tuân thủ và điều đáng khen.
+                    - Bao nhiêu ngày/bữa bị bỏ lỡ, có thể do đâu và ảnh hưởng gì tới kết quả.
+                    - Giai đoạn nào duy trì tốt, từ đâu bắt đầu bỏ lỡ (dựa trên diễn biến theo tuần).
+                    - 2-3 gợi ý cụ thể cho lộ trình sau.
+                    Không chẩn đoán bệnh, không kết luận thay đổi cân nặng hoàn toàn do lộ trình. Không bịa số liệu không có.
+                    Số liệu:
+                    %s
+                    """.formatted(data);
+            JsonNode output = objectMapper.readTree(aiService.assessCompletion(prompt));
+            String text = output.path("assessment").asText("");
+            if (!text.isBlank()) return text;
+        } catch (Exception exception) {
+            log.warn("Nutrition evaluation AI assessment fallback ({}: {})", exception.getClass().getSimpleName(), exception.getMessage());
+        }
+        return summary;
     }
 
     @Transactional(readOnly = true)
@@ -728,22 +824,66 @@ public class NutritionRoadmapService {
         return optionRepository.findById(meal.getSelectedOptionId()).map(NutritionMealOption::getName);
     }
 
+    /**
+     * Số bữa "bỏ lỡ": thuộc ngày đã qua mà chưa hoàn thành (kể cả bữa bị bỏ qua ở ngày đã qua).
+     * Ngày hôm nay và ngày sau chưa xử lý thì không tính.
+     */
+    private int missedMeals(Long roadmapId, List<NutritionRoadmapMeal> meals) {
+        Set<Long> pastDayIds = pastDayIds(roadmapId);
+        if (pastDayIds.isEmpty()) return 0;
+        return (int) meals.stream()
+                .filter(meal -> pastDayIds.contains(meal.getDayId()))
+                .filter(meal -> !"COMPLETED".equals(meal.getStatus()) && !"CANCELLED".equals(meal.getStatus()))
+                .count();
+    }
+
+    private Set<Long> pastDayIds(Long roadmapId) {
+        return dayRepository.findAllByRoadmapIdOrderByDayIndexAsc(roadmapId).stream()
+                .filter(day -> day.getRoadmapDate().isBefore(LocalDate.now()))
+                .map(NutritionRoadmapDay::getId)
+                .collect(Collectors.toSet());
+    }
+
+    /** Thống kê theo ngày: hoàn thành, chủ động bỏ qua, bỏ lỡ (đã qua), chưa xử lý. */
+    private record DayStats(int total, int completed, int skipped, int missed, int pending) {}
+
+    private DayStats dayStats(List<NutritionRoadmapDay> days, Map<Long, List<NutritionRoadmapMeal>> mealsByDay) {
+        int completed = 0, skipped = 0, missed = 0, pending = 0;
+        for (NutritionRoadmapDay day : days) {
+            String status = computeDayStatus(day, mealsByDay.getOrDefault(day.getId(), List.of()));
+            switch (status) {
+                case "COMPLETED", "PARTIALLY_COMPLETED" -> completed++;
+                case "SKIPPED" -> skipped++;
+                case "MISSED" -> missed++;
+                default -> pending++;
+            }
+        }
+        return new DayStats(days.size(), completed, skipped, missed, pending);
+    }
+
     private void refreshDayStatus(NutritionRoadmapDay day) {
-        if ("SKIPPED".equals(day.getStatus())) return;
         List<NutritionRoadmapMeal> meals = mealRepository.findAllByDayIdOrderByMealTypeAsc(day.getId());
-        long completed = meals.stream().filter(meal -> "COMPLETED".equals(meal.getStatus())).count();
-        long pending = meals.stream().filter(meal -> Set.of("PENDING", "SELECTED").contains(meal.getStatus())).count();
-        String status;
-        if (completed > 0 && pending == 0) status = "COMPLETED";
-        else if (completed > 0) status = "PARTIALLY_COMPLETED";
-        else if (pending == 0 && !meals.isEmpty()) status = "SKIPPED";
-        else if (day.getRoadmapDate().isEqual(LocalDate.now())) status = "IN_PROGRESS";
-        else if (day.getRoadmapDate().isBefore(LocalDate.now())) status = pending == meals.size() ? "MISSED" : "IN_PROGRESS";
-        else status = "UPCOMING";
+        String status = computeDayStatus(day, meals);
         if (!status.equals(day.getStatus())) {
             day.setStatus(status);
             dayRepository.save(day);
         }
+    }
+
+    /**
+     * Trạng thái hiển thị của một ngày. Ngày đã qua mà chưa hoàn thành bữa nào là MISSED ("bỏ lỡ"),
+     * không tự coi là người dùng chủ động bỏ qua (EX-013). Ngày chủ động bỏ qua/đã hoàn thành giữ nguyên.
+     */
+    private static String computeDayStatus(NutritionRoadmapDay day, List<NutritionRoadmapMeal> meals) {
+        if ("SKIPPED".equals(day.getStatus()) || "COMPLETED".equals(day.getStatus())) return day.getStatus();
+        long completed = meals.stream().filter(meal -> "COMPLETED".equals(meal.getStatus())).count();
+        long pending = meals.stream().filter(meal -> Set.of("PENDING", "SELECTED").contains(meal.getStatus())).count();
+        if (completed > 0 && pending == 0) return "COMPLETED";
+        if (completed > 0) return "PARTIALLY_COMPLETED";
+        if (day.getRoadmapDate().isBefore(LocalDate.now())) return "MISSED";
+        if (pending == 0 && !meals.isEmpty()) return "SKIPPED";
+        if (day.getRoadmapDate().isEqual(LocalDate.now())) return "IN_PROGRESS";
+        return "UPCOMING";
     }
 
     private static String shortMealLabel(String mealType) {

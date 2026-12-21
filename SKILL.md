@@ -1,446 +1,134 @@
-# PROMPT: REDESIGN HEALTHASSISTANT MOBILE APP – PREMIUM NUTRITION & HEALTH UI
-
-## 1. ROLE
-
-Bạn là Senior Mobile UI/UX Designer và Senior React Native Engineer, có kinh nghiệm thiết kế các ứng dụng HealthTech, Nutrition Tracking và AI Healthcare đạt tiêu chuẩn sản phẩm thương mại.
-
-Nhiệm vụ của bạn là redesign toàn bộ giao diện ứng dụng **HealthAssistant** theo phong cách Premium iOS Mobile App.
-
-Tôi đã cung cấp hình ảnh tham khảo. Hãy sử dụng hình ảnh đó làm nguồn cảm hứng chính cho toàn bộ hệ thống thiết kế.
-
-**Lưu ý:** Không sao chép máy móc giao diện tham khảo. Hãy phát triển thành một sản phẩm HealthAssistant có bản sắc riêng, hiện đại và chuyên nghiệp hơn.
-
-## 2. OBJECTIVE
-
-Xây dựng giao diện HealthAssistant với định hướng:
-
-- Premium Mobile UI.
-- Minimalist & Elegant.
-- Health & Nutrition Tracking.
-- AI Personalized Healthcare.
-- Soft Pastel Color Palette.
-- iOS-inspired User Experience.
-
-Ứng dụng phải mang cảm giác của một sản phẩm thực tế có thể phát hành trên App Store, không giống giao diện đồ án sinh viên hoặc template UI có sẵn.
-
-## 3. DESIGN SYSTEM
-
-### Color Palette
-
-Sử dụng bảng màu thống nhất:
-
-| Token | Color | Usage |
-|---|---|---|
-| Primary | #9E2459 | Button, active tab, progress |
-| Background | #F3EFF4 | Main background |
-| Surface | #FFFFFF | Cards |
-| Secondary | #E9DCE5 | Secondary surfaces |
-| AI Accent | #7C3AED | AI features |
-| Text Primary | #17151A | Main text |
-| Text Secondary | #817A83 | Secondary text |
-| Success | #39A56A | Positive status |
-| Warning | #E9A23B | Warning |
-
-### UI Guidelines
-
-- Card border radius: 20–28px.
-- Button border radius: 16–24px.
-- Input border radius: 16px.
-- Padding: 16–20px.
-- Card spacing: 12–16px.
-- Sử dụng soft shadows, không lạm dụng shadow.
-- Typography: Inter hoặc SF Pro.
-- Icon: Lucide React Native.
-- Sử dụng ảnh thực tế cho món ăn, thực phẩm và bài tập.
-- Không sử dụng quá nhiều gradient.
-- Không sử dụng quá nhiều màu sắc trong cùng một màn hình.
-- Không sử dụng emoji làm icon chính.
-- Tôn trọng safe area của iPhone và Android.
-
-## 4. MAIN NAVIGATION
-
-Thiết kế Bottom Navigation gồm 5 tab:
-
-1. Home
-2. Nutrition
-3. AI Coach
-4. Plans
-5. Profile
-
-Yêu cầu:
-- Navigation cố định phía dưới.
-- Active tab sử dụng màu Primary.
-- Icon và label đồng bộ.
-- Có animation chuyển tab nhẹ nhàng.
-- Không che nội dung màn hình.
-- Tab AI Coach có thể được nhấn mạnh bằng thiết kế riêng nhưng vẫn phải hài hòa.
-
-## 5. SCREEN REQUIREMENTS
-
-### SCREEN 01: HOME DASHBOARD
-
-Đây là màn hình quan trọng nhất.
-
-Thiết kế bố cục:
-
-**Header**
-- Greeting: Good morning / Good afternoon.
-- Tên người dùng.
-- Avatar.
-- Notification icon.
-- Ngày hiện tại.
-
-**Daily Health Overview**
-- Health Score.
-- Calories consumed.
-- Calories remaining.
-- Daily target.
-- Circular progress chart.
-
-**Nutrition Summary**
-- Protein.
-- Carbohydrates.
-- Fat.
-- Hiển thị tiến độ theo progress bar.
-
-**Today's Meals**
-- Breakfast.
-- Lunch.
-- Dinner.
-- Snacks.
-- Ảnh món ăn.
-- Calories.
-- Nút thêm thực phẩm.
-
-**AI Health Recommendation**
-- Card nổi bật.
-- AI đưa ra đề xuất sức khỏe.
-- Nội dung ngắn gọn, dễ hiểu.
-- Button View Recommendation.
-
-**Daily Activity**
-- Steps.
-- Water intake.
-- Sleep.
-- Workout.
-
-Không nhồi nhét tất cả thông tin. Phải có hierarchy rõ ràng và khoảng trắng hợp lý.
-
-### SCREEN 02: NUTRITION
-
-Thiết kế màn hình quản lý dinh dưỡng.
-
-Bao gồm:
-
-- Daily calorie consumption.
-- Protein / Carbs / Fat.
-- Meal breakdown.
-- Food diary.
-- Search food.
-- Add food.
-- Food details.
-
-Food Detail cần có:
-- Ảnh thực phẩm lớn.
-- Tên món ăn.
-- Calories.
-- Protein.
-- Carbs.
-- Fat.
-- Ingredients.
-- Serving size.
-- Add to meal button.
-
-Có thể tham khảo cách trình bày trong hình ảnh mẫu: ảnh thực phẩm lớn, danh sách thành phần và card trắng bo góc.
-
-### SCREEN 03: AI HEALTH COACH
-
-Đây là tính năng AI cốt lõi.
-
-Thiết kế giao diện chatbot hiện đại.
-
-Bao gồm:
-
-- AI avatar.
-- Welcome message.
-- Chat history.
-- Message input.
-- Quick suggestions.
-- Loading animation.
-- Typing indicator.
-
-Quick suggestions:
-- Analyze my health.
-- Create a meal plan.
-- Recommend a workout.
-- Improve my sleep.
-- Check my nutrition.
-
-AI Chat cần có khả năng hiển thị:
-- Text response.
-- Nutrition recommendation cards.
-- Workout recommendation cards.
-- Health warning cards.
-- Suggested actions.
-
-Thiết kế AI có bản sắc riêng với màu tím #7C3AED, nhưng vẫn đồng bộ với màu Primary.
-
-### SCREEN 04: HEALTH PLANS / JOURNEY
-
-Thiết kế màn hình quản lý hành trình sức khỏe cá nhân.
-
-Bao gồm:
-
-- Current health goal.
-- Journey progress.
-- Weekly overview.
-- Daily activities.
-- Meal plan.
-- Workout plan.
-- Completed tasks.
-- Upcoming tasks.
-
-Hỗ trợ hành trình:
-- Weight Loss.
-- Weight Gain.
-- Maintain Weight.
-- Improve Fitness.
-- Healthy Lifestyle.
-
-Thiết kế timeline theo ngày:
-- Day 1.
-- Day 2.
-- Day 3.
-- ...
-- Day 7.
-
-Mỗi ngày có:
-- Nutrition tasks.
-- Workout tasks.
-- Health activities.
-- AI recommendations.
-
-### SCREEN 05: PROFILE
-
-Thiết kế hồ sơ người dùng.
-
-Bao gồm:
-
-**Personal Information**
-- Full name.
-- Date of birth.
-- Gender.
-- Height.
-- Weight.
-
-**Health Information**
-- BMI.
-- Health goals.
-- Activity level.
-- Medical history.
-- Allergies.
-- Dietary preferences.
-
-**Settings**
-- Notification.
-- Language.
-- Theme.
-- Privacy.
-- Account settings.
-- Logout.
-
-Không được hiển thị thông tin nhạy cảm một cách không cần thiết.
-
-## 6. ADDITIONAL SCREENS
-
-Nếu dự án hiện tại đã có các màn hình sau, hãy redesign đồng bộ:
-
-- Login.
-- Register.
-- Onboarding.
-- Health Profile Setup.
-- Health Assessment.
-- Meal Details.
-- Workout Details.
-- Notification Center.
-- Weekly Health Report.
-- AI Recommendation Details.
-
-## 7. INTERACTION & ANIMATION
-
-Giao diện không được chỉ là ảnh tĩnh.
-
-Triển khai:
-- Smooth screen transitions.
-- Card press animation.
-- Button feedback.
-- Circular progress animation.
-- Skeleton loading.
-- Empty states.
-- Error states.
-- Pull to refresh.
-- Modal / Bottom Sheet.
-- Form validation.
-
-Các animation phải nhẹ nhàng, không gây giật lag.
-
-## 8. TECHNICAL REQUIREMENTS
-
-Trước khi code:
-
-1. Đọc toàn bộ cấu trúc dự án hiện tại.
-2. Xác định React Native và Expo version.
-3. Kiểm tra Expo Router hoặc React Navigation đang sử dụng.
-4. Kiểm tra các thư viện UI hiện tại.
-5. Kiểm tra cấu trúc component.
-6. Kiểm tra API và Zustand stores.
-7. Xác định các màn hình đang hoạt động.
-
-Không tự ý thay đổi kiến trúc backend.
-
-### Coding Requirements
-
-- TypeScript.
-- Functional Components.
-- Reusable Components.
-- Custom Hooks.
-- Clean Code.
-- Separation of Concerns.
-- Responsive Layout.
-- Safe Area Support.
-- Maintainable Folder Structure.
-
-Ưu tiên sử dụng các thư viện phù hợp với Expo hiện tại.
-
-Không cài đặt thư viện trùng chức năng nếu dự án đã có thư viện tương đương.
-
-## 9. COMPONENT ARCHITECTURE
-
-Tổ chức component có khả năng tái sử dụng.
-
-Ví dụ:
-
-components/
-- common/
-  - AppHeader
-  - AppButton
-  - AppCard
-  - AppInput
-  - Avatar
-  - ProgressBar
-  - CircularProgress
-  - BottomSheet
-- home/
-  - HealthScoreCard
-  - CalorieSummary
-  - NutritionProgress
-  - MealCard
-  - ActivityCard
-  - AIRecommendationCard
-- nutrition/
-  - FoodCard
-  - FoodDetail
-  - MacroNutrients
-  - MealSection
-- ai/
-  - ChatMessage
-  - ChatInput
-  - SuggestionCard
-- journey/
-  - JourneyTimeline
-  - JourneyDayCard
-  - TaskCard
-
-Đây là cấu trúc gợi ý. Hãy điều chỉnh theo kiến trúc thực tế hiện tại.
-
-## 10. IMPORTANT RULES
-
-TUYỆT ĐỐI KHÔNG:
-
-- Xóa chức năng đang hoạt động.
-- Xóa API integrations.
-- Thay đổi backend contract.
-- Thay đổi authentication flow.
-- Thay đổi logic nghiệp vụ chỉ để phù hợp UI.
-- Tạo dữ liệu giả rồi sử dụng thay cho API thật trong production.
-- Viết toàn bộ ứng dụng trong một file.
-- Tạo các component không có khả năng tái sử dụng.
-- Sử dụng hình ảnh placeholder thiếu chuyên nghiệp.
-- Bỏ qua loading, error và empty states.
-
-Nếu API chưa có, chỉ sử dụng mock data ở development/demo và tách biệt rõ ràng với dữ liệu production.
-
-## 11. EXECUTION PLAN
-
-Thực hiện theo từng giai đoạn:
-
-**Phase 1 – Project Analysis**
-- Phân tích cấu trúc dự án.
-- Kiểm tra màn hình hiện tại.
-- Xác định các chức năng đang hoạt động.
-- Đề xuất cấu trúc UI mới.
-
-**Phase 2 – Design System**
-- Xây dựng color tokens.
-- Typography.
-- Spacing.
-- Border radius.
-- Shadow.
-- Shared components.
-
-**Phase 3 – Core Screens**
-Ưu tiên triển khai:
-1. Home.
-2. Nutrition.
-3. AI Coach.
-4. Plans.
-5. Profile.
-
-**Phase 4 – Additional Screens**
-- Onboarding.
-- Health Assessment.
-- Food Details.
-- Workout Details.
-- Reports.
-
-**Phase 5 – Integration**
-- Kết nối API hiện tại.
-- Giữ nguyên Zustand stores.
-- Kiểm tra dữ liệu.
-- Xử lý loading/error.
-
-**Phase 6 – Testing**
-- Kiểm tra navigation.
-- Kiểm tra các button.
-- Kiểm tra form.
-- Kiểm tra responsive.
-- Kiểm tra iOS và Android.
-- Xử lý lỗi UI.
-- Đảm bảo không có màn hình bị vỡ layout.
-
-## 12. FINAL EXPECTATION
-
-Tôi muốn nhận được một ứng dụng HealthAssistant có chất lượng giao diện tương đương một ứng dụng Health & Nutrition thương mại.
-
-Ưu tiên cao nhất:
-
-1. UI đẹp và nhất quán.
-2. UX trực quan, dễ sử dụng.
-3. Hình ảnh thực phẩm chất lượng cao.
-4. Card layout hiện đại.
-5. Animation mượt.
-6. Component architecture rõ ràng.
-7. Không làm hỏng nghiệp vụ hiện tại.
-
-Hãy bắt đầu bằng việc phân tích dự án, sau đó triển khai trực tiếp vào source code.
-
-Không chỉ đưa ra hướng dẫn hoặc ví dụ minh họa. Hãy thực sự chỉnh sửa code và hoàn thành từng màn hình.
-
-Sau khi hoàn thành, hãy báo cáo:
-- Các màn hình đã triển khai.
-- Các component đã tạo.
-- Các file đã thay đổi.
-- Các thư viện đã cài đặt.
-- Các chức năng đã kết nối API.
-- Những phần còn thiếu hoặc cần xử lý.
-- Kết quả kiểm tra iOS và Android.
+# NÂNG CẤP WORKOUT ENGINE – PHÂN BỔ THỜI GIAN, CƯỜNG ĐỘ, QUÃNG ĐƯỜNG VÀ THỜI GIAN NGHỈ
+
+Hãy kiểm tra và hoàn thiện cơ chế AI tạo kế hoạch tập luyện cho tất cả môn thể thao.
+
+## 1. Phân bổ thời gian theo %
+
+- Tổng thời gian người dùng lựa chọn tương ứng 100%.
+- AI tự xác định tỷ lệ khởi động, vận động chính, nghỉ/phục hồi và thả lỏng theo từng môn.
+- Tính thời lượng thực tế từ tỷ lệ phần trăm.
+- Không hard-code số phút theo các mốc thời gian.
+- Cho phép điều chỉnh tỷ lệ dựa trên mục tiêu, thể trạng và trình độ.
+
+## 2. Bắt buộc sinh thông số vận động cụ thể
+
+Mỗi hoạt động phải có thông số thực hiện tương ứng với đặc thù môn thể thao.
+
+**Gym:**
+- Tên bài tập, nhóm cơ.
+- Số hiệp (Sets).
+- Số lần lặp (Reps).
+- Thời gian thực hiện mỗi hiệp.
+- Thời gian nghỉ giữa hiệp (Rest).
+- Mức tạ phù hợp nếu đủ dữ liệu.
+- Thời gian chuyển bài.
+
+**Chạy bộ:**
+- Quãng đường mục tiêu (km).
+- Pace mục tiêu.
+- Tốc độ dự kiến.
+- Thời gian chạy.
+- Số chặng chạy.
+- Quãng đường hoặc thời gian mỗi chặng.
+- Thời gian đi bộ phục hồi giữa các chặng.
+
+**Đi bộ:**
+- Quãng đường mục tiêu.
+- Số bước mục tiêu.
+- Tốc độ đi bộ.
+- Thời gian vận động.
+- Thời gian nghỉ nếu cần.
+
+**Bơi:**
+- Tổng quãng đường.
+- Số lượt bơi.
+- Quãng đường mỗi lượt.
+- Kiểu bơi.
+- Thời gian mỗi lượt.
+- Thời gian nghỉ giữa lượt.
+
+**Đạp xe:**
+- Quãng đường mục tiêu.
+- Tốc độ trung bình dự kiến.
+- Số chặng.
+- Thời gian mỗi chặng.
+- Cường độ vận động.
+- Thời gian phục hồi.
+
+**Các môn thể thao khác:**
+Tự xác định thông số phù hợp như số hiệp, số vòng, thời gian mỗi hiệp, số lần thực hiện, cự ly, thời gian nghỉ giữa hiệp hoặc vòng.
+
+## 3. Quy tắc nghỉ và phục hồi
+
+AI phải xác định cụ thể:
+- Được nghỉ bao nhiêu giây/phút giữa các hiệp.
+- Nghỉ bao lâu giữa các lượt hoặc vòng.
+- Có cần phục hồi chủ động hay nghỉ hoàn toàn.
+- Khi nào chuyển sang bài tập tiếp theo.
+
+Không áp dụng thời gian nghỉ cố định cho mọi bài tập hoặc môn thể thao.
+
+Thời gian nghỉ phải phù hợp với cường độ, mục tiêu và khả năng phục hồi.
+
+## 4. Tính toán và kiểm soát thời gian
+
+- Tổng thời gian các thành phần phải được kiểm soát.
+- Thời gian nghỉ giữa hiệp phải được tính vào thời gian bài tập.
+- Không cộng trùng thời gian nghỉ.
+- Thời gian thực hiện phải phù hợp với số lần lặp và cự ly.
+- Quãng đường phải phù hợp với tốc độ và thời lượng vận động.
+- Nếu không thể đạt đồng thời thời gian và quãng đường mục tiêu, AI phải điều chỉnh mục tiêu và giải thích rõ, không tạo số liệu thiếu thực tế.
+
+## 5. Cá nhân hóa và an toàn
+
+Dựa vào:
+- Mục tiêu tập luyện.
+- Thể trạng.
+- Trình độ.
+- Lịch sử tập luyện nếu có.
+- Khả năng vận động.
+- Dụng cụ và điều kiện tập luyện.
+
+Không tăng số hiệp, quãng đường hoặc cường độ chỉ vì người dùng có nhiều thời gian hơn.
+
+Không ép người dùng phải vận động liên tục toàn bộ thời gian đăng ký nếu cần thời gian phục hồi hoặc thời lượng đó không phù hợp.
+
+## 6. Giao diện
+
+Mỗi hoạt động hiển thị rõ:
+- Tên hoạt động.
+- Thời lượng.
+- Số hiệp/lượt/vòng.
+- Số lần hoặc quãng đường.
+- Thời gian thực hiện.
+- Thời gian nghỉ cụ thể.
+- Mục tiêu hoàn thành.
+
+Người dùng phải hiểu chính xác cần tập gì, tập bao lâu, nghỉ bao lâu và đạt kết quả như thế nào.
+
+Giữ nguyên cơ chế xác nhận kết quả chạy bộ/đi bộ hiện có, bao gồm liên kết ứng dụng bên ngoài, tải ảnh kết quả và khu vực theo dõi GPS.
+
+## 7. Yêu cầu kỹ thuật
+
+- Kiểm tra kiến trúc hiện tại trước khi sửa.
+- Tái sử dụng Workout Engine hiện có.
+- Phân tách chiến lược tính toán theo từng môn thể thao.
+- Không hard-code lịch tập theo số phút.
+- Đồng bộ Backend, Database, API và Frontend nếu cần.
+- Không dùng mock data.
+- Không chỉ sửa UI.
+- Không refactor lan rộng.
+
+## 8. Kiểm thử
+
+Kiểm thử nhiều thời lượng như 30, 45, 60, 90, 120 phút và nhiều môn thể thao.
+
+Kiểm tra tính chính xác của:
+- Tỷ lệ phân bổ.
+- Tổng thời gian.
+- Thời gian nghỉ.
+- Số hiệp và số lần lặp.
+- Quãng đường và tốc độ.
+- Khả năng hoàn thành thực tế.
+
+KẾT QUẢ: AI phải tạo được kế hoạch thể thao chi tiết, định lượng và khả thi. Mọi hoạt động đều phải có thông số vận động và nghỉ phù hợp, thay vì chỉ trả về danh sách bài tập hoặc thời lượng ước lượng chung.

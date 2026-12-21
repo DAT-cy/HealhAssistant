@@ -33,6 +33,32 @@ public class RoadmapPreview {
     @Column(name = "schedule_json", columnDefinition = "LONGTEXT")
     private String scheduleJson;
 
+    /** Lịch tập chi tiết AI sinh cho từng ngày đã đăng ký (JSON List<RoadmapDayDetail>). */
+    @Lob
+    @Column(name = "day_details_json", columnDefinition = "LONGTEXT")
+    private String dayDetailsJson;
+
+    /** Phương án (0-2) mà dayDetailsJson được sinh cho; đổi phương án là phải sinh lại. */
+    @Column(name = "day_details_option_index")
+    private Integer dayDetailsOptionIndex;
+
+    /** Đánh giá tình trạng cơ thể (từ bước quét tư thế) dùng làm ngữ cảnh cho AI. */
+    @Lob
+    @Column(name = "posture_summary", columnDefinition = "TEXT")
+    private String postureSummary;
+
+    /** Chế độ dinh dưỡng đã chọn ở bước 4 (text đã tóm tắt) để dùng lại khi kích hoạt. */
+    @Column(name = "nutrition_plan", length = 500)
+    private String nutritionPlan;
+
+    /** Các ngày áp dụng dinh dưỡng (JSON List<String> yyyy-mm-dd). */
+    @Column(name = "nutrition_dates_json", columnDefinition = "TEXT")
+    private String nutritionDatesJson;
+
+    /** Giờ 3 bữa của từng ngày ăn (JSON List<NutritionMealTime>). */
+    @Column(name = "nutrition_meal_times_json", columnDefinition = "TEXT")
+    private String nutritionMealTimesJson;
+
     @Column(name = "expires_at", nullable = false)
     private Instant expiresAt;
 

@@ -1,11 +1,14 @@
 import { Ionicons } from '@expo/vector-icons';
 import React, { useState } from 'react';
-import { ActivityIndicator, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 import type { DoctorReviewRequest } from '@/api/services/doctor.service';
 import Card from '@/components/ui/Card';
+import ChatLauncher from '@/components/ui/ChatLauncher';
+import ReviewChatModal from '@/components/ui/ReviewChatModal';
 import { Pressable } from '@/components/ui/Pressable';
-import { colors, palette } from '@/theme/tokens';
-import { isOpenReview, pickUserRequest, revisionStalled, userReviewView } from '@/utils/doctorReview';
+import { colors } from '@/theme/tokens';
+import { useRequestChatUnread } from '@/stores/reviewChat';
+import { isOpenReview, mergeChatMessages, pickUserRequest, revisionStalled, userReviewView } from '@/utils/doctorReview';
 
 const TONES = {
   info: { color: colors.primary, bg: colors.primarySoft, icon: 'time-outline' },
@@ -39,21 +42,20 @@ interface Props {
 }
 
 export default function DoctorRequestStatusCard({ requests, onReply, replying = false, onOpenApproved, onOpenDetail, onRetryRevision, retryingRevision = false }: Props) {
-  const [reply, setReply] = useState('');
   const request = pickUserRequest(requests);
+  const [chatOpen, setChatOpen] = useState(false);
+  // Dấu đỏ realtime trên nút mở chat khi bác sĩ vừa nhắn.
+  const chatUnread = useRequestChatUnread(request?.id ?? 0);
   if (!request) return null;
   const stalled = revisionStalled(request) && !!onRetryRevision;
-  const baseView = userReviewView(request.status, request.appliedAt, request.previousRequestId);
+  const baseView = userReviewView(request.status, request.appliedAt, request.previousRequestId, request.revisionStartedAt);
   const view = stalled ? { ...baseView, message: 'AI chưa điều chỉnh xong phương án theo góp ý của bác sĩ (có thể do hệ thống AI đang bận). Bấm "Thử lại" để AI tính lại.' } : baseView;
   const canReply = request.status === 'NEED_MORE_INFO' && !!onReply;
+  // Hội thoại bổ sung thông tin chỉ là của yêu cầu hiện tại: gộp các lượt cũ + tin nhắn chat thành một luồng.
+  const chatMessages = mergeChatMessages(request);
   const canApply = request.status === 'COMPLETED' && !request.appliedAt && !!request.aiPlan?.length && !!onOpenApproved;
   // Phương án AI luôn xem được, kể cả khi bác sĩ chưa duyệt.
   const canViewDetail = !!request.aiPlan?.length && !!onOpenDetail;
-  const submitReply = async () => {
-    const message = reply.trim();
-    if (!message || !onReply) return;
-    try { await onReply(request.id, message); setReply(''); } catch { /* lỗi đã được báo ở nơi gọi */ }
-  };
   const tone = TONES[view.tone];
   const finishedAt = isOpenReview(request.status) ? null : formatDate(request.completedAt);
   const history = (requests?.length ?? 0) - 1;
@@ -68,30 +70,24 @@ export default function DoctorRequestStatusCard({ requests, onReply, replying = 
         </View>
       </View>
       {view.message ? <Text style={styles.message}>{view.message}</Text> : null}
-      {request.doctorNote ? (
-        <View style={styles.note}>
-          <Text style={styles.noteLabel}>Nhận xét của bác sĩ</Text>
-          <Text style={styles.noteText}>{request.doctorNote}</Text>
-        </View>
-      ) : null}
-      {request.userReply ? <Text style={styles.meta}>Bạn đã bổ sung: {request.userReply.replace(/^\[[^\]]*\]\s*/gm, '')}</Text> : null}
-      {canReply ? (
-        <View style={styles.replyBox}>
-          <TextInput
-            testID="doctor-reply-input"
-            value={reply}
-            onChangeText={setReply}
-            placeholder="Trả lời bác sĩ (thuốc đang dùng, triệu chứng, chỉ số…)"
-            placeholderTextColor={colors.textSecondary}
-            multiline
-            maxLength={3000}
-            style={styles.replyInput}
+      {chatMessages.length || canReply || chatUnread > 0 ? (
+        <>
+          <ChatLauncher
+            onPress={() => setChatOpen(true)}
+            unread={chatUnread}
+            testID="open-user-chat"
+            subtitle={canReply ? 'Bác sĩ đang chờ bạn trả lời' : undefined}
           />
-          <Pressable testID="doctor-reply-send" onPress={submitReply} disabled={replying || !reply.trim()} accessibilityRole="button"
-            style={[styles.replyButton, (replying || !reply.trim()) && styles.dim]}>
-            {replying ? <ActivityIndicator color="#FFFFFF" /> : <Text style={styles.replyButtonText}>Gửi bác sĩ</Text>}
-          </Pressable>
-        </View>
+          <ReviewChatModal
+            request={chatOpen ? request : null}
+            visible={chatOpen}
+            onClose={() => setChatOpen(false)}
+            viewer="USER"
+            sending={replying}
+            canSend={canReply}
+            onSend={(content) => { void onReply!(request.id, content); }}
+          />
+        </>
       ) : null}
       {stalled ? (
         <Pressable testID="retry-revision" onPress={() => onRetryRevision!(request.id)} disabled={retryingRevision} accessibilityRole="button" style={[styles.replyButton, retryingRevision && styles.dim]}>
@@ -126,8 +122,6 @@ const styles = StyleSheet.create({
   note: { gap: 3, padding: 10, borderRadius: 10, backgroundColor: colors.surfaceRaised },
   noteLabel: { color: colors.textSecondary, fontSize: 10, fontWeight: '800', letterSpacing: 0.4 },
   noteText: { color: colors.textPrimary, fontSize: 13, lineHeight: 19 },
-  replyBox: { gap: 8 },
-  replyInput: { minHeight: 70, padding: 10, borderRadius: 10, borderWidth: 1, borderColor: colors.border, color: colors.textPrimary, fontSize: 13, textAlignVertical: 'top' },
   replyButton: { alignItems: 'center', justifyContent: 'center', height: 40, borderRadius: 10, backgroundColor: colors.primary },
   replyButtonText: { color: '#FFFFFF', fontSize: 13, fontWeight: '800' },
   secondaryButton: { backgroundColor: colors.primarySoft },

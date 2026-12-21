@@ -1,4 +1,5 @@
 import type { DoctorReviewRequest, RiskSeverity } from '@/api/services/doctor.service';
+import type { ReviewMessage } from '@/api/types';
 import { palette } from '@/theme/tokens';
 
 /** Thao tác bác sĩ gửi lên `POST /doctor/reviews/{id}/decision`. */
@@ -27,6 +28,14 @@ export function canStart(request: Pick<DoctorReviewRequest, 'status'>) {
   return ['ASSIGNED', 'PENDING_ASSIGNMENT'].includes(request.status);
 }
 
+/**
+ * Yêu cầu đã được bác sĩ duyệt và phương án người dùng chọn lúc gửi đã được lưu:
+ * kích hoạt thẳng đúng phương án đó, không bắt người dùng chọn lại.
+ */
+export function canActivateApproved(request: Pick<DoctorReviewRequest, 'status' | 'appliedAt' | 'selectedOptionIndex' | 'aiPlan'>) {
+  return request.status === 'COMPLETED' && !request.appliedAt && request.selectedOptionIndex != null && !!request.aiPlan?.length;
+}
+
 /** Nhãn trạng thái cho bác sĩ. */
 export function doctorStatusLabel(status: string) {
   switch (status) {
@@ -35,6 +44,7 @@ export function doctorStatusLabel(status: string) {
     case 'IN_REVIEW': return 'Đang kiểm tra';
     case 'NEED_MORE_INFO': return 'Chờ người dùng bổ sung';
     case 'REVISION_REQUESTED': return 'Đã yêu cầu sửa';
+    case 'POLICY_CHANGED': return 'Tự đóng (chính sách đổi)';
     case 'COMPLETED': return 'Đã duyệt';
     case 'REJECTED': return 'Đã từ chối';
     case 'REFERRED': return 'Chuyển cơ sở y tế';
@@ -43,17 +53,26 @@ export function doctorStatusLabel(status: string) {
 }
 
 /** Nội dung hiển thị cho người dùng theo trạng thái yêu cầu bác sĩ. */
-export function userReviewView(status: string, appliedAt?: string | null, previousRequestId?: number | null): { title: string; message: string; tone: 'info' | 'warning' | 'success' | 'danger' } {
+export function userReviewView(status: string, appliedAt?: string | null, previousRequestId?: number | null, revisionStartedAt?: string | null): { title: string; message: string; tone: 'info' | 'warning' | 'success' | 'danger' } {
   // Phiên bản AI đã điều chỉnh theo góp ý, đang chờ bác sĩ xem lại.
   if (previousRequestId != null && ['PENDING_ASSIGNMENT', 'ASSIGNED', 'IN_REVIEW'].includes(status)) {
     return { title: 'Bác sĩ đang xem lại phương án đã điều chỉnh', message: `AI đã điều chỉnh theo góp ý của bác sĩ (từ yêu cầu #${previousRequestId}). Vui lòng chờ bác sĩ duyệt lại.`, tone: 'info' };
+  }
+  if (status === 'REVISION_REQUESTED') {
+    // AI vừa bắt đầu điều chỉnh thì báo đang chạy; quá hạn thì hướng dẫn người dùng bấm Thử lại.
+    const started = revisionStartedAt ? Date.parse(revisionStartedAt) : NaN;
+    // Chưa có mốc bắt đầu (vừa yêu cầu sửa) coi như đang chờ; có mốc thì chỉ chờ trong khoảng hạn.
+    const waiting = !Number.isFinite(started) || Date.now() - started < REVISION_STALE_MS;
+    return waiting
+      ? { title: 'AI đang điều chỉnh lộ trình', message: 'AI đang tính lại phương án theo góp ý của bác sĩ. Bạn không cần làm gì thêm, vui lòng chờ trong giây lát.', tone: 'warning' }
+      : { title: 'Bác sĩ yêu cầu sửa lộ trình', message: 'AI chưa điều chỉnh được phương án (có thể do hệ thống AI đang bận). Bạn có thể bấm "Thử lại" để AI tính lại.', tone: 'warning' };
   }
   switch (status) {
     case 'PENDING_ASSIGNMENT': return { title: 'Đang chờ phân công bác sĩ', message: 'Lộ trình của bạn cần bác sĩ kiểm tra trước khi bắt đầu.', tone: 'info' };
     case 'ASSIGNED': return { title: 'Đã phân công bác sĩ', message: 'Bác sĩ sẽ sớm xem lộ trình của bạn.', tone: 'info' };
     case 'IN_REVIEW': return { title: 'Bác sĩ đang kiểm tra', message: 'Vui lòng chờ kết quả, chưa nên bắt đầu lộ trình.', tone: 'info' };
     case 'NEED_MORE_INFO': return { title: 'Bác sĩ cần thêm thông tin', message: 'Hãy trả lời bác sĩ ở ô bên dưới, yêu cầu sẽ quay lại cho bác sĩ xem tiếp.', tone: 'warning' };
-    case 'REVISION_REQUESTED': return { title: 'Bác sĩ yêu cầu sửa lộ trình', message: 'AI đang tự điều chỉnh phương án theo góp ý của bác sĩ và gửi lại để bác sĩ duyệt. Bạn không cần làm gì thêm.', tone: 'warning' };
+    case 'POLICY_CHANGED': return { title: 'Không cần bác sĩ duyệt nữa', message: 'Chính sách y tế đã cập nhật nên yêu cầu này được đóng. Bạn có thể tạo lộ trình mới ngay.', tone: 'info' };
     case 'COMPLETED': return appliedAt
       ? { title: 'Bác sĩ đã duyệt lộ trình', message: 'Phương án đã duyệt đang được áp dụng.', tone: 'success' }
       : { title: 'Bác sĩ đã duyệt lộ trình', message: 'Chọn một trong các phương án bác sĩ đã duyệt để bắt đầu.', tone: 'success' };
@@ -65,6 +84,42 @@ export function userReviewView(status: string, appliedAt?: string | null, previo
 
 export const SEVERITY_LABELS: Record<RiskSeverity, string> = { LOW: 'Thấp', MODERATE: 'Trung bình', HIGH: 'Cao', CRITICAL: 'Khẩn cấp' };
 export const SEVERITY_COLORS: Record<RiskSeverity, string> = { LOW: palette.success, MODERATE: palette.warning, HIGH: '#F97316', CRITICAL: palette.danger };
+
+/**
+ * Dữ liệu cũ có thể lưu mức độ không còn dùng (vd MEDIUM, SEVERE) hoặc chữ thường.
+ * Quy về bộ LOW/MODERATE/HIGH/CRITICAL để nhãn và màu luôn thống nhất một ngôn ngữ.
+ */
+const SEVERITY_ALIASES: Record<string, RiskSeverity> = {
+  MEDIUM: 'MODERATE', NORMAL: 'MODERATE', MODERATE_RISK: 'MODERATE',
+  SEVERE: 'HIGH', URGENT: 'CRITICAL', EXTREME: 'CRITICAL',
+};
+
+export function severityKey(value: string | null | undefined): RiskSeverity | null {
+  if (!value) return null;
+  const normalized = value.trim().toUpperCase();
+  const canonical = (Object.keys(SEVERITY_LABELS) as RiskSeverity[]).find((key) => key === normalized);
+  if (canonical) return canonical;
+  return SEVERITY_ALIASES[normalized] ?? null;
+}
+
+/** Nhãn tiếng Việt cho mức độ; giá trị lạ giữ nguyên chữ gốc thay vì để trống. */
+export function severityLabel(value: string | null | undefined): string {
+  const key = severityKey(value);
+  if (key) return SEVERITY_LABELS[key];
+  const raw = value?.trim();
+  return raw ? raw : 'Chưa rõ';
+}
+
+/** Tông màu hiển thị theo mức độ (khớp bảng UiTone của AdminUI). */
+export function severityTone(value: string | null | undefined): 'success' | 'warning' | 'error' | 'muted' {
+  switch (severityKey(value)) {
+    case 'LOW': return 'muted';
+    case 'MODERATE': return 'warning';
+    case 'HIGH':
+    case 'CRITICAL': return 'error';
+    default: return 'muted';
+  }
+}
 
 /** Chọn yêu cầu nên hiển thị cho người dùng: ưu tiên yêu cầu đang mở, nếu không thì yêu cầu mới nhất. */
 export function pickUserRequest<T extends Pick<DoctorReviewRequest, 'status' | 'createdAt'>>(requests: T[] | undefined): T | null {
@@ -132,4 +187,23 @@ export function prettyProfileText(text: string) {
 /** AI hay tự ghi "Tuần 1: …" trong nội dung → bỏ để không hiện "Tuần 1: Tuần 1: …". */
 export function stripWeekPrefix(text: string) {
   return text.replace(/^\s*Tuần\s*\d+\s*[:.\-–]\s*/i, '');
+}
+
+
+/**
+ * G?p m?i lu?t trao d?i c?a m?t y�u c?u v�o d�ng m?t lu?ng chat:
+ * tin nh?n d� luu + c�c lu?t cu ch? c�n n?m ? doctorNote / userReply (d? li?u tru?c khi c� chat).
+ * D�ng chung cho m�n b�c si v� m�n ngu?i d�ng d? kh�ng hi?n tr�ng n?i dung hai l?n.
+ */
+export function mergeChatMessages(request: Pick<DoctorReviewRequest, 'id' | 'messages' | 'doctorNote' | 'userReply' | 'createdAt' | 'decidedAt' | 'completedAt'>): ReviewMessage[] {
+  const saved = (request.messages ?? []).filter((item) => item.content?.trim());
+  const note = (request.doctorNote ?? '').trim();
+  const reply = (request.userReply ?? '').replace(/^\[[^\]]*\]\s*/gm, '').trim();
+  const hasNote = saved.some((item) => item.senderRole === 'DOCTOR' && item.content.trim() === note);
+  const hasReply = saved.some((item) => item.senderRole === 'USER' && (item.content.trim() === reply || reply.includes(item.content.trim())));
+  const stamp = request.decidedAt ?? request.completedAt ?? request.createdAt;
+  const legacy: ReviewMessage[] = [];
+  if (note && !hasNote) legacy.push({ id: -1, requestId: request.id, senderRole: 'DOCTOR', senderUserId: null, content: note, createdAt: stamp });
+  if (reply && !hasReply) legacy.push({ id: -2, requestId: request.id, senderRole: 'USER', senderUserId: null, content: reply, createdAt: stamp });
+  return [...legacy, ...saved].sort((a, b) => (a.createdAt ?? '').localeCompare(b.createdAt ?? '') || a.id - b.id);
 }

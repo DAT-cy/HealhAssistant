@@ -1,7 +1,6 @@
 package health_assistant.module.personalassistant.service;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import health_assistant.module.access.service.FeatureAccessService;
 import health_assistant.module.ai.service.GeminiClient;
 import health_assistant.module.knowledge.repository.KnowledgeChunkRepository;
 import health_assistant.module.personalassistant.dto.PersonalChatRequest;
@@ -15,7 +14,6 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.security.access.AccessDeniedException;
 
 import java.util.List;
 import java.util.Optional;
@@ -26,7 +24,6 @@ import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
 class PersonalAssistantServiceTest {
-    @Mock FeatureAccessService featureAccessService;
     @Mock PersonalAssistantProfileRepository profileRepository;
     @Mock PersonalKnowledgeDocumentRepository documentRepository;
     @Mock PersonalKnowledgeChunkRepository personalChunkRepository;
@@ -37,22 +34,20 @@ class PersonalAssistantServiceTest {
     @InjectMocks PersonalAssistantService service;
 
     @Test
-    void personalSettingsProfileIsAvailableWithoutPremium() {
-        // Cài đặt cá nhân là bước bắt buộc trước khi tạo lộ trình → không cần Premium.
+    void personalSettingsProfileIsAvailableToEveryAccount() {
         when(profileRepository.findByUserId(41L)).thenReturn(Optional.empty());
 
         var profile = service.profile(41L);
 
         assertNull(profile.id());
-        verify(featureAccessService, never()).requireFeature(41L, PersonalAssistantService.PREMIUM_FEATURE);
     }
 
     @Test
     void documentLookupIsScopedToAuthenticatedOwner() {
-        // Document CRUD also uses the same owner-scoped repository lookup.
+        // Document CRUD uses the same owner-scoped repository lookup.
         when(documentRepository.findByIdAndUserId(9L, 41L)).thenReturn(Optional.empty());
         PersonalKnowledgeDocumentService documents = new PersonalKnowledgeDocumentService(documentRepository,
-                personalChunkRepository, featureAccessService);
+                personalChunkRepository);
 
         assertThrows(EntityNotFoundException.class, () -> documents.owned(41L, 9L));
         verify(documentRepository).findByIdAndUserId(9L, 41L);

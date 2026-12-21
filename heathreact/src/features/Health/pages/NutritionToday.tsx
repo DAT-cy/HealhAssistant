@@ -1,18 +1,20 @@
 import { Ionicons } from '@expo/vector-icons';
-import React from 'react';
+import React, { useEffect } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
+import { useLocalSearchParams } from 'expo-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import Screen from '@/components/ui/Screen';
 import Card from '@/components/ui/Card';
 import Badge from '@/components/ui/Badge';
 import AppButton from '@/components/ui/AppButton';
+import ProgressBar from '@/components/ui/ProgressBar';
 import SectionHeader from '@/components/ui/SectionHeader';
 import { EmptyState, ErrorState, LoadingState } from '@/components/ui/StateViews';
 import { ApiError } from '@/api/client';
 import { navigationService } from '@/routes';
 import { colors, radius, spacing, typography } from '@/theme/tokens';
 import NutritionMealSlot from '@/features/Health/components/nutrition-roadmap/NutritionMealSlot';
-import { DAY_STATUS_LABELS, nutritionRoadmapService, type DayStatus } from '@/api/services/nutrition-roadmap.service';
+import { DAY_STATUS_LABELS, MEAL_LABELS, nutritionRoadmapService, type DayStatus } from '@/api/services/nutrition-roadmap.service';
 import { notify } from '@/utils/notify';
 
 const DAY_TONE: Record<DayStatus, 'success' | 'warning' | 'primary' | 'neutral'> = {
@@ -26,8 +28,15 @@ const DAY_TONE: Record<DayStatus, 'success' | 'warning' | 'primary' | 'neutral'>
 
 /** "Lộ trình ăn uống hôm nay" (mục 7.1): chỉ lịch ăn ngày hiện tại của roadmap ACTIVE. */
 export default function NutritionTodayPage() {
+  const params = useLocalSearchParams<{ roadmapId?: string }>();
   const queryClient = useQueryClient();
   const todayQuery = useQuery({ queryKey: ['nutrition-roadmap', 'today'], queryFn: nutritionRoadmapService.today, retry: false });
+  const todayData = todayQuery.data;
+
+  useEffect(() => {
+    if (!todayData) return;
+    navigationService.replace('NutritionDay', { roadmapId: params.roadmapId ? Number(params.roadmapId) : todayData.roadmapId, date: todayData.date });
+  }, [todayData, params.roadmapId]);
 
   const refresh = async () => {
     await todayQuery.refetch();
@@ -56,8 +65,38 @@ export default function NutritionTodayPage() {
   const noActiveRoadmap = todayQuery.isError && todayQuery.error instanceof ApiError && todayQuery.error.status === 404;
   const notInRange = todayQuery.isError && todayQuery.error instanceof ApiError && todayQuery.error.status === 400;
 
+  // Tiến độ trong ngày + bữa sắp tới, cùng cách hiển thị với màn "Lịch tập hôm nay".
+  const meals = day?.meals ?? [];
+  const doneMeals = meals.filter((meal) => meal.status === 'COMPLETED').length;
+  const skippedMeals = meals.filter((meal) => meal.status === 'SKIPPED').length;
+  const percent = meals.length ? Math.round((doneMeals * 100) / meals.length) : 0;
+  const nextMeal = meals.find((meal) => meal.status === 'PENDING' || meal.status === 'SELECTED');
+  const nextMealLabel = nextMeal
+    ? `${MEAL_LABELS[nextMeal.mealType]}${nextMeal.selectedName ? ` · ${nextMeal.selectedName}` : ''}`
+    : meals.length ? 'Đã xong các bữa hôm nay' : 'Hôm nay chưa có bữa nào';
+
+  const nextCard = day ? <Card>
+    <View style={styles.nextRow}>
+      <View style={styles.nextIcon}><Ionicons name="nutrition-outline" size={20} color={colors.success} /></View>
+      <View style={{ flex: 1, minWidth: 0 }}>
+        <Text style={styles.nextTitle}>{nextMeal ? 'Tiếp theo' : 'Tiến độ hôm nay'}</Text>
+        <Text style={styles.nextMeta} numberOfLines={1}>{nextMealLabel}</Text>
+      </View>
+      <Text style={styles.percentText}>{percent}%</Text>
+    </View>
+    <View style={{ marginTop: spacing.sm }}><ProgressBar value={percent} color={colors.success} /></View>
+    <Text style={styles.nextHint}>{doneMeals}/{meals.length} bữa hoàn thành{skippedMeals ? ` · ${skippedMeals} bữa bỏ qua` : ''}</Text>
+  </Card> : null;
+
   return (
-    <Screen title="Ăn uống hôm nay" subtitle="Lịch ăn của lộ trình đang áp dụng" showBack activeTab="Nutrition">
+    <Screen
+      title="Ăn uống hôm nay"
+      subtitle="Lịch ăn của lộ trình đang áp dụng"
+      showBack
+      compactHeader
+      sticky={nextCard}
+      activeTab="Nutrition"
+    >
       {todayQuery.isPending ? <LoadingState label="Đang tải lịch ăn hôm nay..." /> : null}
       {todayQuery.isError && !noActiveRoadmap && !notInRange ? (
         <ErrorState message={todayQuery.error instanceof ApiError ? todayQuery.error.message : 'Không tải được lịch ăn hôm nay.'} onRetry={() => void todayQuery.refetch()} />
@@ -107,7 +146,7 @@ export default function NutritionTodayPage() {
             />
           </Card>
 
-          <SectionHeader title="Ba bữa hôm nay" subtitle="Chọn món rồi hoàn thành hoặc bỏ qua từng bữa" />
+          <SectionHeader title="Lịch ăn trong ngày" subtitle="Chọn món rồi hoàn thành hoặc bỏ qua từng bữa" />
           {day.meals.map((meal) => (
             <NutritionMealSlot
               key={meal.id}
@@ -141,6 +180,12 @@ const styles = StyleSheet.create({
   focus: { ...typography.body, color: colors.textPrimary, lineHeight: 21, marginTop: spacing.sm, marginBottom: spacing.md },
   tipRow: { flexDirection: 'row', gap: 8 },
   tipText: { flex: 1, ...typography.caption, color: colors.textSecondary, lineHeight: 18 },
+  nextRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  nextIcon: { width: 42, height: 42, alignItems: 'center', justifyContent: 'center', borderRadius: 21, backgroundColor: colors.successSoft },
+  nextTitle: { ...typography.heading3, color: colors.textPrimary },
+  nextMeta: { marginTop: 2, ...typography.caption, color: colors.textSecondary },
+  nextHint: { marginTop: 6, ...typography.micro, color: colors.textTertiary },
+  percentText: { color: colors.success, fontSize: 22, fontWeight: '800' },
   spacer: { height: 0 },
   chip: { paddingHorizontal: 9, paddingVertical: 4, borderRadius: radius.pill },
 });

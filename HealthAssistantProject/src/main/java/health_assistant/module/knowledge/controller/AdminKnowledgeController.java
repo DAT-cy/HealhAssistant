@@ -75,9 +75,10 @@ public class AdminKnowledgeController {
             @RequestParam(required = false) String licenseName,
             @RequestParam(defaultValue = "false") boolean rightsConfirmed,
             @RequestParam(required = false) String diseaseCode,
+            @RequestParam(required = false) String sportCode,
             @RequestParam(required = false) String module) {
         KnowledgeDocumentResponse document = knowledgeBaseService.upload(file, title, categoryCode, description,
-                documentType, sourceOrganization, sourceUrl, licenseName, rightsConfirmed, diseaseCode, module);
+                documentType, sourceOrganization, sourceUrl, licenseName, rightsConfirmed, diseaseCode, module, sportCode);
         return ResponseEntity.status(StatusCode.CREATED)
                 .body(DefaultRes.res(StatusCode.CREATED, ResponseMessage.CREATED, document));
     }
@@ -127,9 +128,43 @@ public class AdminKnowledgeController {
                 knowledgeBaseService.assignDisease(id, diseaseCode)));
     }
 
+    /** Gắn tài liệu với bộ môn (để AI dùng đúng tài liệu cho từng môn). sportCode rỗng = bỏ gắn; ALL = mọi bộ môn. */
+    @PostMapping("/{id}/sport")
+    public ResponseEntity<DefaultRes<KnowledgeDocumentResponse>> assignSport(
+            @PathVariable Long id,
+            @RequestParam(required = false) String sportCode) {
+        return ResponseEntity.ok(DefaultRes.res(StatusCode.OK, ResponseMessage.UPDATED,
+                knowledgeBaseService.assignSport(id, sportCode)));
+    }
+
     @DeleteMapping("/{id}")
     public ResponseEntity<DefaultRes<Boolean>> archive(@PathVariable Long id) {
         knowledgeBaseService.archive(id);
         return ResponseEntity.ok(DefaultRes.res(StatusCode.OK, ResponseMessage.DELETED, true));
+    }
+
+    /** Xóa vĩnh viễn tài liệu, đoạn trích, lịch sử và file gốc. */
+    @DeleteMapping("/{id}/permanent")
+    public ResponseEntity<DefaultRes<Boolean>> deletePermanently(@PathVariable Long id) {
+        knowledgeBaseService.deletePermanently(id);
+        return ResponseEntity.ok(DefaultRes.res(StatusCode.OK, ResponseMessage.DELETED, true));
+    }
+
+    /** Ngừng sử dụng (active=false) hoặc dùng lại (active=true) tài liệu. */
+    @PostMapping("/{id}/active")
+    public ResponseEntity<DefaultRes<KnowledgeDocumentResponse>> setActive(
+            @PathVariable Long id,
+            @RequestParam(defaultValue = "true") boolean active) {
+        return ResponseEntity.ok(DefaultRes.res(StatusCode.OK, ResponseMessage.UPDATED,
+                knowledgeBaseService.setActive(id, active)));
+    }
+
+    /** Bật/tắt một danh mục tài liệu. */
+    @PostMapping("/categories/{id}/active")
+    public ResponseEntity<DefaultRes<KnowledgeCategoryResponse>> setCategoryActive(
+            @PathVariable Long id,
+            @RequestParam(defaultValue = "true") boolean active) {
+        return ResponseEntity.ok(DefaultRes.res(StatusCode.OK, ResponseMessage.UPDATED,
+                knowledgeBaseService.setCategoryActive(id, active)));
     }
 }

@@ -64,4 +64,18 @@ describe('RoadmapReferences', () => {
     await renderRefs([]);
     expect(screen.getByText(/chưa có tài liệu nội bộ/)).toBeTruthy();
   });
+
+  it('có nguồn Internet thì hiện link bộ môn và ghi chú kiểm chứng', async () => {
+    await renderRefs([{ kind: 'EXTERNAL', title: 'Bơi lội: WHO swimming', organization: 'who.int', url: 'https://www.who.int/swimming' }]);
+    expect(screen.getByText('Bơi lội: WHO swimming')).toBeTruthy();
+    expect(screen.getByText('Nguồn ngoài')).toBeTruthy();
+    expect(screen.getByText(/Nguồn Internet do AI tìm kiếm/)).toBeTruthy();
+  });
+
+  it('nguồn Internet có sẵn nội dung thì mở ra thấy nội dung, không gọi API', async () => {
+    await renderRefs([{ kind: 'EXTERNAL', title: 'Nhảy dây: Hướng dẫn an toàn', url: 'https://www.cdc.gov/jump-rope', snippet: 'Khởi động cổ chân, gối; nhảy trên nền mềm, mỗi hiệp 60 giây.' }]);
+    fireEvent.press(screen.getByText('Nhảy dây: Hướng dẫn an toàn'));
+    expect(await screen.findByText('Khởi động cổ chân, gối; nhảy trên nền mềm, mỗi hiệp 60 giây.')).toBeTruthy();
+    expect(knowledgeService.reference).not.toHaveBeenCalled();
+  });
 });

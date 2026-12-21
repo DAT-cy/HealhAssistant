@@ -97,7 +97,11 @@ export default function RoadmapTodayPage() {
   const dateTitle = `${dayLabel} · ${selectedDate.split('-').reverse().join('/')}`;
 
   const roadmapQuery = useQuery({ queryKey: ['roadmap', 'active'], queryFn: () => coachService.activeWithFallback() });
-  const roadmap = roadmapQuery.data as ActiveRoadmap | null | undefined;
+  const roadmapRecord = roadmapQuery.data as ActiveRoadmap | null | undefined;
+  // activeWithFallback có thể trả về lộ trình CŨ (đã hoàn thành/tạm dừng) khi không có lộ trình đang chạy;
+  // màn "Lịch tập hôm nay" chỉ hiện lịch khi lộ trình thật sự đang hoạt động, không xem lại lịch cũ.
+  const roadmap = roadmapRecord && (roadmapRecord.status === 'ACTIVE' || roadmapRecord.status === 'REBUILD_REQUIRED')
+    ? roadmapRecord : null;
   const roadmapId = roadmap?.id;
   // Ngày đang chọn có nằm trong thời lượng lộ trình không (backend từ chối ngày ngoài khoảng này).
   const lastDate = roadmap?.startDate ? addDays(roadmap.startDate.slice(0, 10), Math.max(1, roadmap.durationWeeks ?? 1) * 7 - 1) : null;

@@ -2,13 +2,17 @@ import React, { useMemo } from 'react';
 import { Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useLocalSearchParams } from 'expo-router';
+import { useQuery } from '@tanstack/react-query';
 import Screen from '@/components/ui/Screen';
 import Card from '@/components/ui/Card';
 import SectionHeader from '@/components/ui/SectionHeader';
 import { LoadingState } from '@/components/ui/StateViews';
+import { coachService } from '@/api/services/coach.service';
+import { doctorRequestService } from '@/api/services/doctor-request.service';
 import { useRoadmapDays } from '@/features/Health/hooks/useRoadmapDays';
 import type { RoadmapDayDetail } from '@/api/services/coach.service';
 import { weekdays } from '@/features/Health/components/roadmapWizard.utils';
+import { exerciseGoalLabel, exerciseMetaLabel } from '@/features/Health/services/workoutDisplay';
 import { colors, radius, typography } from '@/theme/tokens';
 
 const PERIOD_LABEL = { MORNING: 'Sáng', AFTERNOON: 'Chiều', EVENING: 'Tối' } as const;
@@ -43,12 +47,32 @@ export default function RoadmapDayDetailPage() {
 
   const detailsQuery = useRoadmapDays(validRoadmapId ? roadmapId : null);
   const dayOfWeek = dateIso ? dayOfWeekOf(dateIso) : null;
+
+  // Lộ trình này có thể là phần CHA của một nhánh: lịch của ngày đang xem có thể nằm ở phần CON
+  // (yêu cầu bác sĩ đã duyệt nhưng chưa ghép, hoặc đã ghép). Tải yêu cầu của nhánh để bổ sung lịch con.
+  const requestsQuery = useQuery({ queryKey: ['doctor-requests', 'mine'], queryFn: doctorRequestService.mine, enabled: validRoadmapId });
+  const childRequests = useMemo(
+    () => (requestsQuery.data ?? []).filter((request) => request.mergeIntoRoadmapId === roadmapId && request.id),
+    [requestsQuery.data, roadmapId],
+  );
+  // Chỉ cần lịch con khi ngày đang xem KHÔNG có trong lịch của phần cha.
+  const hasInParent = (detailsQuery.data ?? []).some((item) => (item.date && dateIso ? item.date === dateIso : item.dayOfWeek === dayOfWeek));
+  const childToLoad = hasInParent ? undefined : childRequests[childRequests.length - 1];
+  const childDaysQuery = useQuery({
+    queryKey: ['doctor-requests', 'days', childToLoad?.id],
+    queryFn: () => coachService.requestDays(childToLoad?.id ?? 0),
+    enabled: Boolean(childToLoad?.id),
+  });
+  const allDetails = useMemo(
+    () => [...(detailsQuery.data ?? []), ...(childDaysQuery.data ?? [])],
+    [detailsQuery.data, childDaysQuery.data],
+  );
   const sessions = useMemo(
-    () => (detailsQuery.data ?? [])
+    () => allDetails
       // Mục đã có ngày cụ thể (ngày ăn, lịch từng ngày) phải khớp đúng ngày; mục theo tuần thì khớp thứ.
       .filter((item) => (item.date && dateIso ? item.date === dateIso : item.dayOfWeek === dayOfWeek))
       .sort((a, b) => minutesOf(a.startTime) - minutesOf(b.startTime)),
-    [detailsQuery.data, dayOfWeek, dateIso],
+    [allDetails, dayOfWeek, dateIso],
   );
   const isTraining = (item: Pick<RoadmapDayDetail, 'startTime' | 'endTime'>) => Boolean(item.startTime && item.endTime);
   const trainingSessions = sessions.filter(isTraining);
@@ -66,16 +90,16 @@ export default function RoadmapDayDetailPage() {
       </View>
     </Card> : null}
 
-    {validRoadmapId && detailsQuery.isPending ? <LoadingState label="Đang tải lịch tập của ngày..." /> : null}
+    {validRoadmapId && (detailsQuery.isPending || (childToLoad && childDaysQuery.isPending)) ? <LoadingState label="Đang tải lịch tập của ngày..." /> : null}
 
-    {validRoadmapId && !detailsQuery.isPending && !sessions.length ? <Card>
+    {validRoadmapId && !detailsQuery.isPending && !(childToLoad && childDaysQuery.isPending) && !sessions.length ? <Card>
       <View style={styles.emptyRow}>
         <Ionicons name="moon-outline" size={20} color={colors.textTertiary} />
         <Text style={styles.emptyText}>Ngày này là ngày nghỉ, không có buổi tập nào.</Text>
       </View>
     </Card> : null}
 
-    {validRoadmapId && (detailsQuery.isPending || !sessions.length) ? null : <View style={styles.summary}>
+    {validRoadmapId && (detailsQuery.isPending || (childToLoad && childDaysQuery.isPending) || !sessions.length) ? null : <View style={styles.summary}>
       <View style={styles.summaryItem}>
         <View style={[styles.summaryIcon, { backgroundColor: colors.primarySoft }]}><Ionicons name="barbell-outline" size={16} color={colors.primary} /></View>
         <Text style={styles.summaryValue}>{trainingSessions.length}</Text>
@@ -152,8 +176,8 @@ export default function RoadmapDayDetailPage() {
             <View style={styles.exerciseIndex}><Text style={styles.exerciseIndexText}>{index + 1}</Text></View>
             <View style={{ flex: 1, minWidth: 0 }}>
               <Text style={styles.exerciseName}>{exercise.name}</Text>
-              <Text style={styles.exerciseMeta}>{exercise.sets} hiệp × {exercise.reps} · nghỉ {exercise.restSeconds}</Text>
-              {exercise.metricLabel ? <Text style={styles.exerciseMetric}>{exercise.metricLabel}</Text> : null}
+              <Text style={styles.exerciseMeta}>{exerciseMetaLabel(exercise)}</Text>
+              {(exercise.metricLabel || exerciseGoalLabel(exercise)) ? <Text style={styles.exerciseMetric}>{exercise.metricLabel || exerciseGoalLabel(exercise)}</Text> : null}
               {exercise.note ? <Text style={styles.exerciseNote}>{exercise.note}</Text> : null}
             </View>
           </View>)}

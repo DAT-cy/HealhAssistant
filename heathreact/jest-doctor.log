@@ -1,0 +1,545 @@
+﻿node.exe : npm warn Unknown env config "devdir". This will stop working in the next major version of npm. See `npm 
+help npmrc` for supported config options.
+At line:1 char:1
++ & "C:\Program Files\nodejs/node.exe" "C:\Program Files\nodejs/node_mo ...
++ ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (npm warn Unknow...config options.:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+FAIL src/features/Doctor/pages/Dashboard.test.tsx (44.944 s)
+  ΓùÅ Doctor: danh s├ích & chi tiß║┐t y├¬u cß║ºu ΓÇ║ Y├¬u cß║ºu sß╗¡a: bß║»t buß╗Öc nhß║¡n x├⌐t, gß╗¡i ─æ├║ng action 
+REQUEST_REVISION
+
+    Unable to find an element with text: Vui l├▓ng nhß║¡p nhß║¡n x├⌐t cho thao t├íc n├áy.
+
+    [36m<RNCSafeAreaProvider>[39m
+      [36m<RNCSafeAreaView>[39m
+        [36m<View>[39m
+          [36m<View>[39m
+            [36m<Text>[39m
+              [0m∩æï[0m
+            [36m</Text>[39m
+          [36m</View>[39m
+          [36m<View>[39m
+            [36m<Text>[39m
+              [0mXin ch├áo, BS. [0m
+              [0mb├íc s─⌐[0m
+            [36m</Text>[39m
+            [36m<View>[39m
+              [36m<View />[39m
+              [36m<Text>[39m
+                [0m─Éang trß╗▒c[0m
+              [36m</Text>[39m
+            [36m</View>[39m
+          [36m</View>[39m
+          [36m<View>[39m
+            [36m<View[39m
+              [33maccessibilityLabel[39m=[32m"Th├┤ng b├ío"[39m
+              [33maccessibilityRole[39m=[32m"button"[39m
+              [33maccessible[39m=[32m{true}[39m
+              [33mtestID[39m=[32m"doctor-notification-bell"[39m
+            [36m>[39m
+              [36m<Text>[39m
+                [0m∩æ┐[0m
+              [36m</Text>[39m
+            [36m</View>[39m
+          [36m</View>[39m
+          [36m<View[39m
+            [33maccessibilityLabel[39m=[32m"Kho tri thß╗⌐c"[39m
+            [33maccessibilityRole[39m=[32m"button"[39m
+            [33maccessible[39m=[32m{true}[39m
+            [33mtestID[39m=[32m"doctor-open-knowledge"[39m
+          [36m>[39m
+            [36m<Text>[39m
+              [0m∩Ä╢[0m
+            [36m</Text>[39m
+          [36m</View>[39m
+          [36m<View[39m
+            [33maccessibilityLabel[39m=[32m"Th╞░ viß╗çn b├ái tß║¡p"[39m
+            [33maccessibilityRole[39m=[32m"button"[39m
+            [33maccessible[39m=[32m{true}[39m
+            [33mtestID[39m=[32m"doctor-open-exercises"[39m
+          [36m>[39m
+            [36m<Text>[39m
+              [0m∩à│[0m
+            [36m</Text>[39m
+          [36m</View>[39m
+          [36m<View[39m
+            [33maccessibilityLabel[39m=[32m"─É─âng xuß║Ñt"[39m
+            [33maccessible[39m=[32m{true}[39m
+          [36m>[39m
+            [36m<Text>[39m
+              [0m∩Åæ[0m
+            [36m</Text>[39m
+          [36m</View>[39m
+        [36m</View>[39m
+        [36m<View>[39m
+          [36m<View>[39m
+            [36m<View[39m
+              [33maccessibilityRole[39m=[32m"tab"[39m
+              [33maccessibilityState[39m=[32m{
+                {
+                  "selected": false,
+                }
+              }[39m
+              [33maccessible[39m=[32m{true}[39m
+            [36m>[39m
+              [36m<Text>[39m
+                [0m∩ìû[0m
+              [36m</Text>[39m
+              [36m<Text>[39m
+                [0mTß╗òng quan[0m
+              [36m</Text>[39m
+            [36m</View>[39m
+            [36m<View[39m
+              [33maccessibilityRole[39m=[32m"tab"[39m
+              [33maccessibilityState[39m=[32m{
+                {
+                  "selected": false,
+                }
+              }[39m
+              [33maccessible[39m=[32m{true}[39m
+            [36m>[39m
+              [36m<Text>[39m
+                [0m∩æë[0m
+              [36m</Text>[39m
+              [36m<Text>[39m
+                [0mBß╗çnh l├╜[0m
+              [36m</Text>[39m
+            [36m</View>[39m
+            [36m<View[39m
+              [33maccessibilityRole[39m=[32m"tab"[39m
+              [33maccessibilityState[39m=[32m{
+                {
+                  "selected": true,
+                }
+              }[39m
+              [33maccessible[39m=[32m{true}[39m
+            [36m>[39m
+              [36m<Text>[39m
+                [0m∩ëê[0m
+              [36m</Text>[39m
+              [36m<Text>[39m
+                [0mY├¬u cß║ºu[0m
+              [36m</Text>[39m
+              [36m<View>[39m
+                [36m<Text>[39m
+                  [0m5[0m
+                [36m</Text>[39m
+              [36m</View>[39m
+            [36m</View>[39m
+          [36m</View>[39m
+        [36m</View>[39m
+        [36m<RCTScrollView[39m
+          [33mtestID[39m=[32m"doctor-scroll"[39m
+        [36m>[39m
+          [36m<RCTRefreshControl />[39m
+          [36m<View>[39m
+            [36m<View>[39m
+              [36m<View[39m
+                [33maccessibilityLabel[39m=[32m"Quay lß║íi danh s├ích"[39m
+                [33maccessibilityRole[39m=[32m"button"[39m
+                [33maccessible[39m=[32m{true}[39m
+              [36m>[39m
+                [36m<Text>[39m
+                  [0m∩ê⌐[0m
+                [36m</Text>[39m
+                [36m<Text>[39m
+                  [0mDanh s├ích y├¬u cß║ºu[0m
+                [36m</Text>[39m
+              [36m</View>[39m
+              [36m<View>[39m
+                [36m<Text>[39m
+                  [0mY├¬u cß║ºu #[0m
+                  [0m42[0m
+                [36m</Text>[39m
+                [36m<View>[39m
+                  [36m<Text>[39m
+                    [0m─Éang kiß╗âm tra[0m
+                  [36m</Text>[39m
+                [36m</View>[39m
+              [36m</View>[39m
+              [36m<View>[39m
+                [36m<View>[39m
+                  [36m<Text>[39m
+                    [0m∩Æ¼[0m
+                  [36m</Text>[39m
+                  [36m<Text>[39m
+                    [0mNg╞░ß╗¥i d├╣ng[0m
+                  [36m</Text>[39m
+                [36m</View>[39m
+                [36m<View>[39m
+                  [36m<Text>[39m
+                    [0mM├ú ng╞░ß╗¥i d├╣ng[0m
+                  [36m</Text>[39m
+                  [36m<Text>[39m
+                    [0m#7[0m
+                  [36m</Text>[39m
+                [36m</View>[39m
+                [36m<View>[39m
+                  [36m<Text>[39m
+                    [0mLß╗Ö tr├¼nh[0m
+                  [36m</Text>[39m
+                  [36m<Text>[39m
+                    [0m#3[0m
+                  [36m</Text>[39m
+                [36m</View>[39m
+                [36m<View>[39m
+                  [36m<Text>[39m
+                    [0mMß╗⌐c ╞░u ti├¬n[0m
+                  [36m</Text>[39m
+                  [36m<Text>[39m
+                    [0mCao[0m
+                  [36m</Text>[39m
+                [36m</View>[39m
+                [36m<View>[39m
+                  [36m<Text>[39m
+                    [0mTß║ío l├║c[0m
+                  [36m</Text>[39m
+                  [36m<Text>[39m
+                    [0m07:00:00 18/11/2026[0m
+                  [36m</Text>[39m
+                [36m</View>[39m
+              [36m</View>[39m
+              [36m<View>[39m
+                [36m<View>[39m
+                  [36m<Text>[39m
+                    [0m∩æî[0m
+                  [36m</Text>[39m
+                  [36m<Text>[39m
+                    [0mBß╗çnh l├╜ khai b├ío[0m
+                  [36m</Text>[39m
+                [36m</View>[39m
+                [36m<View>[39m
+                  [36m<View>[39m
+                    [36m<Text>[39m
+                      [0mHYPERTENSION[0m
+                    [36m</Text>[39m
+                  [36m</View>[39m
+                  [36m<View>[39m
+                    [36m<Text>[39m
+                      [0mASTHMA[0m
+                    [36m</Text>[39m
+                  [36m</View>[39m
+                [36m</View>[39m
+              [36m</View>[39m
+              [36m<View>[39m
+                [36m<View>[39m
+                  [36m<Text>[39m
+                    [0m∩äö[0m
+                  [36m</Text>[39m
+                  [36m<Text>[39m
+                    [0mL├╜ do chuyß╗ân b├íc s─⌐[0m
+                  [36m</Text>[39m
+                [36m</View>[39m
+                [36m<Text>[39m
+                  [0mC├│ bß╗çnh t─âng huyß║┐t ├íp[0m
+                [36m</Text>[39m
+                [36m<Text>[39m
+                  [0mQuyß║┐t ─æß╗ïnh hß╗ç thß╗æng: [0m
+                  [0mDOCTOR_REQUIRED[0m
+                [36m</Text>[39m
+              [36m</View>[39m
+              [36m<View>[39m
+                [36m<View>[39m
+                  [36m<Text>[39m
+                    [0m∩ô╖[0m
+                  [36m</Text>[39m
+                  [36m<Text>[39m
+                    [0mT├│m tß║»t rß╗ºi ro[0m
+                  [36m</Text>[39m
+                [36m</View>[39m
+                [36m<Text>[39m
+                  [0mHuyß║┐t ├íp 160/100, ch╞░a d├╣ng thuß╗æc[0m
+                [36m</Text>[39m
+              [36m</View>[39m
+              [36m<View>[39m
+                [36m<View>[39m
+                  [36m<Text>[39m
+                    [0m∩è┤[0m
+                  [36m</Text>[39m
+                  [36m<Text>[39m
+                    [0mNß╗Öi dung lß╗Ö tr├¼nh / hß╗ô s╞í gß╗¡i k├¿m[0m
+                  [36m</Text>[39m
+                [36m</View>[39m
+                [36m<Text>[39m
+                  [0mTuß║ºn 1: chß║íy bß╗Ö 30 ph├║t mß╗ùi ng├áy[0m
+                [36m</Text>[39m
+              [36m</View>[39m
+              [36m<View>[39m
+                [36m<Text>[39m
+                  [0mQuyß║┐t ─æß╗ïnh chuy├¬n m├┤n[0m
+                [36m</Text>[39m
+                [36m<View[39m
+                  [33maccessibilityLabel[39m=[32m"Duyß╗çt lß╗Ö tr├¼nh"[39m
+                  [33maccessibilityRole[39m=[32m"button"[39m
+                  [33maccessible[39m=[32m{true}[39m
+                [36m>[39m
+                  [36m<Text>[39m
+                    [0m∩êƒ[0m
+                  [36m</Text>[39m
+                  [36m<View>[39m
+                    [36m<Text>[39m
+                      [0mDuyß╗çt lß╗Ö tr├¼nh[0m
+                    [36m</Text>[39m
+                    [36m<Text>[39m
+                      [0mLß╗Ö tr├¼nh ph├╣ hß╗úp, ng╞░ß╗¥i d├╣ng c├│ thß╗â bß║»t ─æß║ºu.[0m
+                    [36m</Text>[39m
+                  [36m</View>[39m
+                [36m</View>[39m
+                [36m<View[39m
+                  [33maccessibilityLabel[39m=[32m"Y├¬u cß║ºu sß╗¡a"[39m
+                  [33maccessibilityRole[39m=[32m"button"[39m
+                  [33maccessible[39m=[32m{true}[39m
+                [36m>[39m
+                  [36m<Text>[39m
+                    [0m∩èô[0m
+                  [36m</Text>[39m
+                  [36m<View>[39m
+                    [36m<Text>[39m
+                      [0mY├¬u cß║ºu sß╗¡a[0m
+                    [36m</Text>[39m
+                    [36m<Text>[39m
+                      [0mGhi r├╡ cß║ºn ─æiß╗üu chß╗ënh g├¼ ─æß╗â AI t├¡nh lß║íi lß╗Ö tr├¼nh.[0m
+                    [36m</Text>[39m
+                  [36m</View>[39m
+                [36m</View>[39m
+                [36m<View[39m
+                  [33maccessibilityLabel[39m=[32m"Cß║ºn bß╗ò sung th├┤ng tin"[39m
+                  [33maccessibilityRole[39m=[32m"button"[39m
+                  [33maccessible[39m=[32m{true}[39m
+                [36m>[39m
+                  [36m<Text>[39m
+                    [0m∩ì╛[0m
+                  [36m</Text>[39m
+                  [36m<View>[39m
+                    [36m<Text>[39m
+                      [0mCß║ºn bß╗ò sung th├┤ng tin[0m
+                    [36m</Text>[39m
+                    [36m<Text>[39m
+                      [0mNg╞░ß╗¥i d├╣ng cß║ºn khai b├ío th├¬m tr╞░ß╗¢c khi duyß╗çt.[0m
+                    [36m</Text>[39m
+                  [36m</View>[39m
+                [36m</View>[39m
+                [36m<View[39m
+                  [33maccessibilityLabel[39m=[32m"Tß╗½ chß╗æi ┬╖ khuy├¬n ─æi kh├ím"[39m
+                  [33maccessibilityRole[39m=[32m"button"[39m
+                  [33maccessible[39m=[32m{true}[39m
+                [36m>[39m
+                  [36m<Text>[39m
+                    [0m∩ëî[0m
+                  [36m</Text>[39m
+                  [36m<View>[39m
+                    [36m<Text>[39m
+                      [0mTß╗½ chß╗æi ┬╖ khuy├¬n ─æi kh├ím[0m
+                    [36m</Text>[39m
+                    [36m<Text>[39m
+                      [0mKh├┤ng ph├╣ hß╗úp tß╗▒ tß║¡p luyß╗çn, khuy├¬n ng╞░ß╗¥i d├╣ng ─æß║┐n c╞í sß╗ƒ y tß║┐.[0m
+                    [36m</Text>[39m
+                  [36m</View>[39m
+                [36m</View>[39m
+              [36m</View>[39m
+            [36m</View>[39m
+          [36m</View>[39m
+        [36m</RCTScrollView>[39m
+        [36m<Modal>[39m
+          [36m<View>[39m
+            [36m<View>[39m
+              [36m<RCTScrollView>[39m
+                [36m<View>[39m
+                  [36m<View>[39m
+                    [36m<Text>[39m
+                      [0m∩èô[0m
+                    [36m</Text>[39m
+                    [36m<Text>[39m
+                      [0mY├¬u cß║ºu sß╗¡a[0m
+                    [36m</Text>[39m
+                  [36m</View>[39m
+                  [36m<Text>[39m
+                    [0mY├¬u cß║ºu #[0m
+                    [0m42[0m
+                    [0m ┬╖ [0m
+                    [0mGhi r├╡ cß║ºn ─æiß╗üu chß╗ënh g├¼ ─æß╗â AI t├¡nh lß║íi lß╗Ö tr├¼nh.[0m
+                  [36m</Text>[39m
+                  [36m<Text>[39m
+                    [0mNhß║¡n x├⌐t chuy├¬n m├┤n [0m
+                    [36m<Text>[39m
+                      [0m(bß║»t buß╗Öc)[0m
+                    [36m</Text>[39m
+                  [36m</Text>[39m
+                  [36m<TextInput[39m
+                    [33mplaceholder[39m=[32m"V├¡ dß╗Ñ: Giß║úm c╞░ß╗¥ng ─æß╗Ö chß║íy, thay bß║▒ng ─æi bß╗Ö nhanh 20 
+ph├║tΓÇª"[39m
+                    [33mtestID[39m=[32m"review-note-input"[39m
+                    [33mvalue[39m=[32m""[39m
+                  [36m/>[39m
+                  [36m<View>[39m
+                    [36m<Text>[39m
+                      [0mG├│p ├╜ cß╗Ñ thß╗â [0m
+                      [36m<Text>[39m
+                        [0m(chß╗ìn nhanh, kh├┤ng bß║»t buß╗Öc)[0m
+                      [36m</Text>[39m
+                    [36m</Text>[39m
+                    [36m<View>[39m
+                      [36m<View[39m
+                        [33maccessibilityRole[39m=[32m"button"[39m
+                        [33maccessibilityState[39m=[32m{
+                          {
+                            "selected": false,
+                          }
+                        }[39m
+                        [33maccessible[39m=[32m{true}[39m
+                      [36m>[39m
+                        [36m<Text>[39m
+                          [0mC╞░ß╗¥ng ─æß╗Ö[0m
+                        [36m</Text>[39m
+                      [36m</View>[39m
+                      [36m<View[39m
+                        [33maccessibilityRole[39m=[32m"button"[39m
+                        [33maccessibilityState[39m=[32m{
+                          {
+                            "selected": false,
+                          }
+                        }[39m
+                        [33maccessible[39m=[32m{true}[39m
+                      [36m>[39m
+                        [36m<Text>[39m
+                          [0mThß╗¥i l╞░ß╗úng[0m
+                        [36m</Text>[39m
+                      [36m</View>[39m
+                      [36m<View[39m
+                        [33maccessibilityRole[39m=[32m"button"[39m
+                        [33maccessibilityState[39m=[32m{
+                          {
+                            "selected": false,
+                          }
+                        }[39m
+                        [33maccessible[39m=[32m{true}[39m
+                      [36m>[39m
+                        [36m<Text>[39m
+                          [0mSß╗æ buß╗òi mß╗ùi tuß║ºn[0m
+                        [36m</Text>[39m
+                      [36m</View>[39m
+                      [36m<View[39m
+                        [33maccessibilityRole[39m=[32m"button"[39m
+                        [33maccessibilityState[39m=[32m{
+                          {
+                            "selected": false,
+                          }
+                        }[39m
+                        [33maccessible[39m=[32m{true}[39m
+                      [36m>[39m
+                        [36m<Text>[39m
+                          [0mR├áng buß╗Öc bß╗çnh l├╜[0m
+                        [36m</Text>[39m
+                      [36m</View>[39m
+                      [36m<View[39m
+                        [33maccessibilityRole[39m=[32m"button"[39m
+                        [33maccessibilityState[39m=[32m{
+                          {
+                            "selected": false,
+                          }
+                        }[39m
+                        [33maccessible[39m=[32m{true}[39m
+                      [36m>[39m
+                        [36m<Text>[39m
+                          [0mBß╗ò sung mß╗Ñc ti├¬u[0m
+                        [36m</Text>[39m
+                      [36m</View>[39m
+                    [36m</View>[39m
+                    [36m<View>[39m
+                      [36m<View>[39m
+                        [36m<Text>[39m
+                          [0mPh├║t tß╗æi ─æa / buß╗òi[0m
+                        [36m</Text>[39m
+                        [36m<TextInput[39m
+                          [33mplaceholder[39m=[32m"vd 30"[39m
+                          [33mtestID[39m=[32m"review-max-minutes"[39m
+                          [33mvalue[39m=[32m""[39m
+                        [36m/>[39m
+                      [36m</View>[39m
+                      [36m<View>[39m
+                        [36m<Text>[39m
+                          [0mBuß╗òi / tuß║ºn[0m
+                        [36m</Text>[39m
+                        [36m<TextInput[39m
+                          [33mplaceholder[39m=[32m"vd 4"[39m
+                          [33mtestID[39m=[32m"review-days-per-week"[39m
+                          [33mvalue[39m=[32m""[39m
+                        [36m/>[39m
+                      [36m</View>[39m
+                    [36m</View>[39m
+                    [36m<Text>[39m
+                      [0mHoß║ít ─æß╗Öng cß║ºn tr├ính[0m
+                    [36m</Text>[39m
+                    [36m<TextInput[39m
+                      [33mplaceholder[39m=[32m"vd chß║íy bß╗Ö, gß║¡p gß╗æi s├óu"[39m
+                      [33mtestID[39m=[32m"review-avoid"[39m
+                      [33mvalue[39m=[32m""[39m
+                    [36m/>[39m
+                    [36m<Text>[39m
+                      [0mBß╗ò sung mß╗Ñc ti├¬u[0m
+                    [36m</Text>[39m
+                    [36m<TextInput[39m
+                      [33mplaceholder[39m=[32m"vd t─âng sß╗⌐c bß╗ün ─æi bß╗Ö 5 km"[39m
+                      [33mtestID[39m=[32m"review-extra-goal"[39m
+                      [33mvalue[39m=[32m""[39m
+                    [36m/>[39m
+                  [36m</View>[39m
+                  [36m<Text>[39m
+                    [0mVui l├▓ng nhß║¡p nhß║¡n x├⌐t hoß║╖c chß╗ìn ├¡t nhß║Ñt mß╗Öt g├│p ├╜ cß╗Ñ thß╗â.[0m
+                  [36m</Text>[39m
+                  [36m<View>[39m
+                    [36m<View[39m
+                      [33maccessibilityRole[39m=[32m"button"[39m
+                      [33maccessibilityState[39m=[32m{
+                        {
+                          "disabled": false,
+                        }
+                      }[39m
+                      [33maccessible[39m=[32m{true}[39m
+                    [36m>[39m
+                      [36m<Text>[39m
+                        [0mHuß╗╖[0m
+                      [36m</Text>[39m
+                    [36m</View>[39m
+                    [36m<View[39m
+                      [33maccessibilityLabel[39m=[32m"X├íc nhß║¡n Y├¬u cß║ºu sß╗¡a"[39m
+                      [33maccessibilityRole[39m=[32m"button"[39m
+                      [33maccessibilityState[39m=[32m{
+                        {
+                          "disabled": false,
+                        }
+                      }[39m
+                      [33maccessible[39m=[32m{true}[39m
+                    [36m>[39m
+                      [36m<Text>[39m
+                        [0mX├íc nhß║¡n[0m
+                      [36m</Text>[39m
+                    [36m</View>[39m
+                  [36m</View>[39m
+                [36m</View>[39m
+              [36m</RCTScrollView>[39m
+            [36m</View>[39m
+          [36m</View>[39m
+        [36m</Modal>[39m
+      [36m</RNCSafeAreaView>[39m
+    [36m</RNCSafeAreaProvider>[39m
+
+      140 |     await fireEvent.press(screen.getByLabelText(label));
+      141 |     await fireEvent.press(screen.getByLabelText(`X├íc nhß║¡n ${label}`));
+    > 142 |     expect(screen.getByText('Vui l├▓ng nhß║¡p nhß║¡n x├⌐t cho thao t├íc n├áy.')).toBeTruthy();
+          |                   ^
+      143 |     expect(mocked.decide).not.toHaveBeenCalled();
+      144 |     await fireEvent.changeText(screen.getByTestId('review-note-input'), '  Giß║úm c╞░ß╗¥ng ─æß╗Ö  ');
+      145 |     await fireEvent.press(screen.getByLabelText(`X├íc nhß║¡n ${label}`));
+
+      at getByText (src/features/Doctor/pages/Dashboard.test.tsx:142:19)
+      at asyncGeneratorStep (node_modules/@babel/runtime/helpers/asyncToGenerator.js:3:17)
+      at _next (node_modules/@babel/runtime/helpers/asyncToGenerator.js:17:9)
+
+Test Suites: 1 failed, 1 total
+Tests:       1 failed, 14 passed, 15 total
+Snapshots:   0 total
+Time:        45.482 s
+Ran all test suites matching src/features/Doctor/pages/Dashboard.test.tsx.

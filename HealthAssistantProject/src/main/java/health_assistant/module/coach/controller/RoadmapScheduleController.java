@@ -78,6 +78,15 @@ public class RoadmapScheduleController {
                 scheduleService.complete(roadmapId, slotId, request == null ? new CompleteRoadmapSlotRequest(null, null) : request)));
     }
 
+    /** Người dùng tự xác nhận hoàn thành (Gym, Yoga, giãn cơ…) – chạy bộ/đi bộ bị backend chặn. */
+    @PostMapping("/{roadmapId}/schedule/{slotId}/confirm")
+    public ResponseEntity<DefaultRes<RoadmapPlanSlotResponse>> confirm(
+            @PathVariable Long roadmapId, @PathVariable Long slotId,
+            @Valid @RequestBody(required = false) CompleteRoadmapSlotRequest request) {
+        return ResponseEntity.ok(DefaultRes.res(StatusCode.OK, ResponseMessage.UPDATED,
+                scheduleService.confirmByUser(roadmapId, slotId, request == null ? new CompleteRoadmapSlotRequest(null, null) : request)));
+    }
+
     @PostMapping("/{roadmapId}/schedule/{slotId}/skip")
     public ResponseEntity<DefaultRes<RoadmapPlanSlotResponse>> skip(
             @PathVariable Long roadmapId, @PathVariable Long slotId,

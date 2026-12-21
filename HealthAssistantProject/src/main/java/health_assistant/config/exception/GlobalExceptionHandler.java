@@ -4,6 +4,7 @@ import health_assistant.config.response.CommonException;
 import health_assistant.config.response.DefaultRes;
 import health_assistant.config.response.ErrorCode;
 import health_assistant.module.coach.service.CoachChatRateLimitException;
+import health_assistant.module.coach.service.WaitForDoctorException;
 import health_assistant.module.users.service.OtpEmailDeliveryException;
 import health_assistant.module.users.service.OtpRateLimitException;
 import health_assistant.module.ai.service.GeminiException;
@@ -148,6 +149,23 @@ public class GlobalExceptionHandler {
                 .statusCode(ErrorCode.BAD_REQUEST.getStatus())
                 .responseCode(ErrorCode.BAD_REQUEST.getErrorCode())
                 .responseMessage(ex.getMessage() == null ? "Dữ liệu không hợp lệ" : ex.getMessage())
+                .data(errors).build());
+    }
+
+    @ExceptionHandler(WaitForDoctorException.class)
+    public ResponseEntity<DefaultRes<Map<String, String>>> handleWaitForDoctor(WaitForDoctorException ex) {
+        Map<String, String> errors = new HashMap<>();
+        errors.put("message", ex.getMessage());
+        if (ex.getReviewRequestId() != null) errors.put("reviewRequestId", String.valueOf(ex.getReviewRequestId()));
+        // Lý do chi tiết để app giải thích vì sao chờ bác sĩ và chỉ đường thoát.
+        if (ex.getDiseaseCodes() != null && !ex.getDiseaseCodes().isBlank()) errors.put("diseaseCodes", ex.getDiseaseCodes());
+        if (ex.getRiskSummary() != null && !ex.getRiskSummary().isBlank()) errors.put("riskSummary", ex.getRiskSummary());
+        if (ex.getPolicyVersion() != null && !ex.getPolicyVersion().isBlank()) errors.put("policyVersion", ex.getPolicyVersion());
+        // 409: phương án đã gửi bác sĩ, app hiện thông báo chờ thay vì lỗi.
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(DefaultRes.<Map<String, String>>builder()
+                .statusCode(HttpStatus.CONFLICT.value())
+                .responseCode("ROADMAP_WAIT_DOCTOR")
+                .responseMessage(ex.getMessage())
                 .data(errors).build());
     }
 

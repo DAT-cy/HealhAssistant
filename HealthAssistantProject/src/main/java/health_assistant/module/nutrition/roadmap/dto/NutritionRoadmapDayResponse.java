@@ -4,10 +4,10 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
 
-/** Chi tiết một ngày: 3 bữa, món đã chọn, trạng thái từng bữa (UC-NR-06). */
+/** Chi tiết một ngày: 3 bữa, món đã chọn, trạng thái từng bữa (UC-NR-06). overrodeDay = người dùng đã chủ động bỏ qua cả ngày. */
 public record NutritionRoadmapDayResponse(Long id, Long roadmapId, String roadmapStatus, int dayIndex, LocalDate date,
                                           String status, String focus, String weeklyFocus, boolean editable,
-                                          List<MealView> meals) {
+                                          boolean overrodeDay, List<MealView> meals) {
     public record MealView(Long id, String mealType, String status, Long selectedOptionId,
                            String selectedName, String completedAt, String skippedReason,
                            List<OptionView> options) {}

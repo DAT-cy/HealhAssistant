@@ -1,7 +1,6 @@
 package health_assistant.module.coach.service;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import health_assistant.module.access.service.FeatureAccessService;
 import health_assistant.module.coach.repository.*;
 import health_assistant.module.knowledge.repository.KnowledgeChunkRepository;
 import health_assistant.module.nutrition.repository.MealLogRepository;
@@ -33,7 +32,6 @@ class CoachChatConversationServiceTest {
     @Mock PersonalKnowledgeDocumentRepository personalDocumentRepository;
     @Mock PersonalKnowledgeChunkRepository personalChunkRepository;
     @Mock CoachChatMessageRepository messageRepository;
-    @Mock FeatureAccessService accessService;
     @Mock ObjectMapper objectMapper;
     @InjectMocks CoachChatConversationService service;
 

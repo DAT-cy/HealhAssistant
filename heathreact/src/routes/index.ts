@@ -10,7 +10,6 @@ export type AppRoute =
   | 'HealthRecord'
   | 'Profile'
   | 'PersonalSettings'
-  | 'Subscription'
   | 'Scan'
   | 'Roadmap'
   | 'RoadmapOverview'
@@ -43,6 +42,7 @@ export type AppRoute =
   | 'AdminDesignSystem'
   | 'AdminDiseases'
   | 'AdminExercises'
+  | 'AdminSports'
   | 'DoctorDashboard'
   | 'DoctorKnowledge'
   | 'DoctorExercises';
@@ -57,7 +57,6 @@ const routePaths: Record<AppRoute, string> = {
   HealthRecord: '/(user)/health-record',
   Profile: '/(user)/profile',
   PersonalSettings: '/(user)/personal-settings',
-  Subscription: '/(user)/subscription',
   Scan: '/(user)/scan',
   Roadmap: '/(user)/roadmap',
   RoadmapOverview: '/(user)/roadmap-overview',
@@ -90,6 +89,7 @@ const routePaths: Record<AppRoute, string> = {
   AdminDesignSystem: '/admin/design-system',
   AdminDiseases: '/admin/diseases',
   AdminExercises: '/admin/exercises',
+  AdminSports: '/admin/sports',
   DoctorDashboard: '/doctor',
   DoctorKnowledge: '/doctor/knowledge',
   DoctorExercises: '/doctor/exercises',

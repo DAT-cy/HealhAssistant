@@ -21,11 +21,13 @@ const hasInternalPreview = (item: RoadmapReference) => item.documentId != null |
 export default function RoadmapReferences({ references, compact }: { references?: RoadmapReference[] | null; compact?: boolean }) {
   const list = references ?? [];
   const hasInternal = list.some((item) => item.kind !== 'EXTERNAL');
+  const hasExternal = list.some((item) => item.kind === 'EXTERNAL');
   const [previewing, setPreviewing] = useState<RoadmapReference | null>(null);
   return (
     <View style={styles.wrap} testID="roadmap-references">
       <Text style={styles.label}>Nguồn tham khảo</Text>
       {!list.length ? <Text style={styles.note}>AI dùng kiến thức chung, chưa có tài liệu nội bộ cho trường hợp này.</Text> : null}
+      {hasExternal ? <Text style={styles.note}>Nguồn Internet do AI tìm kiếm, bấm để mở và kiểm chứng thông tin.</Text> : null}
       {list.map((item, index) => {
         const kind = kindOf(item);
         return (
@@ -83,9 +85,10 @@ function ReferencePreviewCard({ item, onClose }: { item: RoadmapReference; onClo
         {internal && query.error ? <Text style={styles.error}>{query.error instanceof Error ? query.error.message : 'Không tải được nội dung.'}</Text> : null}
         {data?.description ? <Text style={styles.previewDesc}>{data.description}</Text> : null}
         {data?.content ? <Text style={styles.previewText} selectable>{data.content}</Text> : null}
+        {!internal && item.snippet ? <Text style={styles.previewText} selectable>{item.snippet}</Text> : null}
         {data && !data.content ? <Text style={styles.note}>Tài liệu chưa có nội dung văn bản để xem trước.</Text> : null}
         {data?.truncated ? <Text style={styles.note}>Chỉ hiển thị phần đầu tài liệu.</Text> : null}
-        {!internal && item.kind === 'EXTERNAL' ? <Text style={styles.previewText}>Đây là trang công khai do AI dẫn, chưa được bác sĩ xác nhận. Mở trang nguồn để đọc nội dung đầy đủ.</Text> : null}
+        {!internal && item.kind === 'EXTERNAL' ? <Text style={styles.note}>Đây là trang công khai do AI dẫn, chưa được bác sĩ xác nhận. Mở trang nguồn để đọc nội dung đầy đủ.</Text> : null}
         {!internal && item.kind !== 'EXTERNAL' ? <Text style={styles.previewText}>Phương án này được tạo trước khi có tính năng xem trước. Hãy tạo lại lộ trình để xem nội dung tài liệu.</Text> : null}
         {url ? <Text style={styles.url} selectable numberOfLines={2}>{url}</Text> : null}
       </ScrollView>

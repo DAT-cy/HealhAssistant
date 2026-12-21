@@ -143,7 +143,7 @@ export function GenerationScene() {
       </Animated.View>
     </Animated.View>
     <Text style={{ color: colors.textPrimary, fontSize: 20, fontWeight: '800', textAlign: 'center', marginTop: 16 }}>AI đang tạo lộ trình</Text>
-    <Text style={{ color: colors.textSecondary, fontSize: 13, lineHeight: 20, textAlign: 'center', marginTop: 7 }}>Đang phân tích mục tiêu, lịch tập và thông tin sức khỏe của bạn.</Text>
+    <Text style={{ color: colors.textSecondary, fontSize: 13, lineHeight: 20, textAlign: 'center', marginTop: 7 }}>Đang kiểm tra tài liệu nội bộ cho từng bộ môn bạn chọn, bộ môn nào chưa có thì AI tìm thêm tài liệu trên Internet.</Text>
     <View style={{ width: '80%', height: 8, marginTop: 22, overflow: 'hidden', borderRadius: 4, backgroundColor: '#F1EAF1' }}><Animated.View entering={FadeIn.duration(500)} style={{ width: '62%', height: '100%', borderRadius: 4, backgroundColor: colors.primary }} /></View>
   </View>;
 }

@@ -230,7 +230,7 @@ export default function NutritionCreatePage() {
     onSuccess: () => {
       notify.success('Đã kích hoạt lộ trình dinh dưỡng.');
       void queryClient.invalidateQueries({ queryKey: ['nutrition-roadmap'] });
-      navigationService.navigate('NutritionToday');
+      navigationService.navigate('NutritionToday', { roadmapId: savedId ?? 0 });
     },
     onError: (error) => notify.error('Không kích hoạt được lộ trình', error instanceof ApiError ? error.message : undefined),
   });

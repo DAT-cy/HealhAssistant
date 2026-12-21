@@ -24,7 +24,6 @@ const MENU: { key: string; label: string; detail: string; icon: keyof typeof Ion
   { key: 'health', label: 'Hồ sơ sức khỏe', detail: 'Chỉ số cơ thể, bệnh lý, dị ứng', icon: 'medkit-outline', route: 'HealthRecord' },
   { key: 'settings', label: 'Cài đặt cá nhân', detail: 'Mục tiêu, thời gian rảnh, thiết bị', icon: 'options-outline', route: 'PersonalSettings' },
   { key: 'checkin', label: 'Nhật ký sức khỏe', detail: 'Check-in cân nặng, giấc ngủ, năng lượng', icon: 'journal-outline', route: 'DailyCheckin' },
-  { key: 'subscription', label: 'Gói dịch vụ', detail: 'Free / Premium và lịch sử giao dịch', icon: 'card-outline', route: 'Subscription' },
 ];
 
 /**
@@ -208,8 +207,7 @@ export default function ProfilePage() {
       <AppTabBar bottomInset={insets.bottom} activeTab="Profile" onSelectTab={(tab) => {
         const map = {
           Dashboard: '/(user)',
-          Nutrition: '/(user)/nutrition',
-          Beauty: '/(user)/beauty',
+          Nutrition: '/(user)/nutrition-day',
           Coach: '/(user)/coach',
           Roadmap: '/(user)/roadmap',
           Profile: '/(user)/profile',

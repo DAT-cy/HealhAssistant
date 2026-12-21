@@ -1,5 +1,6 @@
 server:
-  port: 8081
+  # Dùng 8084 cho khớp với frontend/Docker. KHÔNG dùng 8081 vì Expo/Metro chiếm port đó.
+  port: ${SERVER_PORT:8084}
 
 spring:
   mail:

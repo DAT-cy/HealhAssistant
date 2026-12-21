@@ -40,6 +40,21 @@ gemini:
   model: ${GEMINI_MODEL:gemini-3.5-flash-lite}
   base-url: ${GEMINI_BASE_URL:https://generativelanguage.googleapis.com/v1beta}
   timeout: ${GEMINI_TIMEOUT:30s}
+  # Embedding cho RAG ngữ nghĩa (tạo vector chunk + tìm tài liệu liên quan).
+  embedding-model: ${GEMINI_EMBEDDING_MODEL:text-embedding-004}
+  embedding-enabled: ${GEMINI_EMBEDDING_ENABLED:true}
+  embedding-timeout: ${GEMINI_EMBEDDING_TIMEOUT:15s}
+  embedding-retries: ${GEMINI_EMBEDDING_RETRIES:1}
+  web-search:
+    # Bộ môn chưa có tài liệu nội bộ → tìm tài liệu Internet bằng Google Search grounding.
+    enabled: ${GEMINI_WEB_SEARCH_ENABLED:true}
+
+knowledge:
+  rag:
+    # Điểm cosine tối thiểu để coi một đoạn trích là liên quan (0–1).
+    similarity-threshold: ${KB_RAG_SIMILARITY_THRESHOLD:0.55}
+    # Số đoạn trích tối đa trả về cho mỗi bộ môn (không giới hạn 4 như bộ truy xuất từ khoá cũ).
+    max-chunks: ${KB_RAG_MAX_CHUNKS:40}
 
 cloudinary:
   enabled: ${CLOUDINARY_ENABLED:false}

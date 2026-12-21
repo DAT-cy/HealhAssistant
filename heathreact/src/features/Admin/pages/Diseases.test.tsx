@@ -3,11 +3,10 @@ import React from 'react';
 import { ApiError } from '@/api/client';
 import { adminDiseaseService } from '@/api/services/admin.service';
 import type { Disease } from '@/api/services/doctor.service';
-import { navigationService } from '@/routes';
 import { renderScreen } from '@/test-utils/render';
 import AdminDiseasesPage, { filterDiseases, validateDiseaseForm } from './Diseases';
 
-jest.mock('@/api/services/admin.service', () => ({ adminDiseaseService: { list: jest.fn(), create: jest.fn(), deactivate: jest.fn() } }));
+jest.mock('@/api/services/admin.service', () => ({ adminDiseaseService: { list: jest.fn(), create: jest.fn(), update: jest.fn(), deactivate: jest.fn() } }));
 jest.mock('@/routes', () => ({ navigationService: { navigate: jest.fn(), replace: jest.fn(), goBack: jest.fn() } }));
 
 const mocked = adminDiseaseService as jest.Mocked<typeof adminDiseaseService>;
@@ -100,21 +99,46 @@ describe('Admin: màn quản lý bệnh lý', () => {
     expect(screen.getByTestId('disease-name')).toBeTruthy();
   });
 
-  it('ngưng dùng: hỏi xác nhận trước, rồi gọi API đúng id', async () => {
+  it('xoá: hỏi xác nhận trước, rồi gọi API xoá mềm đúng id', async () => {
     await renderScreen(<AdminDiseasesPage />);
     await screen.findByText('Tăng huyết áp');
-    await fireEvent.press(screen.getByLabelText('Ngưng dùng Tăng huyết áp'));
+    await fireEvent.press(screen.getByLabelText('Xoá Tăng huyết áp'));
     expect(mocked.deactivate).not.toHaveBeenCalled();
-    await fireEvent.press(screen.getByLabelText('Xác nhận ngưng dùng Tăng huyết áp'));
+    await fireEvent.press(screen.getByLabelText('Xác nhận xoá Tăng huyết áp'));
     await waitFor(() => expect(mocked.deactivate).toHaveBeenCalledWith(1));
-    expect(await screen.findByText('Đã ngưng dùng Tăng huyết áp.')).toBeTruthy();
+    expect(await screen.findByText(/Đã xoá Tăng huyết áp/)).toBeTruthy();
   });
 
-  it('thanh điều hướng chuyển sang Tổng quan / Kho tri thức', async () => {
+  it('sửa: mở form từ bệnh có sẵn, mã bị khoá, gửi PUT đúng body giữ nguyên trường chi tiết', async () => {
+    mocked.update.mockImplementation(async (id, input) => disease({ id, ...input, active: input.active ?? true }));
     await renderScreen(<AdminDiseasesPage />);
-    await fireEvent.press(screen.getByText('Tổng quan'));
-    await fireEvent.press(screen.getByText('Kho tri thức'));
-    expect(navigationService.navigate).toHaveBeenCalledWith('AdminDashboard');
-    expect(navigationService.navigate).toHaveBeenCalledWith('AdminKnowledge');
+    await screen.findByText('Tăng huyết áp');
+    await fireEvent.press(screen.getByLabelText('Sửa Tăng huyết áp'));
+    expect(screen.getByText('Sửa bệnh')).toBeTruthy();
+
+    const codeInput = screen.getByTestId('disease-code');
+    expect(codeInput.props.editable).toBe(false);
+    await fireEvent.changeText(screen.getByTestId('disease-name'), 'Tăng huyết áp v2');
+    await fireEvent.changeText(screen.getByTestId('disease-priority'), '5');
+    await fireEvent.press(screen.getByLabelText('Lưu thay đổi'));
+
+    await waitFor(() => expect(mocked.update).toHaveBeenCalledWith(1, {
+      name: 'Tăng huyết áp v2', specialty: 'Tim mạch', description: null, severity: 'HIGH',
+      doctorRequired: true, roadmapConfirmationRequired: true, aiAllowed: false, priority: 5,
+      symptoms: null, causes: null, riskFactors: null, careGuidance: null, referenceSource: null,
+      specialInstructions: null, active: true,
+    }));
+    expect(await screen.findByText('Đã cập nhật bệnh Tăng huyết áp v2.')).toBeTruthy();
+    expect(mocked.create).not.toHaveBeenCalled();
+  });
+
+  it('bệnh đã ngưng dùng: bấm "Dùng lại" gọi update với active: true', async () => {
+    mocked.update.mockResolvedValue(disease({ id: 3, code: 'OLD', name: 'Bệnh cũ', active: true }));
+    await renderScreen(<AdminDiseasesPage />);
+    await screen.findByText('Tăng huyết áp');
+    await fireEvent.press(screen.getByText('Tất cả'));
+    await fireEvent.press(screen.getByLabelText('Dùng lại Bệnh cũ'));
+    await waitFor(() => expect(mocked.update).toHaveBeenCalledWith(3, expect.objectContaining({ name: 'Bệnh cũ', active: true })));
+    expect(await screen.findByText('Đã dùng lại Bệnh cũ.')).toBeTruthy();
   });
 });

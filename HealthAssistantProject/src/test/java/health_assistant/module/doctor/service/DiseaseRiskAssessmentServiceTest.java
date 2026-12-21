@@ -20,7 +20,9 @@ class DiseaseRiskAssessmentServiceTest {
     private final DiseaseRepository diseases = mock(DiseaseRepository.class);
     private final DoctorProfileRepository doctors = mock(DoctorProfileRepository.class);
     private final DoctorReviewRequestRepository requests = mock(DoctorReviewRequestRepository.class);
-    private final DiseaseRiskAssessmentService service = new DiseaseRiskAssessmentService(diseases, doctors, requests, new ObjectMapper());
+    private final health_assistant.module.notification.service.NotificationService notifications = mock(health_assistant.module.notification.service.NotificationService.class);
+    private final ReviewChatService chat = mock(ReviewChatService.class);
+    private final DiseaseRiskAssessmentService service = new DiseaseRiskAssessmentService(diseases, doctors, requests, new ObjectMapper(), notifications, chat);
 
     @Test
     void routesEmptyDiseaseSelectionToAutomaticRoadmap() {
@@ -121,6 +123,20 @@ class DiseaseRiskAssessmentServiceTest {
         assertThat(service.findApprovedRequest(7L, assessment)).isEmpty();
         approved.setPolicyVersion(assessment.policyVersion());
         assertThat(service.findApprovedRequest(7L, assessment)).contains(approved);
+    }
+
+    @Test
+    void activationMatchesApprovedRequestEvenWhenPolicyVersionChanged() {
+        when(diseases.findByCodeAndActiveTrue("HTN")).thenReturn(Optional.of(disease("HTN", "HIGH", true, "Tim mạch")));
+        var assessment = service.assess(List.of("HTN"));
+        var approved = new DoctorReviewRequest(); approved.setId(5L); approved.setUserId(7L); approved.setStatus("COMPLETED");
+        approved.setDiseaseCodes("HTN"); approved.setPolicyVersion("HTN@old");
+        when(requests.findById(5L)).thenReturn(Optional.of(approved));
+        // Admin đã đổi cấu hình bệnh → policyVersion mới khác bản lưu, nhưng bộ bệnh vẫn khớp nên vẫn kích hoạt được.
+        assertThat(service.findApprovedRequestForActivation(7L, assessment, 5L)).contains(approved);
+        // Yêu cầu của người khác hoặc đã dùng thì không khớp.
+        approved.setUserId(8L);
+        assertThat(service.findApprovedRequestForActivation(7L, assessment, 5L)).isEmpty();
     }
 
     @Test

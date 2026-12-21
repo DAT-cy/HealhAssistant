@@ -303,7 +303,7 @@ export default function ActiveWorkoutPage() {
                 <Stepper label="Tải" suffix={LOAD_UNIT} value={set.load} step={DEFAULT_LOAD_STEP_KG} min={0} max={500} onChange={(load) => updateSet(Number(setNo), { load })} />
               </View>
               <View style={styles.setRpeRow}>
-                <Text style={styles.setRpeLabel}>RPE set</Text>
+                <Text style={styles.setRpeLabel}>RPE hiệp</Text>
                 {[6, 7, 8, 9, 10].map((value) => (
                   <Pressable
                     key={value}

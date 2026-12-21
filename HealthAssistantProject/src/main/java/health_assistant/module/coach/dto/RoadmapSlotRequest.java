@@ -15,4 +15,4 @@ public record RoadmapSlotRequest(
         @NotNull LocalTime startTime,
         @NotNull LocalTime endTime,
         @NotBlank @Pattern(regexp = "RUNNING|GYM|WALKING|STRENGTH|MOBILITY|OTHER") String activityType,
-        @NotBlank @Size(max = 100) String activity) {}
+        @Size(max = 100) String activity) {}

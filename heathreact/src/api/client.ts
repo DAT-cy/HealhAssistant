@@ -2,7 +2,8 @@ import { ApiEnvelope } from './types';
 import { baseURL } from '@/config/api.config';
 
 const TIMEOUT = 10000;
-const AI_TIMEOUT = 150000; // AI tạo 3 phương án có thể mất 1-2 phút
+/** AI có thể mất 1–4 phút (sinh 3 phương án, lịch chi tiết, phân tích ảnh). Backend tự giới hạn dưới mức này. */
+const AI_TIMEOUT = 240000;
 
 export class ApiError extends Error {
   constructor(public status: number, public code: string | null, message: string, public validationErrors: Record<string, string> = {}) { super(message); this.name = 'ApiError'; }
@@ -22,14 +23,19 @@ function withDebugDetail(message: string, code: string | null, errors: Record<st
 
 let sessionToken: string | null = null;
 let onUnauthorized: (() => void) | null = null;
+/** Request đang chạy theo key để có thể huỷ từ UI (vd. nút Hủy khi AI xử lý quá lâu). */
+const inflight = new Map<string, AbortController>();
 
 export const apiClient = {
   setToken(token: string | null) { sessionToken = token; },
   getToken() { return sessionToken; },
   setUnauthorizedHandler(handler: (() => void) | null) { onUnauthorized = handler; },
-  async request<T>(path: string, init: RequestInit & { ai?: boolean; timeoutMs?: number } = {}): Promise<T> {
+  /** Huỷ request đang chạy theo key; trả về true nếu có request bị huỷ. */
+  abort(key: string) { const controller = inflight.get(key); if (!controller) return false; inflight.delete(key); controller.abort(); return true; },
+  async request<T>(path: string, init: RequestInit & { ai?: boolean; timeoutMs?: number; abortKey?: string } = {}): Promise<T> {
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), init.timeoutMs ?? (init.ai ? AI_TIMEOUT : TIMEOUT));
+    if (init.abortKey) inflight.set(init.abortKey, controller);
     const headers: Record<string, string> = { ...(init.headers as Record<string, string> | undefined) };
     const isFormData = typeof FormData !== 'undefined' && init.body instanceof FormData;
     if (!isFormData && !headers['Content-Type']) headers['Content-Type'] = 'application/json;charset=UTF-8';
@@ -40,7 +46,7 @@ export const apiClient = {
     } catch (error) {
       logApiError(init.method ?? 'GET', path, 0, 'NETWORK', error instanceof Error ? `${error.name}: ${error.message}` : String(error));
       throw new ApiError(0, 'NETWORK', error instanceof Error && error.name === 'AbortError' ? 'Yêu cầu quá thời gian chờ.' : 'Không thể kết nối máy chủ. Vui lòng kiểm tra mạng.');
-    } finally { clearTimeout(timeout); }
+    } finally { clearTimeout(timeout); if (init.abortKey) inflight.delete(init.abortKey); }
     let envelope: ApiEnvelope<T>;
     try { envelope = (await response.json()) as ApiEnvelope<T>; } catch {
       logApiError(init.method ?? 'GET', path, response.status, null, 'Response không phải JSON');

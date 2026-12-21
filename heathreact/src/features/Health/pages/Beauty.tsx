@@ -42,7 +42,7 @@ export default function Beauty() {
   const routine = skinType ? routines[skinType] : null;
 
   return (
-    <Screen title="Chăm sóc da" subtitle="Quy trình dưỡng da tham khảo · không thay thế bác sĩ" activeTab="Beauty" showBack>
+    <Screen title="Chăm sóc da" subtitle="Quy trình dưỡng da tham khảo · không thay thế bác sĩ" showBack>
       {profileQuery.isPending ? <ActivityIndicator color={colors.primary} style={{ marginTop: 16 }} /> : null}
 
       {allergies ? (

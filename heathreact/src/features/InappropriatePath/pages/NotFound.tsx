@@ -1,43 +1,49 @@
 import React from 'react';
-import { View, Text, TouchableOpacity } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { navigationService } from '@/routes';
+import { Pressable } from '@/components/ui/Pressable';
+import { colors, radius, shadows, spacing, typography } from '@/theme/tokens';
 
+/** Trang dự phòng khi mở nhầm đường dẫn. Giao diện tiếng Việt, cùng token với phần còn lại của app. */
 export default function NotFoundPage() {
   const insets = useSafeAreaInsets();
 
   return (
-    <View 
-      className="flex-1 bg-slate-100"
-      style={{ paddingTop: insets.top, paddingBottom: insets.bottom }}
-    >
-      <View className="flex-1 justify-center p-8">
-        <View className="bg-white rounded-2xl p-8 items-center shadow-md shadow-black/5 elevation-3">
-          <Text className="text-[72px] font-black text-purple-400 mb-4">404</Text>
-          <Text className="text-2xl font-semibold text-slate-900 mb-4 text-center">
-            Oops! Page not found
-          </Text>
-          <Text className="text-base text-slate-500 text-center leading-6 mb-8">
-            Oops! The page you are looking for does not exist. It might have been moved or deleted.
-          </Text>
-          <View className="flex-row gap-3">
-            <TouchableOpacity
-              className="py-3 px-6 rounded-lg bg-indigo-500"
-              onPress={() => navigationService.replace('Home')}
-              activeOpacity={0.8}
-            >
-              <Text className="text-white font-bold text-sm">HOME</Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-              className="py-3 px-6 rounded-lg bg-red-500"
-              onPress={() => {}}
-              activeOpacity={0.8}
-            >
-              <Text className="text-white font-bold text-sm">Contact Us</Text>
-            </TouchableOpacity>
-          </View>
-        </View>
+    <View style={[styles.screen, { paddingTop: insets.top, paddingBottom: insets.bottom }]}>
+      <View style={styles.card}>
+        <Text style={styles.code}>404</Text>
+        <Text style={styles.title}>Không tìm thấy trang</Text>
+        <Text style={styles.message}>Trang bạn mở không tồn tại hoặc đã bị chuyển đi. Hãy quay về màn hình chính để tiếp tục.</Text>
+        <Pressable
+          onPress={() => navigationService.replace('Home')}
+          style={({ pressed }) => [styles.action, pressed && styles.pressed]}
+          accessibilityRole="button"
+          accessibilityLabel="Về trang chủ"
+        >
+          <Text style={styles.actionText}>Về trang chủ</Text>
+        </Pressable>
       </View>
     </View>
   );
 }
+
+const styles = StyleSheet.create({
+  screen: { flex: 1, justifyContent: 'center', padding: spacing.xxl, backgroundColor: colors.background },
+  card: {
+    alignItems: 'center',
+    gap: spacing.md,
+    padding: spacing.xxl,
+    borderRadius: radius.xl,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.surface,
+    ...shadows.card,
+  },
+  code: { ...typography.display, color: colors.primary, fontWeight: '800' },
+  title: { ...typography.heading2, color: colors.textPrimary, textAlign: 'center' },
+  message: { ...typography.body, color: colors.textSecondary, textAlign: 'center', lineHeight: 21 },
+  action: { minHeight: 48, alignItems: 'center', justifyContent: 'center', alignSelf: 'stretch', marginTop: spacing.sm, paddingHorizontal: spacing.xl, borderRadius: radius.md, backgroundColor: colors.primary },
+  actionText: { color: colors.textInverse, fontSize: 15, fontWeight: '700' },
+  pressed: { opacity: 0.75 },
+});

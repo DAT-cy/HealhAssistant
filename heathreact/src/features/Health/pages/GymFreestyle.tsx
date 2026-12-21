@@ -40,13 +40,11 @@ export default function GymFreestyle() {
   const liveModeRef = useRef(false);
   const facingRef = useRef<CameraType>('back');
   const sessionRef = useRef<GymWorkoutSession | null>(null);
-  const premiumRef = useRef(false);
 
   useEffect(() => { facingRef.current = facing; }, [facing]);
   useEffect(() => { sessionRef.current = session; }, [session]);
 
   const exerciseQuery = useQuery({ queryKey: ['gym', 'exercise-options'], queryFn: gymWorkoutService.exerciseOptions });
-  const premiumQuery = useQuery({ queryKey: ['feature-access', 'AI_GYM_CAMERA'], queryFn: gymWorkoutService.premiumAccess });
   const formGuideQuery = useQuery({
     queryKey: ['gym', 'form-guide', selectedCode],
     queryFn: () => gymWorkoutService.formGuide(selectedCode),
@@ -54,8 +52,6 @@ export default function GymFreestyle() {
   });
   const exercises: ExerciseGuide[] = exerciseQuery.data?.exercises ?? [];
   const hiddenExercises = exerciseQuery.data?.hidden ?? [];
-  const premium = premiumQuery.data?.enabled === true;
-  useEffect(() => { premiumRef.current = premium; }, [premium]);
   const selectedExercise = exercises.find((exercise) => exercise.code === selectedCode) ?? null;
   const checklist = formGuideQuery.data?.checklist ?? [];
   const safetyNotes = formGuideQuery.data?.safetyNotes ?? [];
@@ -99,7 +95,7 @@ export default function GymFreestyle() {
   };
 
   const takePhoto = async () => {
-    if (!camera.current || !session || !premium || busy || reportedPain || liveMode) return;
+    if (!camera.current || !session || busy || reportedPain || liveMode) return;
     setBusy(true);
     setMessage('');
     try {
@@ -113,7 +109,6 @@ export default function GymFreestyle() {
   };
 
   const describeError = (error: unknown): string => {
-    if (error instanceof ApiError && error.status === 403) return 'Phân tích AI camera là tính năng Premium và quyền này chưa được cấp cho tài khoản.';
     if (error instanceof ApiError && error.status === 429) return 'Đang gửi ảnh quá nhanh. Chờ vài giây rồi thử lại.';
     if (error instanceof ApiError) return error.message;
     return error instanceof Error ? error.message : 'Không thể phân tích ảnh.';
@@ -127,7 +122,7 @@ export default function GymFreestyle() {
     let cancelled = false;
     const interval = setInterval(async () => {
       const currentSession = sessionRef.current;
-      if (loopBusy.current || !liveModeRef.current || !currentSession || !premiumRef.current) return;
+      if (loopBusy.current || !liveModeRef.current || !currentSession) return;
       loopBusy.current = true;
       try {
         const result = await analyzeFrame(currentSession, facingRef.current);
@@ -292,21 +287,14 @@ export default function GymFreestyle() {
                 icon={liveMode ? 'stop-circle-outline' : 'radio-outline'}
                 variant={liveMode ? 'danger' : 'primary'}
                 onPress={() => setLiveMode((value) => !value)}
-                disabled={!premium || reportedPain}
+                disabled={reportedPain}
               />
-              <AppButton label={busy ? 'Đang phân tích...' : 'Chụp ảnh kiểm tra'} icon="scan-outline" variant="secondary" onPress={() => void takePhoto()} disabled={!premium || busy || reportedPain || liveMode} />
+              <AppButton label={busy ? 'Đang phân tích...' : 'Chụp ảnh kiểm tra'} icon="scan-outline" variant="secondary" onPress={() => void takePhoto()} disabled={busy || reportedPain || liveMode} />
               <AppButton label="Đóng camera" variant="ghost" onPress={() => { setLiveMode(false); setCameraActive(false); }} />
             </View>
           ) : null}
 
-          {premiumQuery.isPending ? <Text style={styles.helper}>Đang kiểm tra quyền Premium...</Text> : !premium ? (
-            <Card style={styles.premiumCard}>
-              <Text style={styles.premiumTitle}>Phân tích ảnh AI nâng cao là tính năng Premium</Text>
-              <Text style={styles.helper}>Bạn vẫn dùng được camera preview và xem mô tả động tác. Quyền được xác minh ở backend.</Text>
-            </Card>
-          ) : (
-            <Text style={styles.premiumOk}>Premium · tối đa 10 ảnh/buổi, cách nhau ít nhất 5 giây ({10 - (feedback?.analysesRemaining ?? 10)} đã dùng)</Text>
-          )}
+          {<Text style={styles.premiumOk}>Tối đa 10 ảnh/buổi, cách nhau ít nhất 5 giây ({10 - (feedback?.analysesRemaining ?? 10)} đã dùng)</Text>}
 
           {capturedUri ? <Image source={{ uri: capturedUri }} accessibilityLabel="Ảnh tư thế vừa chụp" resizeMode="cover" style={styles.captured} /> : null}
           {busy ? <ActivityIndicator color={colors.primary} style={{ marginTop: 12 }} /> : null}
@@ -379,8 +367,6 @@ const styles = StyleSheet.create({
   cameraPlaceholderTitle: { ...typography.heading3, color: colors.textPrimary, marginTop: 7 },
   cameraPlaceholderMeta: { ...typography.caption, color: colors.textSecondary, marginTop: 3 },
   cameraActions: { gap: spacing.sm, marginTop: spacing.sm },
-  premiumCard: { backgroundColor: colors.warningSoft, borderColor: colors.warningSoft },
-  premiumTitle: { ...typography.heading3, color: colors.warning },
   premiumOk: { ...typography.caption, color: colors.primary, marginTop: spacing.sm },
   helper: { ...typography.caption, color: colors.textSecondary, lineHeight: 16, marginTop: 4 },
   captured: { width: 110, height: 110, marginTop: 10, borderRadius: radius.sm },

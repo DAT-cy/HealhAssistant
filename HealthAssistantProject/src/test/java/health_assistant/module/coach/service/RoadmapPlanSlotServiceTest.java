@@ -29,7 +29,7 @@ import static org.mockito.Mockito.*;
 class RoadmapPlanSlotServiceTest {
     private final RoadmapRecordRepository roadmapRepository = mock(RoadmapRecordRepository.class);
     private final RoadmapPlanSlotRepository slotRepository = mock(RoadmapPlanSlotRepository.class);
-    private final RoadmapPlanSlotService service = new RoadmapPlanSlotService(roadmapRepository, slotRepository, new ObjectMapper());
+    private final RoadmapPlanSlotService service = new RoadmapPlanSlotService(roadmapRepository, slotRepository, new ObjectMapper(), new RoadmapSlotGuard());
     private final Long userId = 41L;
     private RoadmapRecord roadmap;
     private RoadmapPlanSlot slot;
@@ -84,6 +84,7 @@ class RoadmapPlanSlotServiceTest {
 
     @Test
     void repeatedCompletionIsIdempotentAndStoresTheUserResult() {
+        slot.setActivityType("GYM");
         service.start(7L, 15L);
         var completed = service.complete(7L, 15L, new CompleteRoadmapSlotRequest(42, "Hoàn thành đủ quãng đường"));
         var repeated = service.complete(7L, 15L, new CompleteRoadmapSlotRequest(10, "Gửi lại"));
@@ -142,6 +143,7 @@ class RoadmapPlanSlotServiceTest {
 
     @Test
     void cannotCompleteAnActivityAfterItWasSkipped() {
+        slot.setActivityType("GYM");
         service.skip(7L, 15L, new SkipRoadmapSlotRequest("Không khỏe"));
 
         assertThatThrownBy(() -> service.complete(7L, 15L, new CompleteRoadmapSlotRequest(null, null)))
@@ -151,8 +153,32 @@ class RoadmapPlanSlotServiceTest {
     }
 
     @Test
-    void rejectsSlotsFromRoadmapsNotOwnedByTheCurrentUser() {
-        when(roadmapRepository.findByIdAndUserId(99L, userId)).thenReturn(Optional.empty());
+    void blocksDirectCompletionOfRunningUntilImageIsVerified() {
+        assertThatThrownBy(() -> service.complete(7L, 15L, new CompleteRoadmapSlotRequest(null, null)))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("AI xác minh");
+        verify(slotRepository, never()).saveAndFlush(any(RoadmapPlanSlot.class));
+    }
+
+    @Test
+    void allowsCompletionAfterVerificationAndKeepsNonCardioOnUserConfirmation() {
+        slot.setVerificationStatus("VERIFIED");
+        assertThat(service.complete(7L, 15L, new CompleteRoadmapSlotRequest(null, null)).status()).isEqualTo("COMPLETED");
+
+        slot.setActivityType("GYM");
+        slot.setCompletionMethod("USER_CONFIRMATION");
+        assertThat(service.confirmByUser(7L, 15L, new CompleteRoadmapSlotRequest(null, null)).status()).isEqualTo("COMPLETED");
+    }
+
+    @Test
+    void userCannotConfirmRunningWithoutVerification() {
+        assertThatThrownBy(() -> service.confirmByUser(7L, 15L, new CompleteRoadmapSlotRequest(null, null)))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("AI xác minh");
+    }
+
+    @Test
+    void rejectsSlotsFromRoadmapsNotOwnedByTheCurrentUser() {        when(roadmapRepository.findByIdAndUserId(99L, userId)).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> service.start(99L, 15L)).isInstanceOf(EntityNotFoundException.class);
         verify(slotRepository, never()).findByIdAndRoadmapIdForUpdate(any(), any());

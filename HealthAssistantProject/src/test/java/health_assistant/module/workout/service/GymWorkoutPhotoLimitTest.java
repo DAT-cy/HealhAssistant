@@ -1,7 +1,6 @@
 package health_assistant.module.workout.service;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import health_assistant.module.access.service.FeatureAccessService;
 import health_assistant.module.ai.service.GeminiClient;
 import health_assistant.module.coach.entity.RoadmapPlanSlot;
 import health_assistant.module.coach.entity.RoadmapRecord;
@@ -14,19 +13,17 @@ import health_assistant.module.workout.repository.ExerciseCatalogRepository;
 import health_assistant.module.workout.repository.WorkoutSessionRepository;
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockMultipartFile;
-import org.springframework.security.access.AccessDeniedException;
 
 import java.time.Instant;
 import java.util.Optional;
 
-import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 
 /**
  * Đối chiếu BA-02 UC-04 (E5/E6) và UC-08 (giới hạn AI) cho luồng phân tích ảnh gym:
- * giới hạn 10 lần/buổi, cooldown, kiểm tra quyền premium, quyền sở hữu session.
+ * giới hạn 10 lần/buổi, cooldown, quyền sở hữu session.
  */
 class GymWorkoutPhotoLimitTest {
     private final ExerciseCatalogRepository exercises = mock(ExerciseCatalogRepository.class);
@@ -35,10 +32,9 @@ class GymWorkoutPhotoLimitTest {
     private final RoadmapPlanSlotRepository slots = mock(RoadmapPlanSlotRepository.class);
     private final UserProfileRepository profiles = mock(UserProfileRepository.class);
     private final CloudinaryUploadService imageValidator = mock(CloudinaryUploadService.class);
-    private final FeatureAccessService access = mock(FeatureAccessService.class);
     private final GeminiClient gemini = mock(GeminiClient.class);
     private final GymWorkoutService service = new GymWorkoutService(exercises, sessions, roadmaps, slots, profiles,
-            imageValidator, access, gemini, new ObjectMapper());
+            imageValidator, gemini, new ObjectMapper());
 
     private final MockMultipartFile image = new MockMultipartFile("file", "pose.jpg", "image/jpeg", new byte[] { 1 });
 
@@ -97,16 +93,6 @@ class GymWorkoutPhotoLimitTest {
         assertThatThrownBy(() -> service.analyzePhoto(12L, 5L, image, "back"))
                 .isInstanceOf(IllegalStateException.class);
         verify(imageValidator).validateImageFile(image);
-    }
-
-    @Test
-    void requiresPremiumBeforeAnyImageValidation() {
-        session(0, null);
-        doThrow(new AccessDeniedException("Premium required")).when(access).requireFeature(12L, GymWorkoutService.PREMIUM_FEATURE);
-        assertThatThrownBy(() -> service.analyzePhoto(12L, 5L, image, "back"))
-                .isInstanceOf(AccessDeniedException.class);
-        verify(imageValidator, never()).validateImageFile(any());
-        verifyNoInteractions(gemini);
     }
 
     @Test

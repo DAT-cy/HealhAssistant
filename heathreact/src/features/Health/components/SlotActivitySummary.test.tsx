@@ -37,4 +37,16 @@ describe('SlotActivitySummary', () => {
     await renderScreen(<SlotActivitySummary roadmapId={1} slotId={10} />);
     expect(await screen.findByText(/Chưa ghi nhận quãng đường hay số bước/)).toBeTruthy();
   });
+
+  it('báo đạt mục tiêu khi km và số bước đều đủ', async () => {
+    mocked.activityHistory.mockResolvedValue([session({ distanceMeters: 3200, steps: 4100 })] as never);
+    await renderScreen(<SlotActivitySummary roadmapId={1} slotId={10} targetJson={JSON.stringify({ distanceKm: 3, steps: 4000 })} />);
+    expect(await screen.findByText('Đạt mục tiêu')).toBeTruthy();
+  });
+
+  it('báo chưa đạt mục tiêu khi thiếu km hoặc bước', async () => {
+    mocked.activityHistory.mockResolvedValue([session({ distanceMeters: 1500, steps: 4100 })] as never);
+    await renderScreen(<SlotActivitySummary roadmapId={1} slotId={10} targetJson={JSON.stringify({ distanceKm: 3, steps: 4000 })} />);
+    expect(await screen.findByText('Chưa đạt mục tiêu')).toBeTruthy();
+  });
 });

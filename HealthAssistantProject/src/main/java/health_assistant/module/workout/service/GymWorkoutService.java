@@ -7,7 +7,6 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import health_assistant.module.ai.service.AiPromptSanitizer;
 import health_assistant.module.ai.service.GeminiClient;
-import health_assistant.module.access.service.FeatureAccessService;
 import health_assistant.module.coach.entity.RoadmapPlanSlot;
 import health_assistant.module.coach.entity.RoadmapRecord;
 import health_assistant.module.coach.repository.RoadmapPlanSlotRepository;
@@ -42,7 +41,6 @@ import java.util.Set;
 @RequiredArgsConstructor
 @Slf4j
 public class GymWorkoutService {
-    public static final String PREMIUM_FEATURE = "AI_GYM_CAMERA";
     private static final int MAX_PHOTO_ANALYSES = 10;
     private static final long PHOTO_COOLDOWN_SECONDS = 5;
     private static final Set<String> ALLOWED_SLOT_TYPES = Set.of("GYM", "STRENGTH", "MOBILITY", "OTHER");
@@ -53,7 +51,6 @@ public class GymWorkoutService {
     private final RoadmapPlanSlotRepository slotRepository;
     private final UserProfileRepository profileRepository;
     private final CloudinaryUploadService imageValidator;
-    private final FeatureAccessService featureAccess;
     private final GeminiClient gemini;
     private final ObjectMapper mapper;
     /** Tuỳ chọn (setter) để không phá các test dựng service bằng constructor cũ. */
@@ -146,7 +143,6 @@ public class GymWorkoutService {
     @Transactional
     public GymPoseFeedbackResponse analyzePhoto(Long userId, Long sessionId, MultipartFile image, String cameraFacing) {
         WorkoutSession session = lockOwnedSession(userId, sessionId);
-        featureAccess.requireFeature(userId, PREMIUM_FEATURE);
         if (!"IN_PROGRESS".equals(session.getStatus())) throw new IllegalArgumentException("Buổi tập không còn mở để phân tích ảnh.");
         if (!"front".equals(cameraFacing) && !"back".equals(cameraFacing)) throw new IllegalArgumentException("Loại camera không hợp lệ.");
         if (session.getAiAnalysisCount() >= MAX_PHOTO_ANALYSES) throw new IllegalArgumentException("Đã đạt giới hạn 10 lần phân tích ảnh trong buổi tập này.");

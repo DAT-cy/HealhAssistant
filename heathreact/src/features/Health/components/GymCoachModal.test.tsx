@@ -7,14 +7,13 @@ import GymCoachModal from './GymCoachModal';
 
 jest.mock('expo-camera', () => ({ CameraView: () => null, useCameraPermissions: () => [{ granted: false }, jest.fn()] }));
 jest.mock('@/api/services/gym-workout.service', () => ({
-  gymWorkoutService: { exerciseOptions: jest.fn(), premiumAccess: jest.fn(), history: jest.fn(), start: jest.fn() },
+  gymWorkoutService: { exerciseOptions: jest.fn(), history: jest.fn(), start: jest.fn() },
 }));
 
 const service = jest.mocked(gymWorkoutService);
 const slot = { id: 5, activityType: 'GYM', status: 'UPCOMING', title: 'Tập gym' } as unknown as RoadmapPlanSlot;
 
 beforeEach(() => {
-  service.premiumAccess.mockResolvedValue({ enabled: false } as never);
   service.history.mockResolvedValue([] as never);
   service.exerciseOptions.mockResolvedValue({
     exercises: [{ id: 1, code: 'CHAIR_SQUAT', name: 'Squat với ghế', muscleGroup: 'Đùi', difficulty: 'BEGINNER', equipment: null,

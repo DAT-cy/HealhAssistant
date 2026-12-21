@@ -1,6 +1,7 @@
 import { fireEvent, screen, waitFor } from '@testing-library/react-native';
 import React from 'react';
 import { ApiError } from '@/api/client';
+import { adminDiseaseService } from '@/api/services/admin.service';
 import { doctorService, type Disease, type DoctorReviewRequest } from '@/api/services/doctor.service';
 import { renderScreen } from '@/test-utils/render';
 import DoctorDashboard, { AUTO_REFRESH_MS } from './Dashboard';
@@ -8,8 +9,11 @@ import DoctorDashboard, { AUTO_REFRESH_MS } from './Dashboard';
 jest.mock('@/api/services/doctor.service', () => ({
   doctorService: { dashboard: jest.fn(), diseases: jest.fn(), reviews: jest.fn(), heartbeat: jest.fn(), decide: jest.fn(), start: jest.fn(), updatePolicy: jest.fn() },
 }));
+jest.mock('@/api/services/admin.service', () => ({ adminDiseaseService: { list: jest.fn(), create: jest.fn(), update: jest.fn(), deactivate: jest.fn() } }));
 
 const mocked = doctorService as jest.Mocked<typeof doctorService>;
+const mockedAdmin = adminDiseaseService as jest.Mocked<typeof adminDiseaseService>;
+const mockedUpdate = mockedAdmin.update;
 
 const disease: Disease = {
   id: 1, code: 'HYPERTENSION', name: 'Tăng huyết áp', specialty: 'Tim mạch', description: null, severity: 'HIGH',
@@ -24,6 +28,7 @@ const review = (patch: Partial<DoctorReviewRequest> = {}): DoctorReviewRequest =
 beforeEach(() => {
   mocked.dashboard.mockResolvedValue({ managedDiseases: 8, diseasesRequiringReview: 3, pending: 4, inReview: 1, needMoreInfo: 0, completed: 11, rejected: 2, assignedPatients: 5, online: true });
   mocked.diseases.mockResolvedValue([disease]);
+  mockedAdmin.list.mockResolvedValue([disease]);
   mocked.reviews.mockResolvedValue([review()]);
   mocked.heartbeat.mockResolvedValue(true);
   mocked.decide.mockResolvedValue(review({ status: 'COMPLETED' }));
@@ -36,6 +41,16 @@ async function openReview() {
 }
 
 describe('Doctor Dashboard', () => {
+  it('menu footer là nơi duy nhất chứa các mục điều hướng: header không còn dải tab', async () => {
+    await renderScreen(<DoctorDashboard />);
+    await screen.findByText('8');
+    // Mỗi mục chỉ xuất hiện một lần, tất cả nằm trong một hàng menu footer.
+    for (const label of ['Tổng quan', 'Bệnh lý', 'Yêu cầu', 'Kho tri thức', 'Bài tập']) {
+      expect(screen.getAllByText(label)).toHaveLength(1);
+    }
+    expect(screen.queryByTestId('doctor-open-knowledge')).toBeNull();
+  });
+
   it('tab Tổng quan: số liệu + trạng thái online, gửi heartbeat khi mở', async () => {
     await renderScreen(<DoctorDashboard />);
     expect(await screen.findByText('8')).toBeTruthy();
@@ -45,23 +60,25 @@ describe('Doctor Dashboard', () => {
     expect(mocked.heartbeat).toHaveBeenCalled();
   });
 
-  it('tab Bệnh lý: chỉ gọi API khi mở tab, hiển thị mức độ và chính sách', async () => {
+  it('tab Bệnh lý: mở danh mục dùng chung (thêm / sửa / xoá) và tải danh sách bệnh', async () => {
     await renderScreen(<DoctorDashboard />);
     await screen.findByText('8');
-    expect(mocked.diseases).not.toHaveBeenCalled();
     await fireEvent.press(screen.getByText('Bệnh lý'));
     expect(await screen.findByText('Tăng huyết áp')).toBeTruthy();
-    expect(screen.getByText('HYPERTENSION · Tim mạch')).toBeTruthy();
-    expect(screen.getByText('Cao')).toBeTruthy();
-    expect(screen.getByText('Bắt buộc bác sĩ kiểm tra')).toBeTruthy();
+    expect(screen.getByLabelText('Thêm bệnh')).toBeTruthy();
+    expect(screen.getByLabelText('Sửa Tăng huyết áp')).toBeTruthy();
+    expect(screen.getByLabelText('Xoá Tăng huyết áp')).toBeTruthy();
   });
 
-  it('tìm bệnh truyền từ khoá xuống API', async () => {
+  it('bác sĩ sửa bệnh từ danh mục: gửi PUT giữ nguyên trường chi tiết', async () => {
+    mockedUpdate.mockResolvedValue({ ...disease, name: 'Tăng huyết áp v2' });
     await renderScreen(<DoctorDashboard />);
     await fireEvent.press(screen.getByText('Bệnh lý'));
-    await screen.findByText('Tăng huyết áp');
-    await fireEvent.changeText(screen.getByPlaceholderText('Tìm mã hoặc tên bệnh'), 'tim');
-    await waitFor(() => expect(mocked.diseases).toHaveBeenLastCalledWith('tim'));
+    await fireEvent.press(await screen.findByLabelText('Sửa Tăng huyết áp'));
+    expect(screen.getByText('Sửa bệnh')).toBeTruthy();
+    await fireEvent.changeText(screen.getByTestId('disease-name'), 'Tăng huyết áp v2');
+    await fireEvent.press(screen.getByLabelText('Lưu thay đổi'));
+    await waitFor(() => expect(mockedUpdate).toHaveBeenCalledWith(1, expect.objectContaining({ name: 'Tăng huyết áp v2', active: true })));
   });
 });
 
@@ -96,7 +113,8 @@ describe('Doctor: danh sách & chi tiết yêu cầu', () => {
     expect(screen.getByText('HYPERTENSION')).toBeTruthy();
     expect(screen.getByText('ASTHMA')).toBeTruthy();
     expect(screen.getByText('Huyết áp 160/100, chưa dùng thuốc')).toBeTruthy();
-    expect(screen.getByText('Tuần 1: chạy bộ 30 phút mỗi ngày')).toBeTruthy();
+    // Nội dung hồ sơ gửi kèm đã bỏ khỏi trang chi tiết.
+    expect(screen.queryByText('Tuần 1: chạy bộ 30 phút mỗi ngày')).toBeNull();
     for (const label of ['Duyệt lộ trình', 'Yêu cầu sửa', 'Cần bổ sung thông tin', 'Từ chối · khuyên đi khám']) {
       expect(screen.getByLabelText(label)).toBeTruthy();
     }
@@ -107,14 +125,6 @@ describe('Doctor: danh sách & chi tiết yêu cầu', () => {
     await openReview();
     expect(screen.getAllByText('Có bệnh tăng huyết áp')).toHaveLength(1);
     expect(screen.queryByText('Tóm tắt rủi ro')).toBeNull();
-  });
-
-  it('yêu cầu ASSIGNED: có nút "Bắt đầu kiểm tra" gọi start đúng id', async () => {
-    mocked.reviews.mockResolvedValue([review({ status: 'ASSIGNED' })]);
-    mocked.start.mockResolvedValue(review({ status: 'IN_REVIEW' }));
-    await openReview();
-    await fireEvent.press(screen.getByText('Bắt đầu kiểm tra'));
-    await waitFor(() => expect(mocked.start).toHaveBeenCalledWith(42));
   });
 
   it('yêu cầu đã COMPLETED: không còn nút quyết định', async () => {
@@ -133,17 +143,36 @@ describe('Doctor: danh sách & chi tiết yêu cầu', () => {
 
   it.each([
     ['Yêu cầu sửa', 'REQUEST_REVISION'],
-    ['Cần bổ sung thông tin', 'NEED_MORE_INFO'],
     ['Từ chối · khuyên đi khám', 'REJECT'],
   ])('%s: bắt buộc nhận xét, gửi đúng action %s', async (label, action) => {
     await openReview();
     await fireEvent.press(screen.getByLabelText(label));
     await fireEvent.press(screen.getByLabelText(`Xác nhận ${label}`));
-    expect(screen.getByText('Vui lòng nhập nhận xét cho thao tác này.')).toBeTruthy();
+    // "Yêu cầu sửa" cho phép góp ý có cấu trúc nên câu nhắc khác các thao tác còn lại.
+    expect(screen.getByText(action === 'REQUEST_REVISION'
+      ? 'Vui lòng nhập nhận xét hoặc chọn ít nhất một góp ý cụ thể.'
+      : 'Vui lòng nhập nhận xét cho thao tác này.')).toBeTruthy();
     expect(mocked.decide).not.toHaveBeenCalled();
     await fireEvent.changeText(screen.getByTestId('review-note-input'), '  Giảm cường độ  ');
     await fireEvent.press(screen.getByLabelText(`Xác nhận ${label}`));
     await waitFor(() => expect(mocked.decide).toHaveBeenCalledWith(42, action, 'Giảm cường độ'));
+  });
+
+  it('Cần bổ sung thông tin: mở khung chat, tin nhắn đầu tiên gửi NEED_MORE_INFO', async () => {
+    await openReview();
+    await fireEvent.press(screen.getByLabelText('Cần bổ sung thông tin'));
+    const input = await screen.findByTestId('review-chat-input');
+    await fireEvent.changeText(input, 'Bạn dùng thuốc gì?');
+    await fireEvent.press(screen.getByTestId('review-chat-send'));
+    await waitFor(() => expect(mocked.decide).toHaveBeenCalledWith(42, 'NEED_MORE_INFO', 'Bạn dùng thuốc gì?'));
+  });
+
+  it('Yêu cầu sửa: góp ý cấu trúc thay cho nhận xét vẫn gửi được', async () => {
+    await openReview();
+    await fireEvent.press(screen.getByLabelText('Yêu cầu sửa'));
+    await fireEvent.changeText(screen.getByTestId('review-max-minutes'), '20');
+    await fireEvent.press(screen.getByLabelText('Xác nhận Yêu cầu sửa'));
+    await waitFor(() => expect(mocked.decide).toHaveBeenCalledWith(42, 'REQUEST_REVISION', '', expect.objectContaining({ maxMinutesPerSession: 20 })));
   });
 
   it('server báo lỗi: modal vẫn mở và hiện thông báo', async () => {

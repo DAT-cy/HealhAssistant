@@ -48,7 +48,7 @@ class RoadmapLifecycleServiceTest {
     }
 
     @Test
-    void activationArchivesPreviousPlanAndCreatesNextVersionFromOwnedPreview() {
+    void activationCreatesBrandNewRecordPendingUserStartAndKeepsPreviousPlan() {
         UserProfile profile = new UserProfile();
         profile.setUserId(userId);
         profile.setConsent(true);
@@ -80,17 +80,20 @@ class RoadmapLifecycleServiceTest {
 
         var result = service.activate("preview-id", 1);
 
-        assertThat(previous.getStatus()).isEqualTo("ARCHIVED");
+        // Lộ trình mới chỉ ở trạng thái chờ: lộ trình đang chạy vẫn giữ nguyên cho tới khi người dùng bắt đầu.
+        assertThat(previous.getStatus()).isEqualTo("ACTIVE");
         assertThat(result.id()).isEqualTo(9L);
         assertThat(result.versionNumber()).isEqualTo(2);
-        assertThat(result.previousRoadmapId()).isEqualTo(8L);
+        // Tạo mới thường không phải nhánh con của lộ trình nào.
+        assertThat(result.previousRoadmapId()).isNull();
         assertThat(result.durationWeeks()).isEqualTo(2);
-        assertThat(result.status()).isEqualTo("ACTIVE");
+        assertThat(result.status()).isEqualTo("PENDING");
         assertThat(result.changeReason()).isEqualTo("USER_CONFIRMED_NEW_PLAN");
         assertThat(result.promptVersion()).isEqualTo(GeminiCoachService.PROMPT_VERSION);
         assertThat(result.schemaVersion()).isEqualTo(GeminiCoachService.SCHEMA_VERSION);
         verify(profileRepository).findByUserIdForUpdate(userId);
-        verify(roadmapRepository).save(previous);
+        // Lộ trình đang chạy không bị tạm dừng khi mới tạo lộ trình mới.
+        verify(roadmapRepository, never()).save(previous);
         verify(roadmapRepository).save(argThat(record -> record.getId().equals(9L)
                 && record.getUserId().equals(userId) && record.getVersionNumber() == 2));
         verify(slotRepository).saveAll(argThat((Iterable<health_assistant.module.coach.entity.RoadmapPlanSlot> slots) -> {
@@ -98,5 +101,183 @@ class RoadmapLifecycleServiceTest {
             return materialized.size() == 2 && materialized.get(0).getDurationMinutes() == 60
                     && materialized.get(1).getDayIndex() - materialized.get(0).getDayIndex() == 7;
         }));
+    }
+
+    @Test
+    void activationAfterCompletedRoadmapCreatesStandaloneRecord() {
+        UserProfile profile = new UserProfile();
+        profile.setUserId(userId);
+        profile.setConsent(true);
+        when(profileRepository.findByUserIdForUpdate(userId)).thenReturn(Optional.of(profile));
+        when(previewService.selectWithSchedule("preview-id", userId, profile.getUpdatedAt(), 0))
+                .thenReturn(new RoadmapPreviewService.Selection(
+                        new GeminiRoadmapResponse("Plan 2", "Overview", List.of("Week 1"),
+                                List.of("Stop if uncomfortable"), "gemini"),
+                        List.of(new RoadmapSlotRequest(1, "MORNING", java.time.LocalTime.of(6, 0),
+                                java.time.LocalTime.of(7, 0), "RUNNING", "Chạy nhẹ"))));
+
+        RoadmapRecord completed = new RoadmapRecord();
+        completed.setId(8L);
+        completed.setUserId(userId);
+        completed.setTitle("Plan 1");
+        completed.setStatus("COMPLETED");
+        completed.setVersionNumber(1);
+        when(roadmapRepository.findFirstByUserIdAndStatusOrderByCreatedAtDesc(userId, "ACTIVE")).thenReturn(Optional.empty());
+        when(roadmapRepository.findFirstByUserIdAndStatusOrderByCreatedAtDesc(userId, "COMPLETED"))
+                .thenReturn(Optional.of(completed));
+        when(roadmapRepository.countByUserId(userId)).thenReturn(1L);
+        when(roadmapRepository.save(any(RoadmapRecord.class))).thenAnswer(invocation -> {
+            RoadmapRecord saved = invocation.getArgument(0);
+            if (saved.getId() == null) saved.setId(9L);
+            return saved;
+        });
+
+        var result = service.activate("preview-id", 0);
+
+        assertThat(result.previousRoadmapId()).isNull();
+        assertThat(result.changeReason()).isEqualTo("USER_CONFIRMED_NEW_PLAN");
+        assertThat(result.status()).isEqualTo("PENDING");
+        // Lộ trình đã hoàn thành giữ nguyên trạng thái, không bị lưu trữ.
+        assertThat(completed.getStatus()).isEqualTo("COMPLETED");
+        verify(roadmapRepository, never()).save(completed);
+    }
+
+    @Test
+    void activatingAnotherRoadmapPausesThePreviousOne() {
+        RoadmapRecord previous = new RoadmapRecord();
+        previous.setId(8L);
+        previous.setUserId(userId);
+        previous.setTitle("Plan 1");
+        previous.setStatus("ACTIVE");
+        RoadmapRecord target = new RoadmapRecord();
+        target.setId(9L);
+        target.setUserId(userId);
+        target.setTitle("Plan 2");
+        target.setStatus("PAUSED");
+        when(roadmapRepository.findByIdAndUserIdForUpdate(9L, userId)).thenReturn(Optional.of(target));
+        when(roadmapRepository.findFirstByUserIdAndStatusOrderByCreatedAtDesc(userId, "ACTIVE"))
+                .thenReturn(Optional.of(previous));
+        when(roadmapRepository.save(any(RoadmapRecord.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        var result = service.activateExisting(9L);
+
+        // Đổi lộ trình: cái đang chạy thành tạm dừng, không bị đánh dấu hoàn thành.
+        assertThat(previous.getStatus()).isEqualTo("PAUSED");
+        assertThat(target.getStatus()).isEqualTo("ACTIVE");
+        assertThat(result.id()).isEqualTo(9L);
+    }
+
+    @Test
+    void completedRoadmapCannotBeActivatedAgain() {
+        RoadmapRecord completed = new RoadmapRecord();
+        completed.setId(8L);
+        completed.setUserId(userId);
+        completed.setStatus("COMPLETED");
+        when(roadmapRepository.findByIdAndUserIdForUpdate(8L, userId)).thenReturn(Optional.of(completed));
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> service.activateExisting(8L))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("đã hoàn thành");
+    }
+
+    @Test
+    void nextRoadmapFromCompletedParentCreatesChildRecordInsteadOfMerging() {
+        UserProfile profile = new UserProfile();
+        profile.setUserId(userId);
+        profile.setConsent(true);
+        when(profileRepository.findByUserIdForUpdate(userId)).thenReturn(Optional.of(profile));
+        when(previewService.selectWithSchedule("preview-id", userId, profile.getUpdatedAt(), 0))
+                .thenReturn(new RoadmapPreviewService.Selection(
+                        new GeminiRoadmapResponse("Phần tiếp theo", "Overview mới", List.of("Week 5", "Week 6"),
+                                List.of("Stop if uncomfortable"), "gemini"),
+                        List.of(new RoadmapSlotRequest(1, "MORNING", java.time.LocalTime.of(6, 0),
+                                java.time.LocalTime.of(7, 0), "RUNNING", "Chạy nhẹ"))));
+        RoadmapRecord parent = new RoadmapRecord();
+        parent.setId(8L);
+        parent.setUserId(userId);
+        parent.setTitle("Plan 1");
+        parent.setStatus("COMPLETED");
+        parent.setStartDate(java.time.LocalDate.of(2026, 1, 5));
+        parent.setDurationWeeks(4);
+        parent.setVersionNumber(1);
+        when(roadmapRepository.findByIdAndUserId(8L, userId)).thenReturn(Optional.of(parent));
+        when(roadmapRepository.findFirstByPreviousRoadmapIdOrderByCreatedAtDesc(8L)).thenReturn(Optional.empty());
+        when(roadmapRepository.findFirstByUserIdAndStatusOrderByCreatedAtDesc(userId, "ACTIVE")).thenReturn(Optional.empty());
+        when(roadmapRepository.countByUserId(userId)).thenReturn(1L);
+        when(roadmapRepository.save(any(RoadmapRecord.class))).thenAnswer(invocation -> {
+            RoadmapRecord saved = invocation.getArgument(0);
+            if (saved.getId() == null) saved.setId(9L);
+            return saved;
+        });
+
+        var result = service.activate("preview-id", 0, null, null, null, 8L);
+
+        // B là bản ghi mới, là con của A; A không bị sửa ngoài mốc phân chia hai phần.
+        assertThat(result.id()).isEqualTo(9L);
+        assertThat(result.previousRoadmapId()).isEqualTo(8L);
+        assertThat(result.changeReason()).isEqualTo("NEXT_ROADMAP");
+        // Phần tiếp theo cũng chờ người dùng bắt đầu, không tự chạy.
+        assertThat(result.status()).isEqualTo("PENDING");
+        // Tên có mốc thời gian + giai đoạn để phân biệt với lộ trình trước trong cùng nhánh.
+        assertThat(result.title()).startsWith("Phần tiếp theo · ").contains("giai đoạn 2");
+        assertThat(parent.getStatus()).isEqualTo("COMPLETED");
+        assertThat(parent.getDurationWeeks()).isEqualTo(4);
+        // Ngày cuối của phần cũ = ngày trước khi phần mới bắt đầu, để lịch phân biệt hai phần.
+        assertThat(parent.getMergedFromDate()).isEqualTo(result.startDate().minusDays(1));
+        verify(roadmapRepository).save(parent);
+        verify(slotRepository, never()).findAllByRoadmap_IdOrderByDayIndexAscStartTimeAsc(8L);
+    }
+
+    @Test
+    void nutritionDatesOutsideTheRoadmapRangeAreNotSaved() {
+        UserProfile profile = new UserProfile();
+        profile.setUserId(userId);
+        profile.setConsent(true);
+        when(profileRepository.findByUserIdForUpdate(userId)).thenReturn(Optional.of(profile));
+        when(previewService.selectWithSchedule("preview-id", userId, profile.getUpdatedAt(), 0))
+                .thenReturn(new RoadmapPreviewService.Selection(
+                        new GeminiRoadmapResponse("Plan", "Overview", List.of("Week 1"), List.of("Stop"), "gemini"),
+                        List.of(new RoadmapSlotRequest(1, "MORNING", java.time.LocalTime.of(6, 0),
+                                java.time.LocalTime.of(7, 0), "RUNNING", "Chạy nhẹ"))));
+        // Ngày ăn chọn từ hôm nay nhưng lộ trình bắt đầu 21/12 → 20/12 và 28/12 nằm ngoài khoảng 1 tuần (21–27).
+        when(previewService.nutritionPlanOf("preview-id", userId)).thenReturn("Chế độ dinh dưỡng: Cân bằng");
+        when(previewService.nutritionDatesOf("preview-id", userId)).thenReturn(List.of("2026-12-20", "2026-12-21", "2026-12-27", "2026-12-28"));
+        when(previewService.nutritionMealTimesOf("preview-id", userId)).thenReturn(List.of(
+                new health_assistant.module.coach.dto.NutritionMealTime("2026-12-20", "07:00", "12:00", "18:30"),
+                new health_assistant.module.coach.dto.NutritionMealTime("2026-12-21", "07:00", "12:00", "18:30")));
+        when(roadmapRepository.countByUserId(userId)).thenReturn(0L);
+        when(roadmapRepository.save(any(RoadmapRecord.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        var result = service.activate("preview-id", 0, null, null, java.time.LocalDate.of(2026, 12, 21));
+
+        // 21–27 là tuần của lộ trình → giữ 21 và 27, bỏ 20 (trước ngày bắt đầu) và 28 (tuần sau).
+        assertThat(result.nutritionDates()).containsExactly("2026-12-21", "2026-12-27");
+    }
+
+    @Test
+    void nextRoadmapRequiresCompletedParent() {
+        RoadmapRecord parent = new RoadmapRecord();
+        parent.setId(8L);
+        parent.setUserId(userId);
+        parent.setStatus("ACTIVE");
+        when(roadmapRepository.findByIdAndUserId(8L, userId)).thenReturn(Optional.of(parent));
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> service.activate("preview-id", 0, null, null, null, 8L))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("hoàn thành");
+    }
+
+    @Test
+    void nextRoadmapRejectedWhenParentAlreadyHasChild() {
+        RoadmapRecord parent = new RoadmapRecord();
+        parent.setId(8L);
+        parent.setUserId(userId);
+        parent.setStatus("COMPLETED");
+        when(roadmapRepository.findByIdAndUserId(8L, userId)).thenReturn(Optional.of(parent));
+        when(roadmapRepository.findFirstByPreviousRoadmapIdOrderByCreatedAtDesc(8L)).thenReturn(Optional.of(new RoadmapRecord()));
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> service.activate("preview-id", 0, null, null, null, 8L))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("đã có lộ trình tiếp theo");
     }
 }

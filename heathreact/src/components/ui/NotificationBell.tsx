@@ -1,11 +1,12 @@
 import { Ionicons } from '@expo/vector-icons';
 import React, { useState } from 'react';
-import { ActivityIndicator, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { ActivityIndicator, Platform, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { notificationService } from '@/api/services/notification.service';
 import type { Notification } from '@/api/types';
 import { Pressable } from '@/components/ui/Pressable';
 import { useNotifications } from '@/hooks/useNotifications';
+import { useReviewChatUnread } from '@/stores/reviewChat';
 import { navigationService } from '@/routes';
 import { useUserStore } from '@/stores/user';
 import { colors, radius } from '@/theme/tokens';
@@ -41,6 +42,9 @@ export default function NotificationBell({ tint = colors.primary, compact = fals
   const dropdownMaxHeight = Math.min(compact ? 460 : 430, height - 140);
   const queryClient = useQueryClient();
   const { notifications, unreadCount, loading, refetch } = useNotifications();
+  // Tin nhắn hội thoại bổ sung thông tin chưa đọc cũng báo ở chuông (dấu đỏ realtime).
+  const chatUnread = useReviewChatUnread();
+  const badgeCount = unreadCount + chatUnread;
   const role = useUserStore((state) => state.role);
   const isDoctor = role === 'ROLE_DOCTOR';
 
@@ -73,12 +77,12 @@ export default function NotificationBell({ tint = colors.primary, compact = fals
   };
 
   return (
-    <View>
+    <View style={styles.container}>
       {!compact ? (
-        <Pressable testID={testID} onPress={() => setOpen((value) => !value)} accessibilityRole="button" accessibilityLabel={`Thông báo${unreadCount ? ` (${unreadCount} chưa đọc)` : ''}`}
+        <Pressable testID={testID} onPress={() => setOpen((value) => !value)} accessibilityRole="button" accessibilityLabel={`Thông báo${badgeCount ? ` (${badgeCount} chưa đọc)` : ''}`}
           style={({ pressed }) => [styles.bell, pressed && { opacity: 0.7 }]}>
           <Ionicons name="notifications-outline" size={21} color={tint} />
-          {unreadCount > 0 ? <View style={styles.badge}><Text style={styles.badgeText}>{unreadCount > 99 ? '99+' : unreadCount}</Text></View> : null}
+          {badgeCount > 0 ? <View style={styles.badge}><Text style={styles.badgeText}>{badgeCount > 99 ? '99+' : badgeCount}</Text></View> : null}
         </Pressable>
       ) : null}
 
@@ -132,7 +136,9 @@ const styles = StyleSheet.create({
   bell: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#F1EAF1' },
   badge: { position: 'absolute', top: 2, right: 2, minWidth: 17, height: 17, paddingHorizontal: 4, borderRadius: 9, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.error },
   badgeText: { color: '#FFFFFF', fontSize: 9.5, fontWeight: '800' },
-  dropdown: { position: 'absolute', right: 0, top: 46, width: 310, maxHeight: 430, padding: 14, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, zIndex: 20, elevation: 12 },
+  container: { zIndex: 60, ...Platform.select({ web: { position: 'relative' as const }, default: {} }) },
+  dropdown: { position: 'absolute', right: 0, top: 46, width: 310, maxHeight: 430, padding: 14, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, zIndex: 60, elevation: 12,
+    ...Platform.select({ web: { boxShadow: '0 14px 36px rgba(20, 10, 30, 0.22)' } as object, default: { shadowColor: '#1F1220', shadowOpacity: 0.18, shadowRadius: 18, shadowOffset: { width: 0, height: 8 } } }) },
   dropdownCompact: { position: 'relative', top: 0, right: undefined, width: '100%', maxHeight: undefined, borderWidth: 0 },
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   headerActions: { flexDirection: 'row', alignItems: 'center', gap: 10 },

@@ -16,6 +16,7 @@ import health_assistant.module.knowledge.repository.KnowledgeChunkRepository;
 import health_assistant.module.knowledge.repository.KnowledgeDocumentRepository;
 import health_assistant.module.doctor.entity.Disease;
 import health_assistant.module.doctor.repository.DiseaseRepository;
+import health_assistant.module.workout.service.SportCatalogService;
 import health_assistant.utils.SecurityUtils;
 import jakarta.annotation.PostConstruct;
 import jakarta.persistence.EntityNotFoundException;
@@ -64,7 +65,15 @@ public class KnowledgeBaseService {
     private final KnowledgeChunkRepository chunkRepository;
     private final KnowledgeAuditLogRepository auditRepository;
     private final DiseaseRepository diseaseRepository;
+    private final SportCatalogService sportCatalogService;
     private final Tika tika = new Tika();
+
+    /**
+     * Tạo/cập nhật embedding cho RAG; null khi chưa cấu hình (unit test cũ không truyền vào).
+     * Mọi lỗi embedding chỉ ghi log – không làm hỏng thao tác duyệt/nhập/xoá tài liệu.
+     */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private KnowledgeEmbeddingService embeddingService;
 
     @Value("${spring.knowledge-base.storage-dir:./data/knowledge-base}")
     private String storageDirectory;
@@ -80,15 +89,42 @@ public class KnowledgeBaseService {
 
     @PostConstruct
     void initializeCategories() {
-        if (categoryRepository.count() > 0) return;
-        categoryRepository.saveAll(DEFAULT_CATEGORIES);
+        if (categoryRepository.count() == 0) {
+            categoryRepository.saveAll(DEFAULT_CATEGORIES);
+            return;
+        }
+        // DB cũ có thể thiếu module cho danh mục mặc định (ví dụ EXERCISE/SAFETY chưa gắn TRAINING),
+        // khiến tài liệu bộ môn không hiện trong kho RAG của module tương ứng. Chỉ bổ sung khi đang trống.
+        boolean changed = false;
+        for (KnowledgeCategory defaults : DEFAULT_CATEGORIES) {
+            var existing = categoryRepository.findByCode(defaults.getCode());
+            if (existing.isPresent() && existing.get().getModule() == null && defaults.getModule() != null) {
+                existing.get().setModule(defaults.getModule());
+                changed = true;
+            }
+        }
+        if (changed) categoryRepository.flush();
     }
 
     @Transactional(readOnly = true)
     public List<KnowledgeCategoryResponse> categories() {
-        return categoryRepository.findAllByActiveTrueOrderBySortOrderAsc().stream()
-                .map(category -> new KnowledgeCategoryResponse(category.getId(), category.getCode(), category.getName(), category.getModule()))
+        return categoryRepository.findAllByOrderBySortOrderAsc().stream()
+                .map(category -> new KnowledgeCategoryResponse(category.getId(), category.getCode(), category.getName(),
+                        category.getModule(), category.isActive(),
+                        documentRepository.countByCategoryIdAndDeletedAtIsNull(category.getId())))
                 .toList();
+    }
+
+    /** Bật/tắt một danh mục: tắt thì tài liệu trong danh mục đó không còn được AI dùng. */
+    @Transactional
+    public KnowledgeCategoryResponse setCategoryActive(Long id, boolean active) {
+        KnowledgeCategory category = categoryRepository.findById(id)
+                .orElseThrow(() -> new EntityNotFoundException("Không tìm thấy danh mục."));
+        category.setActive(active);
+        categoryRepository.saveAndFlush(category);
+        return new KnowledgeCategoryResponse(category.getId(), category.getCode(), category.getName(),
+                category.getModule(), category.isActive(),
+                documentRepository.countByCategoryIdAndDeletedAtIsNull(category.getId()));
     }
 
     /** Module có kho RAG riêng, kèm số tài liệu đã duyệt của từng module. */
@@ -97,7 +133,7 @@ public class KnowledgeBaseService {
         List<KnowledgeModuleResponse> result = new java.util.ArrayList<>();
         for (KnowledgeModule module : KnowledgeModule.values()) {
             result.add(new KnowledgeModuleResponse(module.name(), module.displayName(), module.description(),
-                    documentRepository.countByCategoryModuleAndStatusAndDeletedAtIsNull(module.name(), "APPROVED")));
+                    documentRepository.countByCategoryModuleAndStatusAndActiveTrueAndDeletedAtIsNull(module.name(), "APPROVED")));
         }
         return result;
     }
@@ -108,7 +144,8 @@ public class KnowledgeBaseService {
                 documentRepository.countByDeletedAtIsNull(),
                 documentRepository.countByStatusAndDeletedAtIsNull("REVIEW"),
                 documentRepository.countByStatusAndDeletedAtIsNull("APPROVED"),
-                documentRepository.countByStatusAndDeletedAtIsNull("REJECTED")
+                documentRepository.countByStatusAndDeletedAtIsNull("REJECTED"),
+                documentRepository.countByActiveFalseAndDeletedAtIsNull()
         );
     }
 
@@ -120,17 +157,22 @@ public class KnowledgeBaseService {
     @Transactional(readOnly = true)
     public List<KnowledgeDocumentResponse> list(String status, String query, String moduleCode) {
         Specification<KnowledgeDocument> filter = (root, criteria, builder) -> builder.isNull(root.get("deletedAt"));
-        KnowledgeModule module = KnowledgeModule.parse(moduleCode)
-                .orElseThrow(() -> new IllegalArgumentException("Module không hợp lệ."));
-        if (moduleCode != null && !moduleCode.isBlank()) {
+        boolean hasModule = moduleCode != null && !moduleCode.isBlank();
+        KnowledgeModule module = hasModule ? KnowledgeModule.parse(moduleCode)
+                .orElseThrow(() -> new IllegalArgumentException("Module không hợp lệ.")) : null;
+        if (hasModule) {
             filter = filter.and((root, criteria, builder) -> builder.equal(root.get("category").get("module"), module.name()));
         }
         if (status != null && !status.isBlank() && !"ALL".equalsIgnoreCase(status)) {
             String normalized = status.trim().toUpperCase(Locale.ROOT);
-            if (!Set.of("REVIEW", "APPROVED", "REJECTED").contains(normalized)) {
+            if (!Set.of("REVIEW", "APPROVED", "REJECTED", "INACTIVE").contains(normalized)) {
                 throw new IllegalArgumentException("Bộ lọc trạng thái không hợp lệ.");
             }
-            filter = filter.and((root, criteria, builder) -> builder.equal(root.get("status"), normalized));
+            if ("INACTIVE".equals(normalized)) {
+                filter = filter.and((root, criteria, builder) -> builder.isFalse(root.get("active")));
+            } else {
+                filter = filter.and((root, criteria, builder) -> builder.equal(root.get("status"), normalized));
+            }
         }
         if (query != null && !query.isBlank()) {
             String like = "%" + query.trim().toLowerCase(Locale.ROOT) + "%";
@@ -168,7 +210,17 @@ public class KnowledgeBaseService {
     public KnowledgeDocumentResponse upload(MultipartFile file, String title, String categoryCode,
                                             String description, String documentType, String sourceOrganization,
                                             String sourceUrl, String licenseName, boolean rightsConfirmed, String diseaseCode, String moduleCode) {
+        return upload(file, title, categoryCode, description, documentType, sourceOrganization, sourceUrl, licenseName,
+                rightsConfirmed, diseaseCode, moduleCode, null);
+    }
+
+    @Transactional
+    public KnowledgeDocumentResponse upload(MultipartFile file, String title, String categoryCode,
+                                            String description, String documentType, String sourceOrganization,
+                                            String sourceUrl, String licenseName, boolean rightsConfirmed, String diseaseCode,
+                                            String moduleCode, String sportCode) {
         String disease = resolveDiseaseCode(diseaseCode);
+        String sport = sportCatalogService.resolveDocumentSportCode(sportCode);
         validateUpload(file, title, categoryCode, documentType);
         validateMetadata(description, sourceOrganization, sourceUrl, licenseName);
         if (!rightsConfirmed) throw new IllegalArgumentException("Hãy xác nhận bạn có quyền sử dụng tài liệu này.");
@@ -191,7 +243,7 @@ public class KnowledgeBaseService {
 
         String filename = safeFilename(file.getOriginalFilename());
         return saveDocument(bytes, filename, title, category, description, documentType, sourceOrganization,
-                sourceUrl, licenseName, rightsConfirmed, disease);
+                sourceUrl, licenseName, rightsConfirmed, disease, sport);
     }
 
     @Transactional
@@ -216,12 +268,24 @@ public class KnowledgeBaseService {
                                                     String documentType, String sourceOrganization,
                                                     String sourceUrl, String licenseName, boolean rightsConfirmed,
                                                     String diseaseCode) {
+        return saveDocument(bytes, filename, title, category, description, documentType, sourceOrganization,
+                sourceUrl, licenseName, rightsConfirmed, diseaseCode, null);
+    }
+
+    private KnowledgeDocumentResponse saveDocument(byte[] bytes, String filename, String title,
+                                                    KnowledgeCategory category, String description,
+                                                    String documentType, String sourceOrganization,
+                                                    String sourceUrl, String licenseName, boolean rightsConfirmed,
+                                                    String diseaseCode, String sportCode) {
         String extension = extension(filename);
         String checksum = sha256(bytes);
         var existing = documentRepository.findByFileSha256AndDeletedAtIsNull(checksum);
         if (existing.isPresent()) {
             KnowledgeDocument found = existing.get();
-            if (diseaseCode != null && found.getDiseaseCode() == null) { found.setDiseaseCode(diseaseCode); found.setUpdatedAt(LocalDateTime.now()); }
+            boolean changed = false;
+            if (diseaseCode != null && found.getDiseaseCode() == null) { found.setDiseaseCode(diseaseCode); changed = true; }
+            if (sportCode != null && found.getSportCode() == null) { found.setSportCode(sportCode); changed = true; }
+            if (changed) found.setUpdatedAt(LocalDateTime.now());
             return toResponse(found, true);
         }
         String detectedMime = tika.detect(bytes, filename);
@@ -260,6 +324,7 @@ public class KnowledgeBaseService {
             document.setDescription(blankToNull(description));
             document.setCategory(category);
             document.setDiseaseCode(diseaseCode);
+            document.setSportCode(sportCode);
             document.setDocumentType(documentType.trim().toUpperCase(Locale.ROOT));
             document.setSourceOrganization(blankToNull(sourceOrganization));
             document.setSourceUrl(blankToNull(sourceUrl));
@@ -282,6 +347,7 @@ public class KnowledgeBaseService {
             chunkRepository.saveAll(java.util.stream.IntStream.range(0, chunks.size())
                     .mapToObj(index -> new KnowledgeChunk(saved, index, chunks.get(index))).toList());
             audit(saved, "UPLOADED", "Tệp được trích xuất thành công; đang chờ admin duyệt.");
+            embeddingRefresh(saved);
             return toResponse(saved, true);
         } catch (RuntimeException exception) {
             try { Files.deleteIfExists(destination); } catch (IOException ignored) { }
@@ -308,6 +374,7 @@ public class KnowledgeBaseService {
         document.setReviewedAt(LocalDateTime.now());
         document.setUpdatedAt(LocalDateTime.now());
         audit(document, "APPROVE".equals(normalized) ? "APPROVED" : "REJECTED", blankToNull(note));
+        if ("APPROVED".equals(document.getStatus())) embeddingRefresh(document);
         return toResponse(document, true);
     }
 
@@ -319,6 +386,19 @@ public class KnowledgeBaseService {
         document.setDiseaseCode(disease);
         document.setUpdatedAt(LocalDateTime.now());
         audit(document, "DISEASE_LINKED", disease == null ? "Bỏ gắn bệnh lý." : "Gắn với bệnh " + disease + ".");
+        return toResponse(document, true);
+    }
+
+    /** Gắn (hoặc bỏ gắn khi sportCode rỗng) tài liệu với một bộ môn; ALL = áp dụng mọi bộ môn. */
+    @Transactional
+    public KnowledgeDocumentResponse assignSport(Long id, String sportCode) {
+        KnowledgeDocument document = findDocument(id);
+        String sport = sportCatalogService.resolveDocumentSportCode(sportCode);
+        document.setSportCode(sport);
+        document.setUpdatedAt(LocalDateTime.now());
+        audit(document, "SPORT_LINKED", sport == null ? "Bỏ gắn bộ môn."
+                : "Gắn với bộ môn " + ("ALL".equals(sport) ? "Tất cả bộ môn" : sport) + ".");
+        // sport_code quyết định tài liệu dùng cho môn nào → embedding giữ nguyên (chỉ vector nội dung).
         return toResponse(document, true);
     }
 
@@ -336,6 +416,37 @@ public class KnowledgeBaseService {
         document.setDeletedAt(LocalDateTime.now());
         document.setUpdatedAt(LocalDateTime.now());
         audit(document, "ARCHIVED", "Đưa tài liệu vào lưu trữ; file gốc được giữ lại.");
+        embeddingDelete(document);
+    }
+
+    /** Ngừng sử dụng / dùng lại: AI bỏ qua tài liệu khi tắt, dữ liệu và file gốc vẫn được giữ. */
+    @Transactional
+    public KnowledgeDocumentResponse setActive(Long id, boolean active) {
+        KnowledgeDocument document = findDocument(id);
+        document.setActive(active);
+        document.setUpdatedAt(LocalDateTime.now());
+        audit(document, active ? "REACTIVATED" : "DEACTIVATED",
+                active ? "Bật lại tài liệu cho AI sử dụng." : "Ngừng sử dụng tài liệu; AI sẽ bỏ qua.");
+        if (active) embeddingRefresh(document); else embeddingDelete(document);
+        return toResponse(document, true);
+    }
+
+    /** Xóa vĩnh viễn: tài liệu, các đoạn trích, lịch sử liên quan và file gốc trên bộ lưu trữ. */
+    @Transactional
+    public void deletePermanently(Long id) {
+        KnowledgeDocument document = documentRepository.findById(id)
+                .orElseThrow(() -> new EntityNotFoundException("Không tìm thấy tài liệu."));
+        embeddingDelete(document);
+        chunkRepository.deleteAllByDocumentId(document.getId());
+        auditRepository.deleteAllByDocumentId(document.getId());
+        documentRepository.delete(document);
+        documentRepository.flush();
+        try {
+            Path file = storageRoot().resolve(document.getStorageKey()).normalize();
+            if (file.startsWith(storageRoot())) Files.deleteIfExists(file);
+        } catch (IOException exception) {
+            log.warn("Không xóa được file gốc của tài liệu {}: {}", id, exception.getClass().getSimpleName());
+        }
     }
 
     @Transactional(readOnly = true)
@@ -392,7 +503,8 @@ public class KnowledgeBaseService {
                 document.getFileSha256(), document.getChunkCount(), document.getExtractionWarning(),
                 includeText ? document.getExtractedText() : null, document.getCreatedBy(), document.getReviewedBy(),
                 document.getReviewNote(), document.getCreatedAt(), document.getUpdatedAt(), document.getReviewedAt(),
-                document.getDiseaseCode(), diseaseName(document.getDiseaseCode()));
+                document.getDiseaseCode(), diseaseName(document.getDiseaseCode()),
+                document.getSportCode(), sportCatalogService.displayName(document.getSportCode()), document.isActive());
     }
 
     private String diseaseName(String code) {
@@ -402,6 +514,26 @@ public class KnowledgeBaseService {
 
     private void audit(KnowledgeDocument document, String action, String details) {
         auditRepository.save(new KnowledgeAuditLog(document.getId(), SecurityUtils.getCurrentUserId(), action, details));
+    }
+
+    /** Tạo embedding ở nền; thiếu service (unit test) hoặc lỗi đều bỏ qua, không ảnh hưởng CRUD. */
+    private void embeddingRefresh(KnowledgeDocument document) {
+        if (embeddingService == null || document == null) return;
+        try {
+            embeddingService.scheduleRefresh(document.getId());
+        } catch (RuntimeException exception) {
+            log.warn("Không xếp được việc tạo embedding cho tài liệu {} ({})", document.getId(), exception.getClass().getSimpleName());
+        }
+    }
+
+    /** Xoá embedding của tài liệu không còn dùng; lỗi chỉ ghi log. */
+    private void embeddingDelete(KnowledgeDocument document) {
+        if (embeddingService == null || document == null) return;
+        try {
+            embeddingService.scheduleDelete(document.getId());
+        } catch (RuntimeException exception) {
+            log.warn("Không xếp được việc xoá embedding của tài liệu {} ({})", document.getId(), exception.getClass().getSimpleName());
+        }
     }
 
     private List<String> splitIntoChunks(String text) {

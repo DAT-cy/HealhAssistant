@@ -42,8 +42,8 @@ public class SecurityConfig {
             "/api-docs/**",
             "/v3/api-docs/**",
             "/api/v1/public/**",
-            "/api/v1/billing/webhooks/**",
-            "/api/v1/billing/return",
+            // WebSocket nâng cấp kết nối không mang header Authorization: xác thực JWT qua query trong handshake.
+            "/ws/**",
     };
 
     @Bean
@@ -59,13 +59,13 @@ public class SecurityConfig {
                         // App gọi /auth/profile khi mở lại để khôi phục phiên đăng nhập: mọi vai trò đều cần,
                         // nếu không Admin/Bác sĩ bị 403 và bị đăng xuất mỗi lần mở lại app.
                         .requestMatchers(org.springframework.http.HttpMethod.GET, "/api/v1/auth/profile").authenticated()
-                        .requestMatchers("/api/v1/admin/feature-entitlements/**").hasRole(Role.ROLE_ADMIN.getName())
                         // Bác sĩ được tải lên / duyệt tài liệu chuyên môn; chỉ Admin được xoá.
                         .requestMatchers(org.springframework.http.HttpMethod.DELETE, "/api/v1/admin/knowledge/**").hasRole(Role.ROLE_ADMIN.getName())
                         .requestMatchers("/api/v1/admin/knowledge/**").hasAnyRole(Role.ROLE_ADMIN.getName(), Role.ROLE_DOCTOR.getName())
                         .requestMatchers("/api/v1/admin/exercises/**").hasAnyRole(Role.ROLE_ADMIN.getName(), Role.ROLE_DOCTOR.getName())
                         .requestMatchers("/api/v1/admin/users/**").hasRole(Role.ROLE_ADMIN.getName())
-                        .requestMatchers("/api/v1/admin/diseases/**").hasRole(Role.ROLE_ADMIN.getName())
+                        .requestMatchers("/api/v1/admin/diseases/**").hasAnyRole(Role.ROLE_ADMIN.getName(), Role.ROLE_DOCTOR.getName())
+                        .requestMatchers("/api/v1/admin/sports/**").hasRole(Role.ROLE_ADMIN.getName())
                         .requestMatchers("/api/v1/doctor/**").hasRole(Role.ROLE_DOCTOR.getName())
                         .requestMatchers("/api/v1/admin/**").denyAll()
                         // Xem trước nguồn tham khảo của lộ trình: người dùng, bác sĩ và admin đều cần.

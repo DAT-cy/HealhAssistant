@@ -9,6 +9,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
+import java.util.List;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -24,8 +25,11 @@ class DoctorPortalServiceTest {
     private final DoctorReviewRepository reviews = mock(DoctorReviewRepository.class);
     private final ObjectMapper objectMapper = new ObjectMapper();
     private final org.springframework.context.ApplicationEventPublisher events = mock(org.springframework.context.ApplicationEventPublisher.class);
-    private final DoctorPortalService service = new DoctorPortalService(doctors, diseases, audits, requests, reviews, objectMapper,
-            new DoctorReviewResponseMapper(reviews, objectMapper), events);
+    private final health_assistant.module.notification.service.NotificationService notifications = mock(health_assistant.module.notification.service.NotificationService.class);
+    private final ReviewMessageRepository messages = mock(ReviewMessageRepository.class);
+    private final ReviewChatService chat = mock(ReviewChatService.class);
+    private final DoctorPortalService service = new DoctorPortalService(doctors, diseases, audits, requests, reviews, messages, chat, objectMapper,
+            new DoctorReviewResponseMapper(reviews, messages, objectMapper), events, notifications);
 
     private DoctorReviewRequest request(String status) {
         var r = new DoctorReviewRequest();
@@ -41,7 +45,7 @@ class DoctorPortalServiceTest {
         request("IN_REVIEW");
         var saved = new DoctorReview(1L, 20L, action, "ghi chú", null);
         when(reviews.findFirstByRequestIdOrderByCreatedAtDescIdDesc(1L)).thenReturn(Optional.of(saved));
-        var response = service.decide(1L, 20L, new DoctorReviewDecisionRequest(action, "ghi chú"));
+        var response = service.decide(1L, 20L, new DoctorReviewDecisionRequest(action, "ghi chú", null));
         assertThat(response.status()).isEqualTo(expectedStatus);
         assertThat(response.doctorNote()).isEqualTo("ghi chú");
         assertThat(response.lastAction()).isEqualTo(action);
@@ -57,7 +61,7 @@ class DoctorPortalServiceTest {
     @CsvSource({"COMPLETED", "REJECTED", "REVISION_REQUESTED", "PENDING_ASSIGNMENT"})
     void cannotDecideOnFinishedOrUnassignedRequest(String status) {
         request(status);
-        assertThatThrownBy(() -> service.decide(1L, 20L, new DoctorReviewDecisionRequest("APPROVE", null)))
+        assertThatThrownBy(() -> service.decide(1L, 20L, new DoctorReviewDecisionRequest("APPROVE", null, null)))
                 .isInstanceOf(IllegalArgumentException.class);
         verify(reviews, never()).saveAndFlush(any());
     }
@@ -65,7 +69,56 @@ class DoctorPortalServiceTest {
     @Test
     void otherDoctorCannotDecide() {
         request("IN_REVIEW");
-        assertThatThrownBy(() -> service.decide(1L, 99L, new DoctorReviewDecisionRequest("APPROVE", null)))
+        assertThatThrownBy(() -> service.decide(1L, 99L, new DoctorReviewDecisionRequest("APPROVE", null, null)))
                 .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void revisionAcceptsStructuredFeedbackWithoutFreeNote() {
+        request("IN_REVIEW");
+        when(reviews.findFirstByRequestIdOrderByCreatedAtDescIdDesc(1L)).thenReturn(Optional.empty());
+        var structured = new DoctorReviewDecisionRequest.StructuredFeedback(List.of("Cường độ"), 25, 4, "chạy bộ", null);
+        var response = service.decide(1L, 20L, new DoctorReviewDecisionRequest("REQUEST_REVISION", null, structured));
+        assertThat(response.status()).isEqualTo("REVISION_REQUESTED");
+        var saved = org.mockito.ArgumentCaptor.forClass(DoctorReview.class);
+        verify(reviews).saveAndFlush(saved.capture());
+        assertThat(saved.getValue().getStructuredNote())
+                .contains("Ưu tiên điều chỉnh: Cường độ")
+                .contains("tối đa 25 phút")
+                .contains("4 buổi mỗi tuần")
+                .contains("Tránh: chạy bộ");
+    }
+
+    @Test
+    void revisionWithoutNoteOrStructureIsRejected() {
+        request("IN_REVIEW");
+        assertThatThrownBy(() -> service.decide(1L, 20L, new DoctorReviewDecisionRequest("REQUEST_REVISION", "  ", new DoctorReviewDecisionRequest.StructuredFeedback(null, null, null, null, null))))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void needMoreInfoOpensChatWithDoctorQuestion() {
+        request("IN_REVIEW");
+        when(messages.findAllByRequestIdOrderByCreatedAtAscIdAsc(1L)).thenReturn(List.of());
+        service.decide(1L, 20L, new DoctorReviewDecisionRequest("NEED_MORE_INFO", "Bạn đang dùng thuốc gì?", null));
+        verify(chat).post(any(DoctorReviewRequest.class), eq("DOCTOR"), eq(20L), eq("Bạn đang dùng thuốc gì?"));
+    }
+
+    @Test
+    void doctorCanAddMessageOnlyWhileWaitingForUser() {
+        request("NEED_MORE_INFO");
+        when(messages.findAllByRequestIdOrderByCreatedAtAscIdAsc(1L)).thenReturn(List.of());
+        service.sendMessage(1L, 20L, "Huyết áp gần nhất bao nhiêu?");
+        verify(chat).post(any(DoctorReviewRequest.class), eq("DOCTOR"), eq(20L), eq("Huyết áp gần nhất bao nhiêu?"));
+
+        request("IN_REVIEW");
+        assertThatThrownBy(() -> service.sendMessage(1L, 20L, "x")).isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void otherDoctorCannotMessage() {
+        request("NEED_MORE_INFO");
+        assertThatThrownBy(() -> service.sendMessage(1L, 99L, "x")).isInstanceOf(IllegalArgumentException.class);
+        verify(chat, never()).post(any(), any(), any(), any());
     }
 }

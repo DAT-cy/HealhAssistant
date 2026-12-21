@@ -1,22 +1,6 @@
 SET NAMES utf8mb4;
 USE health_assistant;
 
-CREATE TABLE IF NOT EXISTS feature_entitlements
-(
-    id              BIGINT       NOT NULL AUTO_INCREMENT,
-    user_id         BIGINT       NOT NULL,
-    feature_code    VARCHAR(50)  NOT NULL,
-    enabled         BOOLEAN      NOT NULL DEFAULT TRUE,
-    starts_at       TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    expires_at      TIMESTAMP    NULL,
-    revoked_at      TIMESTAMP    NULL,
-    grant_reference VARCHAR(120) NULL,
-    created_at      TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    PRIMARY KEY (id),
-    KEY idx_entitlement_user_feature (user_id, feature_code, enabled, expires_at),
-    CONSTRAINT fk_feature_entitlement_user FOREIGN KEY (user_id) REFERENCES tbl_users(user_id)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
 INSERT IGNORE INTO exercise_catalog (code, name, muscle_group, difficulty, equipment, instructions, safety_notes, is_active)
 VALUES
     ('BODYWEIGHT_SQUAT', 'Squat không tạ', 'Chân và mông', 'BEGINNER', 'Không cần',

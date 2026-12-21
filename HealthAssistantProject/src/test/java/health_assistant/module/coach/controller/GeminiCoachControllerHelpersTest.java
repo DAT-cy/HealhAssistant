@@ -38,4 +38,15 @@ class GeminiCoachControllerHelpersTest {
         assertThat(GeminiCoachController.mergeDiseaseCodes(java.util.List.of("CUSTOM", "HTN"), "HTN:MONITORING, CUSTOM:Gout:SUSPECTED, CUSTOM:Đau thần kinh tọa"))
                 .containsExactly("HTN", "CUSTOM:Gout", "CUSTOM:Đau thần kinh tọa");
     }
+
+    @Test
+    void padsLegacySingleOptionRequestToThree() {
+        var single = java.util.List.of(new health_assistant.module.coach.dto.GeminiRoadmapResponse("Plan", "Overview", java.util.List.of("Week 1"), java.util.List.of("Stop"), "gemini"));
+
+        var padded = GeminiCoachController.padToThree(single);
+
+        assertThat(padded).hasSize(3).allMatch(option -> option.title().equals("Plan"));
+        assertThat(GeminiCoachController.padToThree(java.util.List.of())).isEmpty();
+        assertThat(GeminiCoachController.padToThree(padded)).hasSize(3);
+    }
 }

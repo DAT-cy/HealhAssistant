@@ -1,20 +1,24 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import React, { useEffect, useState } from 'react';
-import { ActivityIndicator, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useLocalSearchParams } from 'expo-router';
-import { doctorService, type Disease, type DoctorDashboard as DoctorDashboardData, type DoctorReviewRequest } from '@/api/services/doctor.service';
+import { doctorService, type DoctorDashboard as DoctorDashboardData, type DoctorReviewRequest, type StructuredFeedback } from '@/api/services/doctor.service';
+import { coachService, type RoadmapDayDetail } from '@/api/services/coach.service';
+import { AdminHeader, AdminPageHeading, EmptyState, FilterChip, Notice, StatTile, StatusPill } from '@/components/ui/AdminUI';
+import { AdminNavBar, useNavBarPresence, type DoctorTab } from '@/components/ui/AdminNavBar';
 import { Pressable } from '@/components/ui/Pressable';
 import NotificationBell from '@/components/ui/NotificationBell';
-import { navigationService } from '@/routes';
 import { useUserStore } from '@/stores/user';
-import { palette } from '@/theme/tokens';
-import { canDecide, doctorStatusLabel, SEVERITY_COLORS, SEVERITY_LABELS, type ReviewAction } from '@/utils/doctorReview';
+import { useRequestChatUnread, useSyncRequestChats } from '@/stores/reviewChat';
+import { colors, radius, shadows, spacing, typography } from '@/theme/tokens';
+import { canDecide, doctorStatusLabel, severityLabel, severityTone, type ReviewAction } from '@/utils/doctorReview';
 import ReviewDecisionModal from '../components/ReviewDecisionModal';
 import ReviewDetail from '../components/ReviewDetail';
+import DiseaseCatalogManager from '@/features/Admin/components/DiseaseCatalogManager';
 
-type Tab = 'overview' | 'diseases' | 'reviews';
+import { useDoctorTab, type DoctorTabValue } from '@/stores/doctorTab';
 
 const STATUS_FILTERS: { value: string; label: string }[] = [
   { value: '', label: 'Tất cả' },
@@ -35,31 +39,32 @@ export default function DoctorDashboard() {
   const logout = useUserStore((state) => state.logout);
   const username = useUserStore((state) => state.username);
   const queryClient = useQueryClient();
-  // Chuông thông báo điều hướng tới đây kèm tab/yêu cầu cần mở.
   const routeParams = useLocalSearchParams<{ tab?: string; requestId?: string }>();
   const requestedTab = routeParams.tab;
   const requestedRequestId = Number(routeParams.requestId);
-  const [tab, setTab] = useState<Tab>(requestedTab === 'reviews' || requestedTab === 'diseases' ? requestedTab : 'overview');
-  const [query, setQuery] = useState('');
+  const tab = useDoctorTab((state) => state.tab);
+  const setTab = useDoctorTab((state) => state.setTab);
   const [statusFilter, setStatusFilter] = useState('');
   const [selectedId, setSelectedId] = useState<number | null>(Number.isFinite(requestedRequestId) && requestedRequestId > 0 ? requestedRequestId : null);
 
+  // Tab dùng chung với menu ở layout; mỗi lần mở trang lại lấy theo tham số route (mặc định Tổng quan).
   useEffect(() => {
     if (requestedTab === 'reviews' || requestedTab === 'diseases') setTab(requestedTab);
+    else setTab('overview');
     if (Number.isFinite(requestedRequestId) && requestedRequestId > 0) { setSelectedId(requestedRequestId); setTab('reviews'); }
-  }, [requestedTab, requestedRequestId]);
+    // Chỉ chạy khi tham số route đổi.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [requestedTab, requestedRequestId, setTab]);
   const [pendingAction, setPendingAction] = useState<ReviewAction | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
-  // Bác sĩ không biết lúc nào có yêu cầu mới -> tự tải lại định kỳ (và kéo xuống để tải ngay).
   const dashboard = useQuery({ queryKey: ['doctor', 'dashboard'], queryFn: doctorService.dashboard, refetchInterval: AUTO_REFRESH_MS });
-  const diseases = useQuery({ queryKey: ['doctor', 'diseases', query], queryFn: () => doctorService.diseases(query), enabled: tab === 'diseases' });
   const reviews = useQuery({ queryKey: ['doctor', 'reviews', statusFilter], queryFn: () => doctorService.reviews(statusFilter), enabled: tab === 'reviews', refetchInterval: AUTO_REFRESH_MS, refetchOnMount: 'always' });
   const selected = reviews.data?.find((request) => request.id === selectedId) ?? null;
+  useSyncRequestChats(reviews.data, 'DOCTOR');
 
   useEffect(() => {
-    // Gửi heartbeat ngay khi mở app rồi tải lại tổng quan để trạng thái "Đang trực" đúng ngay lập tức.
     void doctorService.heartbeat().then(() => queryClient.invalidateQueries({ queryKey: ['doctor', 'dashboard'] })).catch(() => {});
     const timer = setInterval(() => { void doctorService.heartbeat().catch(() => {}); }, 120000);
     return () => clearInterval(timer);
@@ -67,14 +72,8 @@ export default function DoctorDashboard() {
 
   const refreshDoctorData = () => queryClient.invalidateQueries({ queryKey: ['doctor'] });
 
-  const start = useMutation({
-    mutationFn: (id: number) => doctorService.start(id),
-    onSuccess: () => { setNotice(null); void refreshDoctorData(); },
-    onError: (error) => setNotice(errorMessage(error, 'Không thể bắt đầu kiểm tra.')),
-  });
-
   const decide = useMutation({
-    mutationFn: ({ id, action, note }: { id: number; action: ReviewAction; note: string }) => doctorService.decide(id, action, note),
+    mutationFn: ({ id, action, note, structured }: { id: number; action: ReviewAction; note: string; structured?: StructuredFeedback }) => structured ? doctorService.decide(id, action, note, structured) : doctorService.decide(id, action, note),
     onSuccess: (_result, variables) => {
       setPendingAction(null);
       setActionError(null);
@@ -88,57 +87,63 @@ export default function DoctorDashboard() {
   const openDecision = (action: ReviewAction) => { setActionError(null); setPendingAction(action); };
   const closeDecision = () => { if (!decide.isPending) { setPendingAction(null); setActionError(null); } };
 
-  const changeTab = (next: Tab) => { setTab(next); setSelectedId(null); setNotice(null); };
+  const [daysError, setDaysError] = useState<string | null>(null);
+  const saveDays = useMutation({
+    mutationFn: ({ id, days }: { id: number; days: RoadmapDayDetail[] }) => coachService.doctorSaveRequestDays(id, days),
+    onSuccess: () => { setDaysError(null); setNotice('Đã lưu chỉnh sửa lịch tập / món ăn.'); void refreshDoctorData(); },
+    onError: (error) => setDaysError(errorMessage(error, 'Không lưu được chỉnh sửa.')),
+  });
+  const aiReviseDays = useMutation({
+    mutationFn: ({ id, instruction }: { id: number; instruction: string }) => coachService.doctorAiReviseRequestDays(id, instruction),
+    onSuccess: () => { setDaysError(null); setNotice('AI đã điều chỉnh lịch theo chỉ dẫn của bác sĩ.'); void refreshDoctorData(); },
+    onError: (error) => setDaysError(errorMessage(error, 'AI chưa điều chỉnh được, hãy thử lại.')),
+  });
+  const sendMessage = useMutation({
+    mutationFn: ({ id, content }: { id: number; content: string }) => doctorService.sendMessage(id, content),
+    onSuccess: () => { setDaysError(null); void refreshDoctorData(); },
+    onError: (error) => setDaysError(errorMessage(error, 'Không gửi được tin nhắn.')),
+  });
 
+  const changeTab = (next: DoctorTabValue) => { setTab(next); setSelectedId(null); setNotice(null); };
   const online = !!dashboard.data?.online;
   const toProcess = (dashboard.data?.pending ?? 0) + (dashboard.data?.inReview ?? 0);
+  const identity = `BS. ${username || 'bác sĩ'}`;
 
   return (
     <SafeAreaView style={styles.screen} edges={['top', 'left', 'right']}>
-      <View style={styles.header}>
-        <View style={styles.avatar}><Ionicons name="medkit" size={20} color="#FFFFFF" /></View>
-        <View style={styles.headerCopy}>
-          <Text style={styles.greeting} numberOfLines={1}>Xin chào, BS. {username || 'bác sĩ'}</Text>
-          <View style={styles.presence}>
-            <View style={[styles.dot, { backgroundColor: online ? palette.success : palette.textMuted }]} />
-            <Text style={[styles.presenceText, online && { color: palette.success }]}>{online ? 'Đang trực' : 'Ngoại tuyến'}</Text>
-          </View>
-        </View>
-        <NotificationBell tint={palette.primary} testID="doctor-notification-bell" />
-        <Pressable onPress={() => navigationService.navigate('DoctorKnowledge')} style={styles.logout} accessibilityRole="button" accessibilityLabel="Kho tri thức" testID="doctor-open-knowledge"><Ionicons name="library-outline" size={20} color={palette.primary} /></Pressable>
-        <Pressable onPress={() => navigationService.navigate('DoctorExercises')} style={styles.logout} accessibilityRole="button" accessibilityLabel="Thư viện bài tập" testID="doctor-open-exercises"><Ionicons name="barbell-outline" size={20} color={palette.primary} /></Pressable>
-        <Pressable onPress={() => void logout()} style={styles.logout} accessibilityLabel="Đăng xuất"><Ionicons name="log-out-outline" size={20} color={palette.textMuted} /></Pressable>
-      </View>
-      <View style={styles.tabsWrap}>
-        <View style={styles.tabs}>
-          <TabButton label="Tổng quan" icon="grid-outline" active={tab === 'overview'} onPress={() => changeTab('overview')} />
-          <TabButton label="Bệnh lý" icon="medical-outline" active={tab === 'diseases'} onPress={() => changeTab('diseases')} />
-          <TabButton label="Yêu cầu" icon="clipboard-outline" badge={toProcess} active={tab === 'reviews'} onPress={() => changeTab('reviews')} />
-        </View>
+      <AdminHeader icon="medkit-outline" identity={identity} onLogout={() => void logout()} />
+      <View style={styles.subHeader}>
+        <Text style={styles.presence} numberOfLines={1}>{online ? 'Đang trực · hệ thống ưu tiên giao yêu cầu cho bạn' : 'Ngoại tuyến · mở ứng dụng để nhận yêu cầu ưu tiên'}</Text>
+        <Text style={styles.greeting} numberOfLines={1}>
+          {online ? 'Đang trực' : 'Ngoại tuyến'}
+        </Text>
+        <NotificationBell tint={colors.primary} testID="doctor-notification-bell" />
       </View>
       <ScrollView
         testID="doctor-scroll"
-        contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 28 }]}
+        contentContainerStyle={[styles.content, { paddingBottom: Math.max(insets.bottom, 12) + 104 }]}
         keyboardShouldPersistTaps="handled"
-        refreshControl={<RefreshControl refreshing={false} onRefresh={() => void refreshDoctorData()} tintColor={palette.primary} />}
+        showsVerticalScrollIndicator={false}
+        refreshControl={<RefreshControl refreshing={false} onRefresh={() => void refreshDoctorData()} tintColor={colors.primary} />}
       >
-        {notice ? (
-          <View style={styles.notice}>
-            <Ionicons name="checkmark-circle" size={18} color={palette.success} />
-            <Text style={styles.noticeText} accessibilityLiveRegion="polite">{notice}</Text>
-          </View>
-        ) : null}
+        {notice ? <Notice type="success" text={notice} /> : null}
         {tab === 'overview' ? (
-          <Overview data={dashboard.data} loading={dashboard.isPending} online={online} toProcess={toProcess} onOpenRequests={() => changeTab('reviews')} />
+          <Overview data={dashboard.data} loading={dashboard.isPending} toProcess={toProcess} onOpenRequests={() => changeTab('reviews')} />
         ) : tab === 'diseases' ? (
-          <DiseaseList data={diseases.data ?? []} loading={diseases.isPending} query={query} setQuery={setQuery} />
+          <DiseaseCatalogManager />
         ) : selected ? (
           <ReviewDetail
             request={selected}
-            starting={start.isPending}
             onBack={() => setSelectedId(null)}
-            onStart={() => start.mutate(selected.id)}
             onDecide={openDecision}
+            onSaveDays={(days) => saveDays.mutate({ id: selected.id, days })}
+            onAiReviseDays={(instruction) => aiReviseDays.mutate({ id: selected.id, instruction })}
+            onSendMessage={(content) => sendMessage.mutate({ id: selected.id, content })}
+            onStartChat={(content) => decide.mutate({ id: selected.id, action: 'NEED_MORE_INFO', note: content })}
+            sendingMessage={sendMessage.isPending}
+            savingDays={saveDays.isPending}
+            aiRevisingDays={aiReviseDays.isPending}
+            daysError={daysError}
           />
         ) : (
           <ReviewList
@@ -157,121 +162,52 @@ export default function DoctorDashboard() {
         submitting={decide.isPending}
         error={actionError}
         onCancel={closeDecision}
-        onSubmit={(note) => { if (selected && pendingAction) decide.mutate({ id: selected.id, action: pendingAction, note }); }}
+        onSubmit={(note, structured) => { if (selected && pendingAction) decide.mutate({ id: selected.id, action: pendingAction, note, structured }); }}
       />
+      {/* Khi chạy độc lập (test/story) tự dựng menu; trong layout thật menu đã có sẵn. */}
+      {!useNavBarPresence() ? <AdminNavBar isDoctor active="dashboard" tab={tab} onSelectTab={changeTab} badge={toProcess} /> : null}
     </SafeAreaView>
   );
 }
 
-function TabButton({ label, icon, active, badge, onPress }: { label: string; icon: keyof typeof Ionicons.glyphMap; active: boolean; badge?: number; onPress: () => void }) {
-  return (
-    <Pressable onPress={onPress} style={[styles.tab, active && styles.tabActive]} accessibilityRole="tab" accessibilityState={{ selected: active }}>
-      <Ionicons name={icon} size={16} color={active ? palette.primary : palette.textMuted} />
-      <Text style={[styles.tabText, active && styles.tabTextActive]}>{label}</Text>
-      {badge ? <View style={styles.tabBadge}><Text style={styles.tabBadgeText}>{badge > 99 ? '99+' : badge}</Text></View> : null}
-    </Pressable>
-  );
-}
-
-type StatKey = 'pending' | 'inReview' | 'needMoreInfo' | 'completed';
-const STAT_CARDS: { key: StatKey; label: string; icon: keyof typeof Ionicons.glyphMap; color: string; soft: string }[] = [
-  { key: 'pending', label: 'Đang chờ', icon: 'time-outline', color: palette.warning, soft: palette.warningSoft },
-  { key: 'inReview', label: 'Đang kiểm tra', icon: 'search-outline', color: palette.primary, soft: palette.primarySoft },
-  { key: 'needMoreInfo', label: 'Cần bổ sung', icon: 'chatbubble-ellipses-outline', color: palette.info, soft: palette.infoSoft },
-  { key: 'completed', label: 'Đã xác nhận', icon: 'checkmark-done-outline', color: palette.success, soft: palette.successSoft },
-];
-
-function Overview({ data, loading, online, toProcess, onOpenRequests }: { data?: DoctorDashboardData; loading: boolean; online: boolean; toProcess: number; onOpenRequests: () => void }) {
+function Overview({ data, loading, toProcess, onOpenRequests }: { data?: DoctorDashboardData; loading: boolean; toProcess: number; onOpenRequests: () => void }) {
   return (
     <>
-      <View>
-        <Text style={styles.eyebrow}>CỔNG BÁC SĨ</Text>
-        <Text style={styles.title}>Tổng quan chuyên môn</Text>
-        <Text style={styles.subtitle}>Chỉ các trường hợp đáp ứng chính sách rủi ro mới được chuyển đến bác sĩ.</Text>
-      </View>
-      {loading ? <ActivityIndicator color={palette.primary} style={{ marginTop: 24 }} /> : (
+      <AdminPageHeading title="Trọng tâm hôm nay" subtitle="Việc cần xử lý và tình trạng kiểm duyệt." />
+      {/* Hành động chính ở ngay đầu màn, nằm trong vùng dễ chạm. */}
+      <Pressable onPress={onOpenRequests} style={({ pressed }) => [styles.hero, pressed && styles.pressed]} accessibilityRole="button" accessibilityLabel="Xem yêu cầu cần xử lý">
+        <View style={styles.heroIcon}><Ionicons name="clipboard-outline" size={22} color={colors.primary} /></View>
+        <View style={styles.heroCopy}>
+          <Text style={styles.heroLabel}>Cần xử lý</Text>
+          <Text style={styles.heroValue}>{toProcess}</Text>
+        </View>
+        <Ionicons name="chevron-forward" size={20} color={colors.primary} />
+      </Pressable>
+      {loading ? <ActivityIndicator color={colors.primary} style={styles.loading} /> : (
         <>
-          <Pressable onPress={onOpenRequests} style={styles.hero} accessibilityRole="button" accessibilityLabel="Xem yêu cầu cần xử lý">
-            <View style={{ flex: 1 }}>
-              <Text style={styles.heroLabel}>Cần xử lý</Text>
-              <Text style={styles.heroValue}>{toProcess}</Text>
-              <Text style={styles.heroHint}>{toProcess ? 'yêu cầu đang chờ bạn kiểm tra' : 'Hiện chưa có yêu cầu mới'}</Text>
-            </View>
-            <View style={styles.heroAction}>
-              <Text style={styles.heroActionText}>Xem yêu cầu</Text>
-              <Ionicons name="arrow-forward" size={16} color={palette.primary} />
-            </View>
-          </Pressable>
-
-          <View style={styles.grid}>
-            {STAT_CARDS.map(({ key, label, icon, color, soft }) => (
-              <View key={key} style={styles.card}>
-                <View style={[styles.cardIcon, { backgroundColor: soft }]}><Ionicons name={icon} size={18} color={color} /></View>
-                <Text style={styles.value}>{data?.[key] ?? 0}</Text>
-                <Text style={styles.label}>{label}</Text>
-              </View>
-            ))}
+          <View style={styles.statGrid}>
+            <StatTile label="Đang chờ" value={data?.pending ?? 0} tone="warning" icon="time-outline" />
+            <StatTile label="Đang kiểm tra" value={data?.inReview ?? 0} tone="primary" icon="search-outline" />
+            <StatTile label="Cần bổ sung" value={data?.needMoreInfo ?? 0} tone="info" icon="chatbubble-ellipses-outline" />
+            <StatTile label="Đã xác nhận" value={data?.completed ?? 0} tone="success" icon="checkmark-done-outline" />
           </View>
-
           <View style={styles.panel}>
             <Text style={styles.panelTitle}>Danh mục bệnh lý</Text>
             <View style={styles.panelRow}>
-              <View style={styles.panelStat}><Text style={styles.panelValue}>{data?.managedDiseases ?? 0}</Text><Text style={styles.label}>Bệnh lý quản lý</Text></View>
+              <View style={styles.panelStat}><Text style={styles.panelValue}>{data?.managedDiseases ?? 0}</Text><Text style={styles.panelLabel}>Bệnh lý quản lý</Text></View>
               <View style={styles.divider} />
-              <View style={styles.panelStat}><Text style={[styles.panelValue, { color: palette.warning }]}>{data?.diseasesRequiringReview ?? 0}</Text><Text style={styles.label}>Bắt buộc bác sĩ</Text></View>
+              <View style={styles.panelStat}><Text style={[styles.panelValue, { color: colors.warning }]}>{data?.diseasesRequiringReview ?? 0}</Text><Text style={styles.panelLabel}>Bắt buộc bác sĩ</Text></View>
             </View>
           </View>
         </>
       )}
-      <View style={[styles.online, online ? styles.onlineOn : null]}>
-        <View style={[styles.dot, { backgroundColor: online ? palette.success : palette.textMuted }]} />
-        <Text style={[styles.onlineText, online && { color: palette.success }]}>{online ? 'Đang trực · hệ thống ưu tiên giao yêu cầu cho bạn' : 'Ngoại tuyến · mở ứng dụng để nhận yêu cầu ưu tiên'}</Text>
-      </View>
     </>
   );
 }
 
-function DiseaseList({ data, loading, query, setQuery }: { data: Disease[]; loading: boolean; query: string; setQuery: (value: string) => void }) {
-  return (
-    <>
-      <View>
-        <Text style={styles.eyebrow}>CHÍNH SÁCH RỦI RO</Text>
-        <Text style={styles.title}>Danh mục bệnh lý</Text>
-        <Text style={styles.subtitle}>Bệnh nào cần bác sĩ duyệt, bệnh nào AI được tự lập lộ trình.</Text>
-      </View>
-      <View style={styles.search}>
-        <Ionicons name="search-outline" size={18} color={palette.textMuted} />
-        <TextInput value={query} onChangeText={setQuery} placeholder="Tìm mã hoặc tên bệnh" placeholderTextColor={palette.textMuted} style={styles.searchInput} />
-      </View>
-      {loading ? <ActivityIndicator color={palette.primary} /> : data.length ? data.map((disease) => <DiseaseRow key={disease.id} disease={disease} />) : (
-        <EmptyState icon="medical-outline" title="Chưa có bệnh lý" message={query ? 'Không tìm thấy bệnh phù hợp.' : 'Admin chưa thêm bệnh lý nào vào danh mục.'} />
-      )}
-    </>
-  );
-}
-
-function DiseaseRow({ disease }: { disease: Disease }) {
-  const color = SEVERITY_COLORS[disease.severity];
-  return (
-    <View style={[styles.item, { borderLeftColor: color }]}>
-      <View style={styles.itemHeader}>
-        <View style={{ flex: 1 }}>
-          <Text style={styles.itemTitle}>{disease.name}</Text>
-          <Text style={styles.itemMeta}>{disease.code} · {disease.specialty || 'Chưa gán chuyên khoa'}</Text>
-        </View>
-        <View style={[styles.badge, { backgroundColor: `${color}18` }]}><Text style={[styles.badgeText, { color }]}>{SEVERITY_LABELS[disease.severity]}</Text></View>
-      </View>
-      <View style={styles.policyRow}>
-        <Ionicons name={disease.doctorRequired ? 'shield-checkmark-outline' : disease.aiAllowed ? 'sparkles-outline' : 'ban-outline'} size={14} color={palette.textMuted} />
-        <Text style={styles.policy}>{disease.doctorRequired ? 'Bắt buộc bác sĩ kiểm tra' : disease.aiAllowed ? 'AI được hỗ trợ theo chính sách' : 'Không cho phép AI tự tạo'}</Text>
-      </View>
-    </View>
-  );
-}
-
-const STATUS_TONE: Record<string, string> = {
-  PENDING_ASSIGNMENT: palette.warning, ASSIGNED: palette.warning, IN_REVIEW: palette.primary, NEED_MORE_INFO: palette.info,
-  COMPLETED: palette.success, REJECTED: palette.danger, REVISION_REQUESTED: palette.textMuted,
+const STATUS_TONE: Record<string, 'warning' | 'primary' | 'info' | 'success' | 'error' | 'muted'> = {
+  PENDING_ASSIGNMENT: 'warning', ASSIGNED: 'warning', IN_REVIEW: 'primary', NEED_MORE_INFO: 'info',
+  COMPLETED: 'success', REJECTED: 'error', REVISION_REQUESTED: 'muted',
 };
 
 const formatTime = (value: string) => {
@@ -279,145 +215,76 @@ const formatTime = (value: string) => {
   return Number.isNaN(date.getTime()) ? '' : `${date.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })} ${date.toLocaleDateString('vi-VN')}`;
 };
 
+function UnreadChatBadge({ requestId }: { requestId: number }) {
+  const unread = useRequestChatUnread(requestId);
+  if (!unread) return null;
+  return <StatusPill label={`${unread} tin mới`} tone="info" icon="chatbubble-ellipses-outline" />;
+}
+
 function ReviewList({ data, loading, error, statusFilter, onFilter, onOpen }: {
   data: DoctorReviewRequest[]; loading: boolean; error: boolean; statusFilter: string; onFilter: (value: string) => void; onOpen: (id: number) => void;
 }) {
   return (
     <>
-      <View>
-        <Text style={styles.eyebrow}>HÀNG CHỜ KIỂM DUYỆT</Text>
-        <Text style={styles.title}>Yêu cầu kiểm tra</Text>
-        <Text style={styles.subtitle}>Bấm vào một yêu cầu để xem hồ sơ, lộ trình AI đề xuất và ra quyết định.</Text>
-      </View>
+      <AdminPageHeading title="Yêu cầu kiểm tra" subtitle="Chạm vào yêu cầu để xem hồ sơ và quyết định." />
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filters}>
         {STATUS_FILTERS.map((filter) => (
-          <Pressable key={filter.value || 'all'} onPress={() => onFilter(filter.value)} style={[styles.filter, statusFilter === filter.value && styles.filterActive]} accessibilityRole="button" accessibilityState={{ selected: statusFilter === filter.value }}>
-            <Text style={[styles.filterText, statusFilter === filter.value && styles.filterTextActive]}>{filter.label}</Text>
-          </Pressable>
+          <FilterChip key={filter.value || 'all'} label={filter.label} active={statusFilter === filter.value} onPress={() => onFilter(filter.value)} />
         ))}
       </ScrollView>
-      {loading ? <ActivityIndicator color={palette.primary} /> : error ? (
-        <Text style={styles.errorText}>Không tải được danh sách yêu cầu.</Text>
+      <Text style={styles.resultCount}>{data.length} yêu cầu</Text>
+      {loading ? <ActivityIndicator color={colors.primary} /> : error ? (
+        <Notice type="error" text="Không tải được danh sách yêu cầu." />
       ) : data.length ? data.map((request) => {
-        const tone = STATUS_TONE[request.status] ?? palette.textMuted;
+        const tone = STATUS_TONE[request.status] ?? 'muted';
         const codes = (request.diseaseCodes || '').split(',').map((code) => code.trim()).filter(Boolean);
         return (
-          <Pressable key={request.id} onPress={() => onOpen(request.id)} style={[styles.item, { borderLeftColor: tone }]} accessibilityRole="button" accessibilityLabel={`Mở yêu cầu ${request.id}`}>
+          <Pressable key={request.id} onPress={() => onOpen(request.id)} style={({ pressed }) => [styles.item, styles.reviewItem, pressed && styles.pressed]} accessibilityRole="button" accessibilityLabel={`Mở yêu cầu ${request.id}`}>
             <View style={styles.itemHeader}>
               <Text style={[styles.itemTitle, { flex: 1 }]}>Yêu cầu #{request.id}</Text>
-              {request.priority === 'HIGH' ? <View style={[styles.badge, { backgroundColor: palette.dangerLight }]}><Text style={[styles.badgeText, { color: palette.danger }]}>Ưu tiên</Text></View> : null}
-              <View style={[styles.statusPill, { backgroundColor: `${tone}18` }]}>
-                <Text style={[styles.status, { color: tone }, canDecide(request) && styles.statusOpen]}>{doctorStatusLabel(request.status)}</Text>
-              </View>
+              <UnreadChatBadge requestId={request.id} />
+              {request.priority === 'HIGH' ? <StatusPill label="Ưu tiên" tone="error" /> : null}
+              <StatusPill label={doctorStatusLabel(request.status)} tone={canDecide(request) ? tone : 'muted'} />
             </View>
-            <View style={styles.metaRow}>
-              <Ionicons name="person-circle-outline" size={14} color={palette.textMuted} />
-              <Text style={styles.itemMetaInline}>Người dùng #{request.userId}</Text>
-              <Ionicons name="time-outline" size={13} color={palette.textMuted} style={{ marginLeft: 8 }} />
-              <Text style={styles.itemMetaInline}>{formatTime(request.createdAt)}</Text>
-            </View>
-            {codes.length ? (
-              <View style={styles.chips}>
-                {codes.map((code) => <View key={code} style={styles.chip}><Text style={styles.chipText}>{code.toUpperCase().startsWith('CUSTOM:') ? `${code.slice(7)} · ngoài danh mục` : code}</Text></View>)}
-              </View>
-            ) : null}
+            <Text style={styles.itemMeta}>Người dùng #{request.userId} · {formatTime(request.createdAt)}</Text>
+            {codes.length ? <Text style={styles.codes} numberOfLines={1}>{codes.map((code) => code.toUpperCase().startsWith('CUSTOM:') ? `${code.slice(7)} · ngoài danh mục` : code).join(' · ')}</Text> : null}
             <Text style={styles.reason} numberOfLines={2}>{request.reason}</Text>
-            <View style={styles.openRow}>
-              {request.previousRequestId ? <Text style={styles.revision}>Bản điều chỉnh của #{request.previousRequestId}</Text> : <View />}
-              <View style={styles.openLink}><Text style={styles.openText}>Xem chi tiết</Text><Ionicons name="chevron-forward" size={14} color={palette.primary} /></View>
-            </View>
           </Pressable>
         );
-      }) : <EmptyState icon="file-tray-outline" title="Không có yêu cầu nào" message="Yêu cầu mới sẽ tự hiện ở đây. Kéo xuống để tải lại." />}
+      }) : <EmptyState title="Không có yêu cầu nào" message="Yêu cầu mới sẽ tự hiện ở đây. Kéo xuống để tải lại." />}
     </>
   );
 }
 
-function EmptyState({ icon, title, message }: { icon: keyof typeof Ionicons.glyphMap; title: string; message: string }) {
-  return (
-    <View style={styles.emptyBox}>
-      <View style={styles.emptyIcon}><Ionicons name={icon} size={26} color={palette.primary} /></View>
-      <Text style={styles.emptyTitle}>{title}</Text>
-      <Text style={styles.empty}>{message}</Text>
-    </View>
-  );
-}
-
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: palette.bg },
-  header: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 18, paddingTop: 10, paddingBottom: 12, backgroundColor: palette.surface },
-  avatar: { width: 44, height: 44, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: palette.primary },
-  headerCopy: { flex: 1, gap: 4 },
-  greeting: { color: palette.text, fontSize: 16, fontWeight: '800' },
-  presence: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  presenceText: { color: palette.textMuted, fontSize: 12, fontWeight: '600' },
-  logout: { width: 40, height: 40, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: palette.bg },
-  tabsWrap: { paddingHorizontal: 18, paddingBottom: 12, backgroundColor: palette.surface, borderBottomWidth: 1, borderColor: palette.border },
-  tabs: { flexDirection: 'row', padding: 4, borderRadius: 14, backgroundColor: palette.bg },
-  tab: { flex: 1, minHeight: 40, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, borderRadius: 11 },
-  tabActive: { backgroundColor: palette.surface, shadowColor: '#2A2429', shadowOpacity: 0.08, shadowRadius: 6, shadowOffset: { width: 0, height: 2 }, elevation: 2 },
-  tabText: { color: palette.textMuted, fontSize: 12, fontWeight: '700' },
-  tabTextActive: { color: palette.primary },
-  tabBadge: { minWidth: 18, height: 18, paddingHorizontal: 5, borderRadius: 9, alignItems: 'center', justifyContent: 'center', backgroundColor: palette.danger },
-  tabBadgeText: { color: '#FFFFFF', fontSize: 10, fontWeight: '800' },
-  content: { padding: 18, gap: 16 },
-  notice: { flexDirection: 'row', alignItems: 'center', gap: 8, padding: 12, borderRadius: 12, backgroundColor: palette.successSoft },
-  noticeText: { flex: 1, color: palette.success, fontSize: 13, fontWeight: '600' },
-  eyebrow: { color: palette.primary, fontSize: 11, fontWeight: '900', letterSpacing: 1 },
-  title: { marginTop: 4, color: palette.text, fontSize: 24, fontWeight: '800' },
-  subtitle: { marginTop: 6, color: palette.textMuted, fontSize: 13, lineHeight: 19 },
-  hero: { flexDirection: 'row', alignItems: 'flex-end', gap: 12, padding: 18, borderRadius: 18, backgroundColor: palette.primary },
-  heroLabel: { color: '#E6F0F8', fontSize: 12, fontWeight: '800', letterSpacing: 0.5 },
-  heroValue: { marginTop: 4, color: '#FFFFFF', fontSize: 40, fontWeight: '900' },
-  heroHint: { color: '#E6F0F8', fontSize: 12 },
-  heroAction: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 12, paddingVertical: 9, borderRadius: 12, backgroundColor: '#FFFFFF' },
-  heroActionText: { color: palette.primary, fontSize: 12, fontWeight: '800' },
-  grid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 12 },
-  card: { flexBasis: '47%', flexGrow: 1, minWidth: 150, padding: 14, borderRadius: 16, borderWidth: 1, borderColor: palette.border, backgroundColor: palette.surface },
-  cardIcon: { width: 34, height: 34, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
-  value: { marginTop: 12, color: palette.text, fontSize: 26, fontWeight: '900' },
-  label: { marginTop: 2, color: palette.textMuted, fontSize: 12 },
-  panel: { gap: 12, padding: 16, borderRadius: 16, borderWidth: 1, borderColor: palette.border, backgroundColor: palette.surface },
-  panelTitle: { color: palette.text, fontSize: 14, fontWeight: '800' },
+  screen: { flex: 1, backgroundColor: colors.background },
+  subHeader: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingHorizontal: spacing.xl - 2, paddingVertical: spacing.sm, backgroundColor: colors.surface, borderBottomWidth: 1, borderBottomColor: colors.border },
+  greeting: { flex: 1, color: colors.textSecondary, fontSize: 12, fontWeight: '600' },
+  presence: { ...typography.heading3, color: colors.textPrimary },
+  content: { padding: spacing.xl - 2, gap: spacing.md },
+  loading: { marginVertical: spacing.xl },
+  tabRow: { flexDirection: 'row', gap: spacing.sm, paddingHorizontal: spacing.xl - 2, paddingVertical: spacing.sm, backgroundColor: colors.surface, borderBottomWidth: 1, borderBottomColor: colors.border },
+  hero: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, minHeight: 92, padding: spacing.lg, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.primarySoft, backgroundColor: colors.primarySofter, ...shadows.card },
+  heroIcon: { width: 52, height: 52, borderRadius: radius.md, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.primarySoft },
+  heroCopy: { flex: 1, gap: 2 },
+  heroLabel: { color: colors.textSecondary, fontSize: 12, fontWeight: '700' },
+  heroValue: { color: colors.primary, fontSize: 32, fontWeight: '700', lineHeight: 38 },
+  pressed: { opacity: 0.75 },
+  statGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
+  panel: { gap: spacing.md, padding: spacing.lg, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, ...shadows.card },
+  panelTitle: { ...typography.heading3, color: colors.textPrimary },
   panelRow: { flexDirection: 'row', alignItems: 'center' },
-  panelStat: { flex: 1 },
-  panelValue: { color: palette.text, fontSize: 22, fontWeight: '900' },
-  divider: { width: 1, alignSelf: 'stretch', marginHorizontal: 12, backgroundColor: palette.border },
-  online: { flexDirection: 'row', alignItems: 'center', gap: 8, padding: 12, borderRadius: 12, borderWidth: 1, borderColor: palette.border, backgroundColor: palette.surface },
-  onlineOn: { borderColor: palette.successSoft, backgroundColor: palette.successSoft },
-  dot: { width: 8, height: 8, borderRadius: 4 },
-  onlineText: { flex: 1, color: palette.textMuted, fontSize: 12, fontWeight: '600' },
-  search: { minHeight: 46, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 14, borderRadius: 12, borderWidth: 1, borderColor: palette.border, backgroundColor: palette.surface },
-  searchInput: { flex: 1, color: palette.text, fontSize: 14 },
-  item: { gap: 10, padding: 14, borderRadius: 14, borderWidth: 1, borderLeftWidth: 4, borderColor: palette.border, backgroundColor: palette.surface },
-  itemHeader: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  itemTitle: { color: palette.text, fontSize: 15, fontWeight: '800' },
-  itemMeta: { marginTop: 4, color: palette.textMuted, fontSize: 12 },
-  metaRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  itemMetaInline: { color: palette.textMuted, fontSize: 12 },
-  badge: { paddingHorizontal: 9, paddingVertical: 4, borderRadius: 8 },
-  badgeText: { fontSize: 11, fontWeight: '800' },
-  policyRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  policy: { color: palette.textMuted, fontSize: 12 },
-  filters: { gap: 8, paddingRight: 12 },
-  filter: { paddingHorizontal: 14, height: 34, borderRadius: 17, justifyContent: 'center', borderWidth: 1, borderColor: palette.border, backgroundColor: palette.surface },
-  filterActive: { backgroundColor: palette.primary, borderColor: palette.primary },
-  filterText: { color: palette.textMuted, fontSize: 12, fontWeight: '700' },
-  filterTextActive: { color: '#FFFFFF' },
-  statusPill: { paddingHorizontal: 9, paddingVertical: 4, borderRadius: 8 },
-  status: { fontSize: 11, fontWeight: '800' },
-  statusOpen: {},
-  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
-  chip: { paddingHorizontal: 8, paddingVertical: 4, borderRadius: 7, backgroundColor: palette.bg },
-  chipText: { color: palette.text, fontSize: 11, fontWeight: '700' },
-  reason: { color: palette.text, fontSize: 13, lineHeight: 19 },
-  openRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  revision: { color: palette.info, fontSize: 11, fontWeight: '700' },
-  openLink: { flexDirection: 'row', alignItems: 'center', gap: 2 },
-  openText: { color: palette.primary, fontSize: 12, fontWeight: '800' },
-  errorText: { padding: 12, borderRadius: 10, backgroundColor: palette.dangerLight, color: palette.danger, fontSize: 12 },
-  emptyBox: { alignItems: 'center', gap: 8, paddingVertical: 36, paddingHorizontal: 20, borderRadius: 16, borderWidth: 1, borderStyle: 'dashed', borderColor: palette.border, backgroundColor: palette.surface },
-  emptyIcon: { width: 52, height: 52, borderRadius: 16, alignItems: 'center', justifyContent: 'center', backgroundColor: palette.primarySoft },
-  emptyTitle: { color: palette.text, fontSize: 15, fontWeight: '800' },
-  empty: { color: palette.textMuted, fontSize: 13, textAlign: 'center', lineHeight: 19 },
+  panelStat: { flex: 1, gap: 2 },
+  panelValue: { color: colors.textPrimary, fontSize: 22, fontWeight: '700' },
+  panelLabel: { color: colors.textSecondary, fontSize: 12 },
+  divider: { width: 1, alignSelf: 'stretch', marginHorizontal: spacing.md, backgroundColor: colors.border },
+  resultCount: { ...typography.caption, color: colors.textTertiary },
+  item: { gap: spacing.sm, padding: spacing.lg, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, ...shadows.card },
+  reviewItem: { borderLeftWidth: 3, borderLeftColor: colors.primary },
+  itemHeader: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, flexWrap: 'wrap' },
+  itemTitle: { color: colors.textPrimary, fontSize: 15, fontWeight: '700' },
+  itemMeta: { color: colors.textSecondary, fontSize: 12 },
+  codes: { color: colors.textSecondary, fontSize: 12 },
+  reason: { color: colors.textPrimary, fontSize: 13, lineHeight: 19 },
+  filters: { gap: spacing.sm },
 });

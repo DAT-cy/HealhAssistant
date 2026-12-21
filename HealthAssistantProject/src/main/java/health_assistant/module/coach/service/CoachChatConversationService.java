@@ -3,7 +3,6 @@ package health_assistant.module.coach.service;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import health_assistant.module.access.service.FeatureAccessService;
 import health_assistant.module.coach.dto.*;
 import health_assistant.module.coach.entity.CoachChatMessage;
 import health_assistant.module.coach.entity.RoadmapRecord;
@@ -38,7 +37,6 @@ import java.util.regex.Pattern;
 public class CoachChatConversationService {
     private static final ZoneId ZONE = ZoneId.of("Asia/Ho_Chi_Minh");
     private static final Pattern WORDS = Pattern.compile("[\\p{L}\\p{N}]{3,}");
-    private static final String PERSONAL_PREMIUM = "AI_PERSONAL_ASSISTANT";
     private final CoachChatService chatService;
     private final PlanRescheduleService rescheduleService;
     private final UserProfileRepository profileRepository;
@@ -52,7 +50,6 @@ public class CoachChatConversationService {
     private final PersonalKnowledgeDocumentRepository personalDocumentRepository;
     private final PersonalKnowledgeChunkRepository personalChunkRepository;
     private final CoachChatMessageRepository messageRepository;
-    private final FeatureAccessService accessService;
     private final ObjectMapper objectMapper;
     private final Map<Long, Deque<Long>> callsByUser = new ConcurrentHashMap<>();
 
@@ -119,7 +116,7 @@ public class CoachChatConversationService {
         List<PersonalAssistantSource> sources = new ArrayList<>();
         List<String> context = new ArrayList<>();
         boolean asksSchedule = containsAny(q, "lich", "buoi", "tap", "gym", "chay", "miss", "ke hoach", "hom nay", "workout");
-        boolean asksFood = containsAny(q, "mon an", "an uong", "dinh duong", "bua an", "food", "meal", "protein", "calo");
+        boolean asksFood = containsAny(q, "mon an", "an uong", "dinh duong", "bua an", "food", "meal", "protein", "calo", "thuc don", "an gi", "chat dam", "rau", "nuoc uong");
         boolean asksReview = containsAny(q, "danh gia", "vi sao", "ly do", "thay doi", "met", "nang", "review");
         if (asksSchedule) {
             RoadmapRecord active = roadmapRepository.findFirstByUserIdAndStatusOrderByCreatedAtDesc(userId, "ACTIVE").orElse(null);
@@ -149,7 +146,7 @@ public class CoachChatConversationService {
                     + safe(item.getGoal(), 180) + "; activityLevel=" + safe(item.getActivityLevel(), 80) + "; restrictions=" + safe(item.getRestrictions(), 250)));
         }
         List<Long> completedDocumentIds = List.of();
-        if (allowPersonalKnowledge && accessService.hasFeature(userId, PERSONAL_PREMIUM)) {
+        if (allowPersonalKnowledge) {
             PersonalAssistantProfile personalProfile = personalProfileRepository.findByUserId(userId).filter(PersonalAssistantProfile::isEnabled).orElse(null);
             if (personalProfile != null) context.add("Personal fitness goal=" + safe(personalProfile.getFitnessGoal(), 250) + "; limits=" + safe(personalProfile.getHealthLimits(), 350)
                     + "; personal guidance=" + safe(personalProfile.getAdditionalGuidance(), 500));

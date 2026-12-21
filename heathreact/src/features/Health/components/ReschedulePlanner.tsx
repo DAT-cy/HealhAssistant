@@ -4,10 +4,9 @@ import { Text, TextInput, View } from 'react-native';
 import { Pressable } from '@/components/ui/Pressable';
 import AppButton from '@/components/ui/AppButton';
 import Card from '@/components/ui/Card';
-import { ApiError, apiClient } from '@/api/client';
-import { apiVersion } from '@/config/api.config';
+import { ApiError } from '@/api/client';
 import { coachService, type PlanReschedulePreview, type PlanRescheduleRequest, type RescheduleScope, type RoadmapPlanSlot } from '@/api/services/coach.service';
-import { colors, palette } from '@/theme/tokens';
+import { colors } from '@/theme/tokens';
 
 const scopeOptions: { value: RescheduleScope; label: string }[] = [
   { value: 'SINGLE_SLOT', label: 'Một khung giờ' },
@@ -17,7 +16,6 @@ const scopeOptions: { value: RescheduleScope; label: string }[] = [
 ];
 const activityOptions = ['RUNNING', 'WALKING', 'GYM', 'STRENGTH', 'MOBILITY', 'OTHER'];
 const weekdays = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'];
-interface AccessResponse { featureCode: string; enabled: boolean }
 
 export default function ReschedulePlanner({ roadmapId, targetDate, targetSlots, goal, healthLimits }: {
   roadmapId: number; targetDate: string; targetSlots: RoadmapPlanSlot[]; goal: string; healthLimits: string;
@@ -41,13 +39,7 @@ export default function ReschedulePlanner({ roadmapId, targetDate, targetSlots, 
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
 
-  const accessQuery = useQuery({
-    queryKey: ['feature-access', 'AI_PLAN_RESCHEDULE'],
-    queryFn: () => apiClient.request<AccessResponse>(`${apiVersion}/features/access?featureCode=AI_PLAN_RESCHEDULE`),
-    enabled: open,
-  });
   const historyQuery = useQuery({ queryKey: ['reschedule-history'], queryFn: coachService.rescheduleHistory, enabled: open });
-  const premium = accessQuery.data?.enabled === true;
 
   const createPreview = async () => {
     if (!reason.trim()) { setMessage('Nhập lý do muốn thay đổi lịch.'); return; }
@@ -95,23 +87,21 @@ export default function ReschedulePlanner({ roadmapId, targetDate, targetSlots, 
   return <Card>
     <Pressable onPress={() => setOpen((value) => !value)} accessibilityRole="button" accessibilityState={{ expanded: open }} style={{ flexDirection: 'row', alignItems: 'center', gap: 9, minHeight: 38 }}>
       <View style={{ flex: 1 }}><Text style={{ color: colors.textPrimary, fontSize: 15, fontWeight: '800' }}>Đổi lịch bằng AI</Text><Text style={{ color: colors.textSecondary, fontSize: 10, marginTop: 3 }}>Tạo preview; lịch chỉ đổi sau khi bạn xác nhận</Text></View>
-      <Text style={{ color: premium ? colors.primary : colors.textSecondary, fontSize: 10, fontWeight: '800' }}>{accessQuery.isLoading ? '...' : premium ? 'PREMIUM' : 'FREE'}</Text>
       <Text style={{ color: colors.primary, fontSize: 16 }}>{open ? '−' : '+'}</Text>
     </Pressable>
     {open ? <View style={{ marginTop: 12 }}>
-      {accessQuery.isError ? <Text style={{ color: colors.warning, fontSize: 11 }}>Không kiểm tra được quyền gói. Backend vẫn sẽ xác minh trước khi tạo preview.</Text> : null}
       <Text style={labelStyle}>Phạm vi</Text>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
         {scopeOptions.map((option) => {
-          const locked = option.value === 'NEW_VERSION' && !premium;
-          return <Pressable key={option.value} onPress={() => { if (!locked) { setScope(option.value); setMessage(''); } }} accessibilityRole="radio" accessibilityState={{ selected: scope === option.value, disabled: locked }} style={{ paddingVertical: 7, paddingHorizontal: 9, borderRadius: 6, borderWidth: 1, borderColor: scope === option.value ? colors.primary : colors.border, opacity: locked ? 0.45 : 1 }}><Text style={{ color: scope === option.value ? colors.primary : colors.textSecondary, fontSize: 10, fontWeight: '700' }}>{option.label}{locked ? ' · Premium' : ''}</Text></Pressable>;
+          const selected = scope === option.value;
+          return <Pressable key={option.value} onPress={() => { setScope(option.value); setMessage(''); }} accessibilityRole="radio" accessibilityState={{ selected }} style={{ paddingVertical: 7, paddingHorizontal: 9, borderRadius: 6, borderWidth: 1, borderColor: selected ? colors.primary : colors.border }}><Text style={{ color: selected ? colors.primary : colors.textSecondary, fontSize: 10, fontWeight: '700' }}>{option.label}</Text></Pressable>;
         })}
       </View>
       {scope === 'SINGLE_SLOT' ? <View style={{ marginTop: 9 }}>
         <Text style={labelStyle}>Slot cần thay đổi</Text>
         {targetSlots.length ? targetSlots.map((slot) => <Pressable key={slot.id} onPress={() => setTargetSlotId(slot.id)} accessibilityRole="radio" accessibilityState={{ selected: targetSlotId === slot.id }} style={{ padding: 9, marginTop: 5, borderRadius: 6, borderWidth: 1, borderColor: targetSlotId === slot.id ? colors.primary : colors.border, backgroundColor: targetSlotId === slot.id ? colors.primarySoft : 'transparent' }}><Text style={{ color: targetSlotId === slot.id ? colors.primary : colors.textPrimary, fontSize: 10, fontWeight: '700' }}>{slot.sessionPeriod} · {slot.startTime}–{slot.endTime} · {slot.activity}</Text></Pressable>) : <Text style={{ color: colors.warning, fontSize: 10 }}>Ngày này không có slot sắp tới để thay đổi.</Text>}
       </View> : null}
-      {!premium ? <Text style={{ color: colors.textSecondary, fontSize: 10, lineHeight: 15, marginTop: 7 }}>Gói miễn phí: xem trước 7 ngày, tối đa một slot trong preview và một preview/ngày. Backend kiểm tra giới hạn này.</Text> : <Text style={{ color: colors.primary, fontSize: 10, lineHeight: 15, marginTop: 7 }}>Premium: có thể điều chỉnh các ngày còn lại trong phạm vi roadmap.</Text>}
+      <Text style={{ color: colors.primary, fontSize: 10, lineHeight: 15, marginTop: 7 }}>Có thể điều chỉnh các ngày còn lại trong phạm vi roadmap, tối đa 30 thay đổi mỗi lần.</Text>
       <Text style={labelStyle}>Yêu cầu bằng ngôn ngữ tự nhiên</Text>
       <TextInput value={requestText} onChangeText={setRequestText} multiline maxLength={1200} placeholder="Ví dụ: Hôm nay tôi không đi gym được, đổi sang chạy bộ 18:00–18:45." placeholderTextColor={colors.textSecondary} style={[inputStyle, { minHeight: 70, textAlignVertical: 'top' }]} />
       <Text style={labelStyle}>Ngày bắt đầu thay đổi</Text>

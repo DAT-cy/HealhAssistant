@@ -37,7 +37,7 @@ public class NutritionKnowledgeLookupService {
 
     @Transactional(readOnly = true)
     public List<KnowledgeDocument> publishedNutritionDocuments() {
-        return documentRepository.findAllByCategoryModuleAndStatusAndDeletedAtIsNullOrderByCreatedAtDesc(
+        return documentRepository.findAllByCategoryModuleAndStatusAndActiveTrueAndDeletedAtIsNullOrderByCreatedAtDesc(
                 KnowledgeModule.NUTRITION.name(), "APPROVED");
     }
 
@@ -50,7 +50,8 @@ public class NutritionKnowledgeLookupService {
             if (id == null) continue;
             KnowledgeDocument document = documentRepository.findByIdAndDeletedAtIsNull(id)
                     .orElseThrow(() -> new EntityNotFoundException("Tài liệu không còn tồn tại hoặc đã bị lưu trữ."));
-            if (!"APPROVED".equals(document.getStatus()) || document.getCategory() == null
+            if (!"APPROVED".equals(document.getStatus()) || !document.isActive() || document.getCategory() == null
+                    || !document.getCategory().isActive()
                     || !KnowledgeModule.NUTRITION.name().equals(document.getCategory().getModule())) {
                 throw new IllegalArgumentException("Tài liệu \"" + document.getTitle() + "\" không còn khả dụng trong kho Dinh dưỡng.");
             }

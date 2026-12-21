@@ -10,7 +10,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 class PostureAssessmentServiceTest {
 
-    private final PostureAssessmentService service = new PostureAssessmentService(null, new ObjectMapper());
+    private final PostureAssessmentService service = new PostureAssessmentService(null, new ObjectMapper(), null, null);
 
     @Test
     void marksUnreliableWhenAnyLandmarkHasLowVisibility() {

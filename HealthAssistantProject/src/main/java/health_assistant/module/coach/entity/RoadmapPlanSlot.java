@@ -71,6 +71,25 @@ public class RoadmapPlanSlot {
     @Column(length = 500)
     private String notes;
 
+    /** Mục tiêu gốc đã chốt của buổi (JSON RoadmapDayDetail.TargetMetrics) – AI xác minh ảnh phải đối chiếu đúng mục tiêu này. */
+    @Column(name = "target_json", columnDefinition = "TEXT")
+    private String targetJson;
+
+    /** Cách xác nhận hoàn thành: AI_IMAGE_VERIFICATION (chạy bộ/đi bộ) hoặc USER_CONFIRMATION (còn lại). */
+    @Column(name = "completion_method", length = 24)
+    private String completionMethod = "USER_CONFIRMATION";
+
+    /** Kết quả xác minh gần nhất với chạy bộ/đi bộ: PENDING_VERIFICATION, NEED_MORE_EVIDENCE, NOT_MET hoặc VERIFIED. */
+    @Column(name = "verification_status", length = 24)
+    private String verificationStatus;
+
+    @Column(name = "verified_at")
+    private Instant verifiedAt;
+
+    /** Chỉ số AI trích xuất từ ảnh bằng chứng đã được backend đối chiếu (JSON). */
+    @Column(name = "verified_metrics_json", columnDefinition = "TEXT")
+    private String verifiedMetricsJson;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 

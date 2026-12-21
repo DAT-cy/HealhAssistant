@@ -1,0 +1,18 @@
+[
+  { "code": "OBESITY", "name": "Thừa cân - béo phì" },
+  { "code": "KNEE_OA", "name": "Thoái hóa khớp gối" },
+  { "code": "ANEMIA", "name": "Thiếu máu" },
+  { "code": "LOW_BACK_PAIN", "name": "Đau lưng dưới" },
+  { "code": "GOUT", "name": "Gout" },
+  { "code": "INSOMNIA", "name": "Mất ngủ" },
+  { "code": "ANXIETY", "name": "Lo âu" },
+  { "code": "DYSLIPIDEMIA", "name": "Rối loạn lipid máu" },
+  { "code": "OSTEOPOROSIS", "name": "Loãng xương" },
+  { "code": "ASTHMA", "name": "Hen phế quản" },
+  { "code": "DEPRESSION", "name": "Trầm cảm" },
+  { "code": "PREGNANCY", "name": "Thai kỳ" },
+  { "code": "COPD", "name": "COPD" },
+  { "code": "CHRONIC_KIDNEY_DISEASE", "name": "Bệnh thận mạn" },
+  { "code": "HYPERTENSION", "name": "Tăng huyết áp" },
+  { "code": "TYPE2_DIABETES", "name": "Đái tháo đường type 2" }
+]

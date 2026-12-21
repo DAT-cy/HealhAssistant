@@ -13,6 +13,7 @@ import jakarta.persistence.Version;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
+import org.hibernate.annotations.ColumnDefault;
 
 import java.time.LocalDateTime;
 
@@ -37,6 +38,13 @@ public class KnowledgeDocument {
     /** Mã bệnh trong danh mục (doctor_diseases.code) mà tài liệu này hướng dẫn; null = tài liệu chung. */
     @Column(name = "disease_code", length = 40)
     private String diseaseCode;
+
+    /**
+     * Bộ môn mà tài liệu áp dụng (sport_catalog.code), hoặc {@code ALL} = mọi bộ môn;
+     * null = tài liệu chung, AI dùng theo cách khớp chữ như trước.
+     */
+    @Column(name = "sport_code", length = 40)
+    private String sportCode;
 
     @Column(length = 2000)
     private String description;
@@ -103,6 +111,11 @@ public class KnowledgeDocument {
 
     @Column(name = "deleted_at")
     private LocalDateTime deletedAt;
+
+    /** Ngừng sử dụng: AI bỏ qua tài liệu nhưng dữ liệu và file gốc vẫn được giữ để xem lại. */
+    @ColumnDefault("1")
+    @Column(nullable = false)
+    private boolean active = true;
 
     @Version
     private Long rowVersion;

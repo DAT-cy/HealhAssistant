@@ -85,76 +85,103 @@ describe('Màn Lộ trình: danh sách + bộ lọc trạng thái', () => {
     expect(screen.queryByText(/Yêu cầu #3/)).toBeNull();
   });
 
-  it('không hiện thẻ theo dõi riêng: yêu cầu đang mở nằm ở khối "Đang chờ bác sĩ xác nhận"', async () => {
+  it('không hiện thẻ theo dõi riêng: yêu cầu đang mở nằm ngay dưới lộ trình của nó', async () => {
     mocked.mine.mockResolvedValue([request({})]);
     await renderScreen(<RoadmapPage />);
     await screen.findAllByText('Lộ trình A');
     expect(screen.queryByText('THEO DÕI YÊU CẦU BÁC SĨ')).toBeNull();
     expect(screen.queryByTestId('doctor-reply-input')).toBeNull();
-    expect(screen.getByText('Đang chờ bác sĩ xác nhận (1)')).toBeTruthy();
+    expect(screen.getAllByText(/Yêu cầu #/).length).toBeGreaterThan(0);
+    expect(screen.queryByText(/Đang chờ bác sĩ xác nhận \(/)).toBeNull();
   });
 });
 
-describe('Màn Lộ trình: bộ lọc "Kết quả trả về"', () => {
+describe('Màn Lộ trình: yêu cầu bác sĩ đã xử lý không còn khối tóm tắt riêng', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     mockActiveWithFallback.mockResolvedValue(null);
     mockHistory.mockResolvedValue([roadmap({ id: 10, title: 'Lộ trình A' })]);
   });
 
-  it('chỉ gồm yêu cầu sửa / cần bổ sung thông tin / từ chối, kèm nhận xét bác sĩ', async () => {
+  it('yêu cầu sửa / cần bổ sung / từ chối không hiện danh sách "Kết quả bác sĩ trả về"', async () => {
     mocked.mine.mockResolvedValue([
       request({ id: 20, status: 'REVISION_REQUESTED', doctorNote: 'Cần giảm bài gập gối', completedAt: '2026-11-18T15:35:00Z' }),
       request({ id: 21, status: 'NEED_MORE_INFO', doctorNote: 'Bổ sung huyết áp gần nhất', completedAt: '2026-11-18T16:35:00Z' }),
       request({ id: 22, status: 'REJECTED', doctorNote: 'Nên đi khám tim mạch', completedAt: '2026-11-18T17:35:00Z' }),
-      request({ id: 23, status: 'COMPLETED', doctorNote: 'Đã duyệt', completedAt: '2026-11-18T18:35:00Z' }),
     ]);
     await renderScreen(<RoadmapPage />);
     await screen.findAllByText('Lộ trình A');
-    expect(screen.getByLabelText('Lọc Kết quả trả về')).toHaveTextContent('Kết quả trả về (3)');
-    await fireEvent.press(screen.getByLabelText('Lọc Kết quả trả về'));
-
-    expect(screen.getByText('Yêu cầu sửa')).toBeTruthy();
-    expect(screen.getByText('Cần bổ sung thông tin')).toBeTruthy();
-    expect(screen.getByText('Từ chối')).toBeTruthy();
-    expect(screen.getByText('Bác sĩ: Cần giảm bài gập gối')).toBeTruthy();
-    expect(screen.getByText('Bác sĩ: Bổ sung huyết áp gần nhất')).toBeTruthy();
-    expect(screen.getByText('Bác sĩ: Nên đi khám tim mạch')).toBeTruthy();
-    // COMPLETED (đã duyệt) không thuộc nhóm kết quả trả về.
-    expect(screen.queryByText('Bác sĩ: Đã duyệt')).toBeNull();
+    // Không còn bộ lọc / khối tóm tắt kết quả trả về.
+    expect(screen.queryByLabelText('Lọc Kết quả trả về')).toBeNull();
+    expect(screen.queryByText(/Kết quả bác sĩ trả về/)).toBeNull();
+    expect(screen.queryByText('Bác sĩ: Cần giảm bài gập gối')).toBeNull();
   });
 
-  it('mở trang chi tiết khi chạm vào một kết quả', async () => {
-    const { navigationService } = require('@/routes');
-    mocked.mine.mockResolvedValue([request({ id: 30, status: 'REJECTED', doctorNote: 'Đi khám' })]);
+  it('yêu cầu đã duyệt nhưng chưa áp dụng có nút kích hoạt ngay trên thẻ; đã áp dụng thì không', async () => {
+    mocked.mine.mockResolvedValue([
+      request({ id: 41, roadmapId: null, status: 'COMPLETED', completedAt: '2026-11-18T18:35:00Z', appliedAt: null }),
+      request({ id: 43, roadmapId: null, status: 'COMPLETED', completedAt: '2026-11-18T18:35:00Z', appliedAt: '2026-11-19T08:00:00Z' }),
+    ]);
     await renderScreen(<RoadmapPage />);
     await screen.findAllByText('Lộ trình A');
-    await fireEvent.press(screen.getByLabelText('Lọc Kết quả trả về'));
-    await fireEvent.press(screen.getByLabelText('Xem kết quả yêu cầu 30'));
-    expect(navigationService.navigate).toHaveBeenCalledWith('RoadmapDetail', { requestId: 30 });
+    expect(screen.getByLabelText('Kích hoạt lộ trình của yêu cầu 41')).toBeTruthy();
+    expect(screen.queryByLabelText('Kích hoạt lộ trình của yêu cầu 43')).toBeNull();
   });
 
-  it('yêu cầu đã duyệt → ấn vào mở trang chi tiết để xem kết luận bác sĩ và chọn phương án', async () => {
-    const { navigationService } = require('@/routes');
-    mocked.mine.mockResolvedValue([request({ id: 41, status: 'COMPLETED', doctorNote: 'Đã duyệt', completedAt: '2026-11-18T18:35:00Z', appliedAt: null, selectedOptionIndex: 1 })]);
+  it('yêu cầu đã duyệt + đã lưu phương án chọn → bấm kích hoạt là kích hoạt thẳng, không mở màn chọn lại', async () => {
+    mockActivateApproved.mockResolvedValue({});
+    mocked.mine.mockResolvedValue([request({ id: 41, roadmapId: null, status: 'COMPLETED', completedAt: '2026-11-18T18:35:00Z', appliedAt: null, selectedOptionIndex: 1, aiPlan: [{ title: 'A', overview: '', weeklyPlan: [], safetyNotes: [] }] })]);
     await renderScreen(<RoadmapPage />);
     await screen.findAllByText('Lộ trình A');
-    expect(await screen.findByText('Bác sĩ đã duyệt (1)')).toBeTruthy();
-    expect(screen.getByText('Yêu cầu #41 · Bác sĩ đã duyệt')).toBeTruthy();
-    await fireEvent.press(screen.getByLabelText('Xem kết luận bác sĩ của yêu cầu 41'));
-    expect(navigationService.navigate).toHaveBeenCalledWith('RoadmapDetail', { requestId: 41 });
+    await fireEvent.press(screen.getByLabelText('Kích hoạt lộ trình của yêu cầu 41'));
+    await waitFor(() => expect(mockActivateApproved).toHaveBeenCalledWith(41));
+    expect(screen.queryByText('Chọn phương án để bắt đầu')).toBeNull();
+  });
+
+  it('yêu cầu đã duyệt nhưng chưa lưu phương án chọn → nút mở màn chọn phương án', async () => {
+    mocked.mine.mockResolvedValue([request({ id: 41, roadmapId: null, status: 'COMPLETED', completedAt: '2026-11-18T18:35:00Z', appliedAt: null, selectedOptionIndex: null, aiPlan: [{ title: 'A', overview: '', weeklyPlan: [], safetyNotes: [] }] })]);
+    await renderScreen(<RoadmapPage />);
+    await screen.findAllByText('Lộ trình A');
+    expect(screen.getByText('Chọn phương án để bắt đầu')).toBeTruthy();
     expect(mockActivateApproved).not.toHaveBeenCalled();
   });
 
-  it('yêu cầu đã duyệt nhưng chưa có phương án AI trong dữ liệu → vẫn mở được trang chi tiết', async () => {
-    const { navigationService } = require('@/routes');
-    mocked.mine.mockResolvedValue([request({ id: 40, status: 'COMPLETED', completedAt: '2026-11-18T18:35:00Z', appliedAt: null })]);
+  it('yêu cầu đã áp dụng xong không hiện thẻ nữa: lộ trình đã nằm trong danh sách', async () => {
+    mocked.mine.mockResolvedValue([
+      request({ id: 18, roadmapId: null, status: 'COMPLETED', completedAt: '2026-11-18T18:35:00Z', appliedAt: '2026-11-19T08:00:00Z' }),
+      request({ id: 19, roadmapId: null, status: 'COMPLETED', completedAt: '2026-11-18T18:35:00Z', appliedAt: null }),
+    ]);
     await renderScreen(<RoadmapPage />);
     await screen.findAllByText('Lộ trình A');
-    expect(await screen.findByText('Bác sĩ đã duyệt (1)')).toBeTruthy();
-    expect(screen.getByText('Yêu cầu #40 · Bác sĩ đã duyệt')).toBeTruthy();
-    await fireEvent.press(screen.getByLabelText('Xem kết luận bác sĩ của yêu cầu 40'));
-    expect(navigationService.navigate).toHaveBeenCalledWith('RoadmapDetail', { requestId: 40 });
+    expect(screen.queryByText(/Yêu cầu #18/)).toBeNull();
+    expect(screen.getByText(/Yêu cầu #19/)).toBeTruthy();
+  });
+
+  it('yêu cầu đã duyệt nhưng chưa áp dụng (không phải lộ trình con) vẫn hiện thẻ riêng trên trang Lộ trình', async () => {
+    mocked.mine.mockResolvedValue([request({ id: 41, roadmapId: null, status: 'COMPLETED', doctorNote: 'Đã duyệt', completedAt: '2026-11-18T18:35:00Z', appliedAt: null, selectedOptionIndex: 1 })]);
+    await renderScreen(<RoadmapPage />);
+    await screen.findAllByText('Lộ trình A');
+    expect(screen.getByText(/Yêu cầu #41 · Bác sĩ đã duyệt/)).toBeTruthy();
+    await fireEvent.press(screen.getByLabelText('Lọc Dùng được'));
+    expect(screen.getByText(/Yêu cầu #41/)).toBeTruthy();
+  });
+
+  it('yêu cầu "lộ trình tiếp theo" đã ghép xong không hiện thẻ dưới lộ trình cha nữa', async () => {
+    mocked.mine.mockResolvedValue([
+      request({ id: 19, roadmapId: null, mergeIntoRoadmapId: 10, status: 'COMPLETED', completedAt: '2026-11-18T18:35:00Z', appliedAt: '2026-11-19T08:00:00Z' }),
+    ]);
+    await renderScreen(<RoadmapPage />);
+    await screen.findAllByText('Lộ trình A');
+    expect(screen.queryByText(/Yêu cầu #19/)).toBeNull();
+    expect(screen.queryByText('Đã ghép vào lộ trình')).toBeNull();
+  });
+
+  it('yêu cầu chỉ gắn roadmapId (không phải lộ trình con) không nằm dưới nhánh lộ trình', async () => {
+    mocked.mine.mockResolvedValue([request({ id: 42, roadmapId: 10, mergeIntoRoadmapId: null, status: 'COMPLETED', completedAt: '2026-11-18T18:35:00Z' })]);
+    await renderScreen(<RoadmapPage />);
+    await screen.findAllByText('Lộ trình A');
+    // Nhánh con chỉ dành cho yêu cầu "lộ trình tiếp theo" (mergeIntoRoadmapId) → #42 hiện thành thẻ riêng.
+    expect(screen.getByText(/Yêu cầu #42 · Bác sĩ đã duyệt/)).toBeTruthy();
   });
 });
 
@@ -189,8 +216,23 @@ describe('Màn Lộ trình: tạo mới và đổi lộ trình hoạt động', 
     await fireEvent.press(screen.getByLabelText('Bật lộ trình Lộ trình A'));
     expect(await screen.findByText('Đổi lộ trình hoạt động')).toBeTruthy();
     expect(screen.getByText(/Lộ trình "Lộ trình B" đang hoạt động/)).toBeTruthy();
-    await fireEvent.press(screen.getByText('Đổi lộ trình'));
+    await fireEvent.press(screen.getByText('Đồng ý, chuyển lộ trình'));
     await waitFor(() => expect(mockActivateExisting).toHaveBeenCalledWith(10));
+  });
+
+  it('lộ trình đã hoàn thành không có nút kích hoạt, lộ trình đang chờ bác sĩ cũng không', async () => {
+    mockHistory.mockResolvedValue([
+      roadmap({ id: 10, title: 'Lộ trình đã xong', status: 'COMPLETED' }),
+      roadmap({ id: 12, title: 'Lộ trình chờ duyệt', status: 'PAUSED' }),
+      roadmap({ id: 13, title: 'Lộ trình tạm dừng', status: 'PAUSED' }),
+    ]);
+    mocked.mine.mockResolvedValue([request({ roadmapId: 12, status: 'IN_REVIEW' })]);
+    await renderScreen(<RoadmapPage />);
+    await screen.findAllByText('Lộ trình đã xong');
+    expect(screen.queryByLabelText('Bật lộ trình Lộ trình đã xong')).toBeNull();
+    expect(screen.queryByLabelText('Bật lộ trình Lộ trình chờ duyệt')).toBeNull();
+    // Lộ trình tạm dừng bình thường vẫn có nút kích hoạt.
+    expect(screen.getByLabelText('Bật lộ trình Lộ trình tạm dừng')).toBeTruthy();
   });
 });
 

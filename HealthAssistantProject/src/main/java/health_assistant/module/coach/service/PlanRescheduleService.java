@@ -6,7 +6,6 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
-import health_assistant.module.access.service.FeatureAccessService;
 import health_assistant.module.ai.service.AiPromptSanitizer;
 import health_assistant.module.ai.service.GeminiClient;
 import health_assistant.module.coach.dto.DailyReviewChanges;
@@ -26,7 +25,6 @@ import health_assistant.module.workout.repository.ActivitySessionRepository;
 import jakarta.persistence.EntityNotFoundException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -49,12 +47,8 @@ import java.util.UUID;
 @RequiredArgsConstructor
 @Slf4j
 public class PlanRescheduleService {
-    public static final String PREMIUM_FEATURE = "AI_PLAN_RESCHEDULE";
     private static final ZoneId USER_ZONE = ZoneId.of("Asia/Ho_Chi_Minh");
-    private static final int FREE_PREVIEW_DAYS = 7;
-    private static final int FREE_DAILY_PREVIEWS = 1;
-    private static final int FREE_CHANGES = 1;
-    private static final int PREMIUM_CHANGES = 30;
+    private static final int MAX_CHANGES = 30;
     private static final List<String> UPCOMING_STATES = List.of("UPCOMING", "PLANNED");
     private static final Set<String> SCOPES = Set.of("SINGLE_SLOT", "DAY", "REMAINING_DAYS", "NEW_VERSION");
     private static final Set<String> ACTIONS = Set.of("MOVE", "REPLACE", "CANCEL");
@@ -66,7 +60,6 @@ public class PlanRescheduleService {
     private final RoadmapPlanSlotRepository slotRepository;
     private final ActivitySessionRepository activityRepository;
     private final UserProfileRepository profileRepository;
-    private final FeatureAccessService featureAccessService;
     private final RoadmapLifecycleService lifecycleService;
     private final GeminiClient geminiClient;
     private final ObjectMapper objectMapper;
@@ -80,16 +73,15 @@ public class PlanRescheduleService {
                 .orElseThrow(() -> new EntityNotFoundException("Không tìm thấy lộ trình của tài khoản này."));
         if (!"ACTIVE".equals(roadmap.getStatus())) throw new IllegalArgumentException("Chỉ có thể điều chỉnh lộ trình đang hoạt động.");
         validateRoadmap(roadmap);
-        boolean premium = featureAccessService.hasFeature(userId, PREMIUM_FEATURE);
-        validateRequest(userId, request, roadmap, premium, true);
+        validateRequest(userId, request, roadmap);
         if (!geminiClient.isConfigured()) throw new IllegalStateException("AI đề xuất điều chỉnh lịch chưa được cấu hình.");
 
         List<RoadmapPlanSlot> eligible = eligibleSlots(roadmap, request);
         if (eligible.isEmpty()) throw new IllegalArgumentException("Không có slot UPCOMING phù hợp trong phạm vi đã chọn.");
         List<RoadmapPlanSlot> allUpcoming = allUpcoming(roadmap);
         JsonNode snapshot = snapshot(userId, roadmap, profile, request, eligible);
-        JsonNode ai = generate(snapshot, eligible, premium);
-        List<DailyScheduleChange> changes = parseChanges(ai.path("scheduleChanges"), roadmap, request, eligible, allUpcoming, premium);
+        JsonNode ai = generate(snapshot, eligible);
+        List<DailyScheduleChange> changes = parseChanges(ai.path("scheduleChanges"), roadmap, request, eligible, allUpcoming);
         if (changes.isEmpty()) throw new IllegalArgumentException("AI chưa tạo được thay đổi lịch hợp lệ; lịch hiện tại chưa đổi.");
         String summary = requiredText(ai, "summary", 900);
         List<String> differences = textList(ai.path("differences"), 12, 300);
@@ -118,20 +110,19 @@ public class PlanRescheduleService {
         preview.setProposalDifferences(write(differences));
         preview.setSafetyNotes(write(List.of("Chỉ áp dụng sau khi bạn xác nhận.", "Các hoạt động không đổi được giữ nguyên.")));
         preview.setExpiresAt(Instant.now().plus(Duration.ofMinutes(30)));
-        return toResponse(previewRepository.save(preview), premium);
+        return toResponse(previewRepository.save(preview));
     }
 
     @Transactional
     public PlanReschedulePreviewResponse confirm(Long userId, String previewId) {
         PlanReschedulePreview preview = previewRepository.findForUpdate(previewId, userId)
                 .orElseThrow(() -> new EntityNotFoundException("Không tìm thấy bản xem trước của tài khoản này."));
-        boolean premium = featureAccessService.hasFeature(userId, PREMIUM_FEATURE);
-        if ("ACCEPTED".equals(preview.getStatus())) return toResponse(preview, premium);
+        if ("ACCEPTED".equals(preview.getStatus())) return toResponse(preview);
         if (!"PENDING".equals(preview.getStatus())) throw new IllegalArgumentException("Bản xem trước đã được xử lý.");
         if (!preview.getExpiresAt().isAfter(Instant.now())) {
             preview.setStatus("EXPIRED");
             preview.setDecidedAt(Instant.now());
-            return toResponse(previewRepository.save(preview), premium);
+            return toResponse(previewRepository.save(preview));
         }
         UserProfile profile = profileRepository.findByUserIdForUpdate(userId)
                 .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy hồ sơ."));
@@ -142,41 +133,38 @@ public class PlanRescheduleService {
             throw new IllegalArgumentException("Lộ trình đã đổi phiên bản. Hãy tạo lại bản xem trước.");
         }
         PlanRescheduleRequest originalRequest = readRequest(preview.getRequestJson());
-        validateRequest(userId, originalRequest, active, premium, false);
-        if (!premium) consumeFreeAcceptedQuota(userId);
+        validateRequest(userId, originalRequest, active);
         List<RoadmapPlanSlot> eligible = eligibleSlots(active, originalRequest);
         List<RoadmapPlanSlot> allUpcoming = allUpcoming(active);
         List<DailyScheduleChange> changes = readChanges(preview.getProposalJson());
-        changes = parseChanges(objectMapper.valueToTree(changes), active, originalRequest, eligible, allUpcoming, premium);
+        changes = parseChanges(objectMapper.valueToTree(changes), active, originalRequest, eligible, allUpcoming);
         var version = lifecycleService.applyRescheduleAdjustment(active.getId(),
                 new DailyReviewChanges(active.getId(), active.getVersionNumber(), changes));
         preview.setStatus("ACCEPTED");
         preview.setAppliedRoadmapId(version.id());
         preview.setDecidedAt(Instant.now());
-        return toResponse(previewRepository.save(preview), premium);
+        return toResponse(previewRepository.save(preview));
     }
 
     @Transactional
     public PlanReschedulePreviewResponse reject(Long userId, String previewId) {
         PlanReschedulePreview preview = previewRepository.findForUpdate(previewId, userId)
                 .orElseThrow(() -> new EntityNotFoundException("Không tìm thấy bản xem trước của tài khoản này."));
-        if ("REJECTED".equals(preview.getStatus())) return toResponse(preview, featureAccessService.hasFeature(userId, PREMIUM_FEATURE));
+        if ("REJECTED".equals(preview.getStatus())) return toResponse(preview);
         if (!"PENDING".equals(preview.getStatus())) throw new IllegalArgumentException("Bản xem trước đã được xử lý.");
         preview.setStatus("REJECTED");
         preview.setDecidedAt(Instant.now());
-        return toResponse(previewRepository.save(preview), featureAccessService.hasFeature(userId, PREMIUM_FEATURE));
+        return toResponse(previewRepository.save(preview));
     }
 
     @Transactional(readOnly = true)
     public List<PlanReschedulePreviewResponse> history(Long userId, Long roadmapId) {
-        boolean premium = featureAccessService.hasFeature(userId, PREMIUM_FEATURE);
         return previewRepository.findTop30ByUserIdOrderByCreatedAtDesc(userId).stream()
                 .filter(item -> roadmapId == null || item.getRoadmapId().equals(roadmapId))
-                .map(item -> toResponse(item, premium)).toList();
+                .map(this::toResponse).toList();
     }
 
-    private void validateRequest(Long userId, PlanRescheduleRequest request, RoadmapRecord roadmap,
-                                 boolean premium, boolean consumePreviewQuota) {
+    private void validateRequest(Long userId, PlanRescheduleRequest request, RoadmapRecord roadmap) {
         if (request.scope() == null || !SCOPES.contains(request.scope())) throw new IllegalArgumentException("Phạm vi thay đổi không hợp lệ.");
         if (request.targetDate() == null || roadmap.getStartDate() == null || roadmap.getDurationWeeks() == null) throw new IllegalArgumentException("Ngày hoặc thời lượng lộ trình không hợp lệ.");
         long offset = ChronoUnit.DAYS.between(roadmap.getStartDate(), request.targetDate());
@@ -185,11 +173,6 @@ public class PlanRescheduleService {
         if ("SINGLE_SLOT".equals(request.scope()) && request.targetSlotId() == null) throw new IllegalArgumentException("Chọn một khung giờ cụ thể trước khi đổi lịch.");
         if (!"SINGLE_SLOT".equals(request.scope()) && request.targetSlotId() != null) throw new IllegalArgumentException("Chỉ phạm vi một khung giờ mới nhận slotId.");
         validateNaturalFields(request);
-        if (!premium) {
-            if ("NEW_VERSION".equals(request.scope())) throw new AccessDeniedException("Tạo phiên bản lộ trình theo yêu cầu là quyền Premium.");
-            validateFreeHorizon(roadmap, request.targetDate());
-            if (consumePreviewQuota) consumeFreePreviewQuota(userId);
-        }
     }
 
     private void validateNaturalFields(PlanRescheduleRequest request) {
@@ -215,27 +198,6 @@ public class PlanRescheduleService {
 
     private void validateRoadmap(RoadmapRecord roadmap) {
         if (roadmap.getStartDate() == null || roadmap.getDurationWeeks() == null || roadmap.getDurationWeeks() < 1) throw new IllegalStateException("Lộ trình chưa có khoảng thời gian hợp lệ.");
-    }
-
-    private void validateFreeHorizon(RoadmapRecord roadmap, LocalDate targetDate) {
-        LocalDate today = LocalDate.now(USER_ZONE);
-        if (targetDate.isBefore(today) || targetDate.isAfter(today.plusDays(FREE_PREVIEW_DAYS - 1))) throw new AccessDeniedException("Gói miễn phí chỉ được xem trước lịch trong 7 ngày tính từ hôm nay.");
-        LocalDate last = roadmap.getStartDate().plusDays(roadmap.getDurationWeeks() * 7L - 1);
-        if (targetDate.isAfter(last)) throw new IllegalArgumentException("Ngày yêu cầu nằm ngoài lộ trình hiện tại.");
-    }
-
-    private void consumeFreePreviewQuota(Long userId) {
-        LocalDate today = LocalDate.now(USER_ZONE);
-        long count = previewRepository.countByUserIdAndCreatedAtGreaterThanEqualAndCreatedAtLessThan(userId,
-                today.atStartOfDay(USER_ZONE).toInstant(), today.plusDays(1).atStartOfDay(USER_ZONE).toInstant());
-        if (count >= FREE_DAILY_PREVIEWS) throw new AccessDeniedException("Gói miễn phí đã dùng một bản xem trước AI trong hôm nay.");
-    }
-
-    private void consumeFreeAcceptedQuota(Long userId) {
-        LocalDate today = LocalDate.now(USER_ZONE);
-        long count = previewRepository.countByUserIdAndStatusAndDecidedAtGreaterThanEqualAndDecidedAtLessThan(userId, "ACCEPTED",
-                today.atStartOfDay(USER_ZONE).toInstant(), today.plusDays(1).atStartOfDay(USER_ZONE).toInstant());
-        if (count >= FREE_DAILY_PREVIEWS) throw new AccessDeniedException("Gói miễn phí đã dùng giới hạn một lần cập nhật lịch hôm nay.");
     }
 
     private List<RoadmapPlanSlot> eligibleSlots(RoadmapRecord roadmap, PlanRescheduleRequest request) {
@@ -297,15 +259,15 @@ public class PlanRescheduleService {
                 .filter(item -> item.getStartedAt() != null && !item.getStartedAt().isBefore(from) && item.getStartedAt().isBefore(to)).toList();
     }
 
-    private JsonNode generate(JsonNode snapshot, List<RoadmapPlanSlot> eligible, boolean premium) {
-        try { return objectMapper.readTree(geminiClient.generateJson(prompt(snapshot, premium), schema(eligible))); }
+    private JsonNode generate(JsonNode snapshot, List<RoadmapPlanSlot> eligible) {
+        try { return objectMapper.readTree(geminiClient.generateJson(prompt(snapshot), schema(eligible))); }
         catch (Exception exception) {
             log.warn("Plan reschedule AI preview failed ({})", exception.getClass().getSimpleName());
             throw new IllegalStateException("AI chưa tạo được bản xem trước hợp lệ. Lịch hiện tại chưa thay đổi.");
         }
     }
 
-    private String prompt(JsonNode snapshot, boolean premium) {
+    private String prompt(JsonNode snapshot) {
         return """
                 Bạn là trợ lý AI điều chỉnh kế hoạch vận động. Trả JSON theo schema, bằng tiếng Việt. Bạn không có quyền ghi database.
                 Đọc lịch hiện tại và lịch sử cần thiết; giữ nguyên mọi hoạt động không yêu cầu thay đổi. Chỉ sửa slotId trong eligibleUpcomingSlots; không tạo slot mới và không đổi slot đã bắt đầu/kết thúc.
@@ -314,7 +276,7 @@ public class PlanRescheduleService {
                 Bản kết quả chỉ là preview cần người dùng xác nhận. Giới hạn thay đổi tối đa: %d slot.
                 Input:
                 %s
-                """.formatted(premium ? PREMIUM_CHANGES : FREE_CHANGES, AiPromptSanitizer.sanitize(snapshot.toString(), 14000));
+                """.formatted(MAX_CHANGES, AiPromptSanitizer.sanitize(snapshot.toString(), 14000));
     }
 
     private JsonNode schema(List<RoadmapPlanSlot> eligible) {
@@ -337,10 +299,9 @@ public class PlanRescheduleService {
     }
 
     private List<DailyScheduleChange> parseChanges(JsonNode node, RoadmapRecord roadmap, PlanRescheduleRequest request,
-                                                   List<RoadmapPlanSlot> eligible, List<RoadmapPlanSlot> allUpcoming, boolean premium) {
+                                                   List<RoadmapPlanSlot> eligible, List<RoadmapPlanSlot> allUpcoming) {
         if (!node.isArray()) throw new IllegalArgumentException("AI response thiếu lịch có cấu trúc.");
-        int max = premium ? PREMIUM_CHANGES : FREE_CHANGES;
-        if (node.isEmpty() || node.size() > max) throw new IllegalArgumentException("Số thay đổi vượt giới hạn hoặc AI chưa đề xuất được lịch.");
+        if (node.isEmpty() || node.size() > MAX_CHANGES) throw new IllegalArgumentException("Số thay đổi vượt giới hạn hoặc AI chưa đề xuất được lịch.");
         Map<Long, RoadmapPlanSlot> allowed = new HashMap<>(); eligible.forEach(slot -> allowed.put(slot.getId(), slot));
         Set<Long> seen = new HashSet<>();
         int target = Math.toIntExact(ChronoUnit.DAYS.between(roadmap.getStartDate(), request.targetDate()));
@@ -356,11 +317,6 @@ public class PlanRescheduleService {
             RoadmapPlanSlot original = allowed.get(id);
             if (original == null || !seen.add(id)) throw new IllegalArgumentException("AI tham chiếu slot ngoài phạm vi preview.");
             if (!ACTIONS.contains(action) || day < target || day >= roadmap.getDurationWeeks() * 7) throw new IllegalArgumentException("AI đề xuất ngày hoặc hành động ngoài phạm vi.");
-            if (!premium) {
-                LocalDate candidateDate = roadmap.getStartDate().plusDays(day);
-                LocalDate today = LocalDate.now(USER_ZONE);
-                if (candidateDate.isBefore(today) || candidateDate.isAfter(today.plusDays(FREE_PREVIEW_DAYS - 1))) throw new AccessDeniedException("Gói miễn phí chỉ thay đổi slot trong 7 ngày tới.");
-            }
             if ("SINGLE_SLOT".equals(request.scope()) && node.size() != 1) throw new IllegalArgumentException("Scope một slot chỉ cho phép thay đổi một khung.");
             if ("SINGLE_SLOT".equals(request.scope()) && day != target) throw new IllegalArgumentException("Scope một khung giờ chỉ thay đổi trong ngày mục tiêu.");
             if ("DAY".equals(request.scope()) && day != target) throw new IllegalArgumentException("Đề xuất vượt ngoài ngày được chọn.");
@@ -418,8 +374,8 @@ public class PlanRescheduleService {
     }
 
     private void arrayStrings(ObjectNode node, String name) { node.putObject(name).put("type", "ARRAY").putObject("items").put("type", "STRING"); }
-    private PlanReschedulePreviewResponse toResponse(PlanReschedulePreview preview, boolean premium) {
-        return new PlanReschedulePreviewResponse(preview.getPreviewId(), preview.getRoadmapId(), preview.getScope(), preview.getTargetDate(), premium,
+    private PlanReschedulePreviewResponse toResponse(PlanReschedulePreview preview) {
+        return new PlanReschedulePreviewResponse(preview.getPreviewId(), preview.getRoadmapId(), preview.getScope(), preview.getTargetDate(),
                 preview.getStatus(), preview.getProposalSummary(), readList(preview.getProposalDifferences()), readChanges(preview.getProposalJson()),
                 readList(preview.getSafetyNotes()), preview.getExpiresAt());
     }

@@ -6,6 +6,7 @@ import { renderScreen } from '@/test-utils/render';
 
 jest.mock('expo-router', () => ({ useLocalSearchParams: () => ({ id: '4', date: '2026-12-17' }), router: { push: jest.fn(), back: jest.fn() } }));
 jest.mock('@/api/services/coach.service', () => ({ coachService: { roadmapDays: jest.fn() } }));
+jest.mock('@/api/services/doctor-request.service', () => ({ doctorRequestService: { mine: jest.fn().mockResolvedValue([]) } }));
 
 const mocked = coachService as jest.Mocked<typeof coachService>;
 const session = {

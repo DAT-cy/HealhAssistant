@@ -25,7 +25,7 @@ public class KnowledgeReferenceService {
     public KnowledgeReferencePreview preview(Long documentId, String diseaseCode) {
         if (documentId != null) {
             KnowledgeDocument document = documentRepository.findByIdAndDeletedAtIsNull(documentId)
-                    .filter(d -> "APPROVED".equals(d.getStatus()))
+                    .filter(d -> "APPROVED".equals(d.getStatus()) && d.isActive())
                     .orElseThrow(() -> new IllegalArgumentException("Tài liệu không còn khả dụng."));
             return build("INTERNAL_DOCUMENT", document.getTitle(), document.getSourceOrganization(),
                     document.getSourceUrl(), document.getDescription(), document.getExtractedText());

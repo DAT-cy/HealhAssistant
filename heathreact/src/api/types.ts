@@ -34,7 +34,7 @@ export interface PostureImageAssessmentResponse {
 export type WorkoutPhase = 'UP' | 'DOWN' | 'TRANSITION' | 'UNAVAILABLE';
 export interface WorkoutFeedback { exercise: string; repetitionCount: number; phase: WorkoutPhase; jointAngle: number; corrections: string[]; confident: boolean }
 /** Nguồn tham khảo của phương án lộ trình (backend: RoadmapReference). */
-export interface RoadmapReference { kind: 'INTERNAL_DOCUMENT' | 'DISEASE_CATALOG' | 'EXTERNAL'; title: string; organization?: string | null; url?: string | null; documentId?: number | null; diseaseCode?: string | null }
+export interface RoadmapReference { kind: 'INTERNAL_DOCUMENT' | 'DISEASE_CATALOG' | 'EXTERNAL'; title: string; organization?: string | null; url?: string | null; documentId?: number | null; diseaseCode?: string | null; snippet?: string | null }
 /** Nội dung xem trước của một nguồn tham khảo nội bộ. */
 export interface KnowledgeReferencePreview { kind: string; title: string; organization: string | null; url: string | null; description: string | null; content: string; truncated: boolean }
 export interface GeminiRoadmapResponse { title: string; overview: string; weeklyPlan: string[]; safetyNotes: string[]; source: string; references?: RoadmapReference[] | null; goalAligned?: boolean | null }
@@ -59,4 +59,21 @@ export interface NotificationSocketEvent {
   event: 'notification';
   notification: Notification;
   unreadCount: number;
+}
+
+/** Một tin nhắn trong hội thoại bổ sung thông tin của yêu cầu bác sĩ. */
+export interface ReviewMessage {
+  id: number;
+  requestId: number;
+  senderRole: 'DOCTOR' | 'USER';
+  senderUserId: number | null;
+  content: string;
+  createdAt: string;
+}
+
+/** Gói tin hội thoại đẩy qua cùng WebSocket (chỉ thuộc đúng một yêu cầu). */
+export interface ReviewMessageSocketEvent {
+  event: 'review_message';
+  requestId: number;
+  message: ReviewMessage;
 }

@@ -10,7 +10,7 @@ import { colors, radius, shadows, typography } from '@/theme/tokens';
  * Key cua 5 tab chinh theo spec SKILL.md:
  * Home · Nutrition · AI Coach · Plans · Profile
  */
-export type AppTabKey = 'Dashboard' | 'Nutrition' | 'Beauty' | 'Coach' | 'Roadmap' | 'Profile';
+export type AppTabKey = 'Dashboard' | 'Nutrition' | 'Coach' | 'Roadmap' | 'Profile';
 
 interface TabDef {
   key: AppTabKey;
@@ -24,7 +24,6 @@ interface TabDef {
 const TABS: TabDef[] = [
   { key: 'Dashboard', label: 'Trang chủ', iconActive: 'home', iconInactive: 'home-outline' },
   { key: 'Nutrition', label: 'Dinh dưỡng', iconActive: 'restaurant', iconInactive: 'restaurant-outline' },
-  { key: 'Beauty', label: 'Sắc đẹp', iconActive: 'flower', iconInactive: 'flower-outline' },
   { key: 'Coach', label: 'AI Coach', iconActive: 'sparkles', iconInactive: 'sparkles-outline', accent: true },
   { key: 'Roadmap', label: 'Lộ trình', iconActive: 'map', iconInactive: 'map-outline' },
   { key: 'Profile', label: 'Hồ sơ', iconActive: 'person-circle', iconInactive: 'person-circle-outline' },

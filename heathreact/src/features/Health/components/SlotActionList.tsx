@@ -319,7 +319,7 @@ export default function SlotActionList({ roadmapId, active, slots, onChanged, ac
 
         {/* Kết quả theo dõi chỉ hiện khi buổi đã bắt đầu/xong, tránh lặp gợi ý khi chưa tập. */}
         {isTracked(slot) && (slot.status !== 'UPCOMING' || isVerified(slot)) ? <View style={{ marginTop: 8 }}>
-          <SlotActivitySummary roadmapId={roadmapId} slotId={slot.id} />
+          <SlotActivitySummary roadmapId={roadmapId} slotId={slot.id} targetJson={slot.targetJson} />
         </View> : null}
 
         {/* Chạy bộ/đi bộ: mở trang riêng để mở app chạy bộ, chọn ảnh kết quả và gửi AI xác nhận.

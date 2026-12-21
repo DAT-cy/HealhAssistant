@@ -180,7 +180,7 @@ export default function RunningEvidencePage() {
 
       {slot.status !== 'UPCOMING' ? <Card>
         <Text style={styles.sectionTitle}>Kết quả đã ghi nhận</Text>
-        <SlotActivitySummary roadmapId={roadmapId} slotId={slot.id} />
+        <SlotActivitySummary roadmapId={roadmapId} slotId={slot.id} targetJson={slot.targetJson} />
       </Card> : null}
     </> : null}
   </Screen>;

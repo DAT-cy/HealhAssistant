@@ -1,7 +1,6 @@
 package health_assistant.module.workout.service;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import health_assistant.module.access.service.FeatureAccessService;
 import health_assistant.module.ai.service.GeminiClient;
 import health_assistant.module.coach.entity.RoadmapPlanSlot;
 import health_assistant.module.coach.entity.RoadmapRecord;
@@ -41,7 +40,7 @@ class GymWorkoutSessionFlowTest {
     private final RoadmapPlanSlotRepository slots = mock(RoadmapPlanSlotRepository.class);
     private final UserProfileRepository profiles = mock(UserProfileRepository.class);
     private final GymWorkoutService service = new GymWorkoutService(exercises, sessions, roadmaps, slots, profiles,
-            mock(CloudinaryUploadService.class), mock(FeatureAccessService.class), mock(GeminiClient.class), new ObjectMapper());
+            mock(CloudinaryUploadService.class), mock(GeminiClient.class), new ObjectMapper());
 
     private static final long USER = 12L;
     private static final long ROADMAP = 3L;

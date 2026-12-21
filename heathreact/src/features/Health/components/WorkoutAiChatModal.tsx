@@ -1,13 +1,14 @@
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import React, { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
+import { ActivityIndicator, Platform, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
 import { useMutation } from '@tanstack/react-query';
 import { Pressable } from '@/components/ui/Pressable';
 import AppModal from '@/components/ui/AppModal';
 import { ApiError } from '@/api/client';
 import { chatService } from '@/api/services/chat.service';
 import { colors, gradients, radius, shadows, spacing, typography } from '@/theme/tokens';
+import { useKeyboardHeight } from '@/hooks/useKeyboardHeight';
 
 interface Message {
   id: string;
@@ -56,8 +57,13 @@ export default function WorkoutAiChatModal({ visible, onClose, context, title = 
   threadKeyRef.current = threadKey;
   const scrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
   const { width: windowWidth, height: windowHeight } = useWindowDimensions();
+  // Bàn phím mở: khối chat đặt absolute không được KeyboardAvoidingView đẩy, nên tự dời lên theo chiều cao bàn phím.
+  // Chỉ iOS cần: Android đã đặt softwareKeyboardLayoutMode "resize" nên cửa sổ tự co, cộng thêm sẽ bị trừ hai lần.
+  const keyboardHeight = useKeyboardHeight();
+  const keyboardOffset = Platform.OS === 'ios' ? keyboardHeight : 0;
   const chatWidth = Math.min(400, windowWidth - 28);
-  const chatHeight = Math.min(560, windowHeight - 150);
+  // Khi bàn phím mở, khung chat thu lại để không cao hơn vùng còn hiển thị.
+  const chatHeight = Math.max(220, Math.min(560, windowHeight - 150 - keyboardOffset));
 
   useEffect(() => {
     if (!visible) return;
@@ -102,8 +108,8 @@ export default function WorkoutAiChatModal({ visible, onClose, context, title = 
   return (
     <AppModal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
       <Pressable style={styles.overlay} onPress={undefined} accessibilityLabel="Trợ lý tập luyện AI">
-        <View style={[styles.bubbleWrap, { width: chatWidth, height: chatHeight }]}>
-          <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.sheet}>
+        <View style={[styles.bubbleWrap, { width: chatWidth, height: chatHeight, bottom: 14 + keyboardOffset }]}>
+          <View style={styles.sheet}>
             <View style={styles.header}>
               <LinearGradient colors={gradients.aiStrong} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.avatar}>
                 <Ionicons name="sparkles" size={17} color={colors.textInverse} />
@@ -179,7 +185,7 @@ export default function WorkoutAiChatModal({ visible, onClose, context, title = 
               </Pressable>
             </View>
             <Text style={styles.footnote}>AI không tự đổi lịch đã duyệt; nếu cần đổi lịch, bạn xem bản xem trước rồi xác nhận. AI không thay thế bác sĩ.</Text>
-          </KeyboardAvoidingView>
+          </View>
         </View>
       </Pressable>
     </AppModal>

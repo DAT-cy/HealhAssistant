@@ -1,16 +1,14 @@
 import { Ionicons } from '@expo/vector-icons';
 import * as DocumentPicker from 'expo-document-picker';
-import { useFocusEffect } from 'expo-router';
-import React, { useCallback, useRef, useState } from 'react';
+import { useFocusEffect, useLocalSearchParams } from 'expo-router';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
   RefreshControl,
   ScrollView,
   StyleSheet,
-  StatusBar,
   Text,
-  TextInput,
   View,
 } from 'react-native';
 import { Pressable } from '@/components/ui/Pressable';
@@ -19,9 +17,21 @@ import { useQuery } from '@tanstack/react-query';
 import { Controller, useForm, useWatch } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
-import { palette } from '@/theme/tokens';
 import AppModal from '@/components/ui/AppModal';
-import { AdminNavBar } from '@/components/ui/AdminNavBar';
+import {
+  AdminHeader,
+  AdminPageHeading,
+  EmptyState,
+  FilterChip,
+  FormField,
+  FormInput,
+  Notice,
+  PrimaryAction,
+  SearchField,
+  SectionCard,
+  StatRow,
+  StatusPill,
+} from '@/components/ui/AdminUI';
 import { navigationService } from '@/routes';
 import { useUserStore } from '@/stores/user';
 import {
@@ -33,14 +43,17 @@ import {
 } from '@/api/services/knowledge-admin.service';
 import { adminDiseaseService } from '@/api/services/admin.service';
 import { doctorService } from '@/api/services/doctor.service';
+import { ALL_SPORTS_CODE, ALL_SPORTS_LABEL, sportService, type SportItem } from '@/api/services/sport.service';
+import { colors, radius, spacing, typography } from '@/theme/tokens';
 
-const PRIMARY = palette.primary;
+const PRIMARY = colors.primary;
 const EMPTY_CATEGORIES: KnowledgeCategory[] = [];
 const EMPTY_MODULES: KnowledgeModuleInfo[] = [];
 const STATUSES = [
   { value: 'ALL', label: 'Tất cả' },
   { value: 'REVIEW', label: 'Chờ duyệt' },
   { value: 'APPROVED', label: 'Đã duyệt' },
+  { value: 'INACTIVE', label: 'Ngừng dùng' },
   { value: 'REJECTED', label: 'Từ chối' },
 ];
 const TYPES = [
@@ -97,9 +110,16 @@ export default function KnowledgeBasePage() {
   const [query, setQuery] = useState('');
   const [searchDraft, setSearchDraft] = useState('');
   const [categoryCode, setCategoryCode] = useState('');
+  // Tài liệu đang xem lọc theo bệnh khi mở từ màn Bệnh lý (tham số diseaseCode), và người dùng có thể đổi.
+  const routeParams = useLocalSearchParams<{ diseaseCode?: string }>();
+  const diseaseFilter = routeParams.diseaseCode || '';
+  const [selectedDisease, setSelectedDisease] = useState(diseaseFilter);
+  const [diseaseSearch, setDiseaseSearch] = useState('');
+  useEffect(() => { setSelectedDisease(diseaseFilter); }, [diseaseFilter]);
   const { data: documentData, error: documentError, isLoading: documentsLoading, refetch: refetchDocuments } = useQuery({
-    queryKey: ['admin', 'knowledge', 'documents', status, query, activeModule],
-    queryFn: () => knowledgeAdminService.list(status, query, activeModule || undefined),
+    // Khi lọc theo bệnh, không giới hạn module để thấy cả tài liệu dinh dưỡng và tập luyện của bệnh.
+    queryKey: ['admin', 'knowledge', 'documents', status, query, activeModule, selectedDisease],
+    queryFn: () => knowledgeAdminService.list(status, query, selectedDisease ? undefined : (activeModule || undefined)),
     enabled: allowed,
   });
   const { data: diseaseData } = useQuery({
@@ -108,8 +128,13 @@ export default function KnowledgeBasePage() {
     enabled: allowed,
   });
   const diseases = (diseaseData ?? []).filter((disease) => disease.active);
+  const { data: sportData } = useQuery({ queryKey: ['sports'], queryFn: sportService.list, enabled: allowed });
+  const sports: SportItem[] = (sportData ?? []).filter((sport) => sport.active);
   const [diseaseCode, setDiseaseCode] = useState('');
+  // Mặc định "Tất cả bộ môn": tài liệu dùng được cho mọi môn (ALL).
+  const [sportCode, setSportCode] = useState(ALL_SPORTS_CODE);
   const [linking, setLinking] = useState(false);
+  const [linkingSport, setLinkingSport] = useState(false);
   const categories = categoryData ?? EMPTY_CATEGORIES;
   const documents = documentData ?? [];
   const queryError = categoryError ?? statsError ?? documentError;
@@ -117,7 +142,21 @@ export default function KnowledgeBasePage() {
   const moduleCategories = categories.filter((category) => !activeModule || !category.module || category.module === activeModule);
   const activeCategoryCode = categoryCode && moduleCategories.some((category) => category.code === categoryCode)
     ? categoryCode
-    : moduleCategories[0]?.code || '';
+    : '';
+  // Lọc danh sách tài liệu theo danh mục đang chọn (rỗng = tất cả danh mục của module).
+  // Khi mở từ màn Bệnh lý, chỉ hiện tài liệu đã gắn đúng diseaseCode đó.
+  // Ô tìm kiếm cũng khớp tên bệnh (ví dụ gõ "huyết áp") để tìm được tài liệu đã gắn bệnh.
+  const normalizedQuery = normalizeText(query);
+  const visibleDocuments = documents
+    .filter((document) => !activeCategoryCode || document.categoryCode === activeCategoryCode)
+    .filter((document) => !selectedDisease || document.diseaseCode === selectedDisease)
+    .filter((document) => !normalizedQuery
+      || normalizeText(`${document.title} ${document.originalFilename} ${document.diseaseName ?? ''} ${document.sportName ?? ''} ${document.categoryName ?? ''}`).includes(normalizedQuery));
+  const filteredDiseaseName = diseases.find((disease) => disease.code === selectedDisease)?.name || selectedDisease;
+  const diseaseKeyword = normalizeText(diseaseSearch);
+  const filteredDiseases = diseases.filter((disease) => !diseaseKeyword || normalizeText(`${disease.name} ${disease.code}`).includes(diseaseKeyword));
+  // Khi nhập tài liệu, mặc định dùng danh mục đầu tiên của module nếu chưa chọn.
+  const uploadCategoryCode = activeCategoryCode || moduleCategories[0]?.code || '';
   const [file, setFile] = useState<NonNullable<Awaited<ReturnType<typeof DocumentPicker.getDocumentAsync>>['assets']>[number] | null>(null);
   const { control, handleSubmit, reset, setValue, getValues, formState: { errors } } = useForm<UploadForm>({
     resolver: zodResolver(uploadSchema),
@@ -179,16 +218,17 @@ export default function KnowledgeBasePage() {
   };
 
   const submitUpload = async (form: UploadForm) => {
-    if (!file || !activeCategoryCode || !rightsConfirmed) {
-      Alert.alert('Thiếu xác nhận', !file ? 'Chọn tệp trước khi tải lên.' : !activeCategoryCode ? 'Chọn danh mục tài liệu.' : 'Xác nhận quyền sử dụng tài liệu trước khi tải lên.');
+    if (!file || !uploadCategoryCode || !rightsConfirmed) {
+      Alert.alert('Thiếu xác nhận', !file ? 'Chọn tệp trước khi tải lên.' : !uploadCategoryCode ? 'Chọn danh mục tài liệu.' : 'Xác nhận quyền sử dụng tài liệu trước khi tải lên.');
       return;
     }
     setBusy(true);
     try {
-      await knowledgeAdminService.upload({ file, ...form, title: form.title.trim(), categoryCode: activeCategoryCode, diseaseCode, module: activeModule || undefined });
+      await knowledgeAdminService.upload({ file, ...form, title: form.title.trim(), categoryCode: uploadCategoryCode, diseaseCode, sportCode, module: activeModule || undefined });
       setUploadOpen(false);
       setFile(null);
       setDiseaseCode('');
+      setSportCode(ALL_SPORTS_CODE);
       setRightsConfirmed(false);
       reset(emptyForm);
       await load();
@@ -212,6 +252,20 @@ export default function KnowledgeBasePage() {
       Alert.alert('Không gắn được bệnh lý', e instanceof Error ? e.message : 'Thử lại sau.');
     } finally {
       setLinking(false);
+    }
+  };
+
+  const linkSport = async (code: string | null) => {
+    if (!selected || linkingSport) return;
+    setLinkingSport(true);
+    try {
+      const updated = await knowledgeAdminService.assignSport(selected.id, code);
+      setSelected(updated);
+      await refetchDocuments();
+    } catch (e) {
+      Alert.alert('Không gắn được bộ môn', e instanceof Error ? e.message : 'Thử lại sau.');
+    } finally {
+      setLinkingSport(false);
     }
   };
 
@@ -261,141 +315,343 @@ export default function KnowledgeBasePage() {
     ],
   );
 
+  const toggleActive = async (document: KnowledgeDocument) => {
+    setBusy(true);
+    try {
+      const updated = await knowledgeAdminService.setActive(document.id, !document.active);
+      if (selected?.id === updated.id) setSelected(updated);
+      await load();
+    } catch (e) {
+      Alert.alert('Không cập nhật được', e instanceof Error ? e.message : 'Thử lại sau.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const deletePermanently = (document: KnowledgeDocument) => Alert.alert(
+    'Xóa vĩnh viễn?',
+    `Tài liệu “${document.title}”, các đoạn trích và file gốc sẽ bị xóa và không thể khôi phục.`,
+    [
+      { text: 'Hủy', style: 'cancel' },
+      { text: 'Xóa vĩnh viễn', style: 'destructive', onPress: async () => {
+        setBusy(true);
+        try { await knowledgeAdminService.deletePermanently(document.id); setSelected(null); await load(); }
+        catch (e) { Alert.alert('Không xóa được', e instanceof Error ? e.message : 'Thử lại sau.'); }
+        finally { setBusy(false); }
+      } },
+    ],
+  );
+
+  const toggleCategory = async (category: KnowledgeCategory) => {
+    try {
+      await knowledgeAdminService.setCategoryActive(category.id, !category.active);
+      await load();
+    } catch (e) {
+      Alert.alert('Không cập nhật được danh mục', e instanceof Error ? e.message : 'Thử lại sau.');
+    }
+  };
+
+  const openUpload = () => {
+    setFile(null);
+    setRightsConfirmed(false);
+    setSportCode(ALL_SPORTS_CODE);
+    reset(emptyForm);
+    setUploadOpen(true);
+  };
+
   if (!allowed) {
-    return <SafeAreaView style={styles.screen}><View style={styles.denied}>
-      <Ionicons name="lock-closed-outline" size={30} color="#8B8189" />
-      <Text style={styles.title}>Chỉ dành cho quản trị viên và bác sĩ</Text>
-      <Pressable onPress={() => navigationService.goBack()}><Text style={styles.link}>Quay lại</Text></Pressable>
-    </View></SafeAreaView>;
+    return (
+      <SafeAreaView style={styles.screen}>
+        <View style={styles.denied}>
+          <View style={styles.deniedIcon}><Ionicons name="lock-closed-outline" size={26} color={colors.textSecondary} /></View>
+          <Text style={styles.deniedTitle}>Chỉ dành cho quản trị viên và bác sĩ</Text>
+          <Pressable onPress={() => navigationService.goBack()} hitSlop={8}>
+            <Text style={styles.link}>Quay lại</Text>
+          </Pressable>
+        </View>
+      </SafeAreaView>
+    );
   }
 
   return (
     <View style={styles.screen}>
-      <StatusBar barStyle="dark-content" />
-      <View style={[styles.adminHeader, { paddingTop: insets.top + 8 }]}>
-        <View style={styles.adminBrandIcon}><Ionicons name="library" size={20} color={PRIMARY} /></View>
-        <View style={styles.adminHeaderCopy}>
-          <Text style={styles.adminBrand}>HEALTH ASSISTANT</Text>
-          <Text style={styles.adminIdentity} numberOfLines={1}>{isDoctor ? 'Bác sĩ' : 'Quản trị viên'} · {username || (isDoctor ? 'doctor' : 'admin')}</Text>
-        </View>
-        <Pressable onPress={() => void logout()} style={styles.logoutButton} accessibilityRole="button" accessibilityLabel="Đăng xuất">
-          <Ionicons name="log-out-outline" size={20} color="#6B6169" />
-        </Pressable>
+      <View style={{ paddingTop: insets.top, backgroundColor: colors.surface }}>
+        <AdminHeader
+          icon="library-outline"
+          identity={`${isDoctor ? 'Bác sĩ' : 'Quản trị viên'} · ${username || (isDoctor ? 'doctor' : 'admin')}`}
+          onLogout={() => void logout()}
+        />
       </View>
+
       <ScrollView
-        style={styles.adminScroll}
-        contentContainerStyle={[styles.content, { paddingBottom: Math.max(insets.bottom, 12) + 96 }]}
+        style={styles.scroll}
+        contentContainerStyle={[styles.content, { paddingBottom: Math.max(insets.bottom, 12) + 104 }]}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); void load(); }} tintColor={PRIMARY} />}
         keyboardShouldPersistTaps="handled"
       >
-        <View style={styles.pageHeading}>
-          <View style={styles.headingCopy}>
-            <Text style={styles.eyebrow}>{isDoctor ? 'KHU VỰC BÁC SĨ' : 'KHU VỰC QUẢN TRỊ'}</Text>
-            <Text style={styles.title}>Dữ liệu kiến thức</Text>
-            <Text style={styles.subtitle}>Quản lý tài liệu nhập, nguồn và kiểm duyệt</Text>
+        <AdminPageHeading
+          title="Dữ liệu kiến thức"
+          subtitle="Nhập tài liệu, dẫn nguồn và kiểm duyệt kho RAG."
+          action={(
+            <View style={styles.headingActions}>
+              <Pressable
+                onPress={() => void importWhoGuideline()}
+                disabled={busy}
+                style={[styles.whoButton, busy && styles.dim]}
+                accessibilityRole="button"
+                accessibilityLabel="Nhập hướng dẫn hoạt động thể chất WHO"
+              >
+                <Ionicons name="download-outline" size={17} color={colors.primary} />
+                <Text style={styles.whoText}>WHO</Text>
+              </Pressable>
+              <Pressable
+                onPress={openUpload}
+                style={styles.addButton}
+                accessibilityRole="button"
+                accessibilityLabel="Nhập tài liệu"
+              >
+                <Ionicons name="add" size={20} color={colors.textInverse} />
+                <Text style={styles.addText}>Nhập</Text>
+              </Pressable>
+            </View>
+          )}
+        />
+
+        <StatRow
+          items={[
+            { label: 'Tổng', value: stats?.total ?? 0, tone: 'primary', icon: 'documents-outline' },
+            { label: 'Chờ duyệt', value: stats?.awaitingReview ?? 0, tone: 'warning', icon: 'time-outline' },
+            { label: 'Đã duyệt', value: stats?.approved ?? 0, tone: 'success', icon: 'checkmark-circle-outline' },
+          ]}
+        />
+        <StatRow
+          items={[
+            { label: 'Ngừng dùng', value: stats?.inactive ?? 0, tone: 'muted', icon: 'pause-circle-outline' },
+            { label: 'Từ chối', value: stats?.rejected ?? 0, tone: 'error', icon: 'close-circle-outline' },
+          ]}
+        />
+
+        <View style={styles.block}>
+          <Text style={styles.blockLabel}>Kho tài liệu RAG theo module</Text>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipRow}>
+            {modules.map((module) => (
+              <FilterChip
+                key={module.code}
+                label={`${module.name} · ${module.approvedDocuments}`}
+                active={activeModule === module.code}
+                onPress={() => { setModuleCode(module.code); setCategoryCode(''); }}
+              />
+            ))}
+          </ScrollView>
+          {activeModule ? (
+            <Text style={styles.hint} numberOfLines={2}>
+              {modules.find((module) => module.code === activeModule)?.description || ''}
+            </Text>
+          ) : null}
+        </View>
+
+        <View style={styles.block}>
+          <View style={styles.blockHead}>
+            <Text style={styles.blockLabel}>Lọc theo bệnh lý</Text>
+            <Text style={styles.blockHint}>Chạm để lọc · chạm lại để bỏ</Text>
           </View>
-          <Pressable onPress={() => navigationService.navigate(isDoctor ? 'DoctorDashboard' : 'AdminDashboard')} style={styles.secondaryHeaderButton} accessibilityRole="button" accessibilityLabel="Mở trang tổng quan">
-            <Ionicons name="grid-outline" size={17} color={PRIMARY} />
-          </Pressable>
-          <Pressable onPress={() => void importWhoGuideline()} disabled={busy} style={[styles.whoButton, busy && styles.disabled]} accessibilityRole="button" accessibilityLabel="Nhập hướng dẫn hoạt động thể chất WHO">
-            <Ionicons name="download-outline" size={18} color="#FFFFFF" />
-            <Text style={styles.addText}>WHO</Text>
-          </Pressable>
-        <Pressable onPress={() => { setFile(null); setRightsConfirmed(false); reset(emptyForm); setUploadOpen(true); }} style={styles.addButton} accessibilityLabel="Nhập tài liệu">
-            <Ionicons name="add" size={22} color="#FFFFFF" /><Text style={styles.addText}>Nhập</Text>
-          </Pressable>
+          <SearchField
+            value={diseaseSearch}
+            onChangeText={setDiseaseSearch}
+            placeholder="Tìm bệnh theo tên hoặc mã (ví dụ: huyết áp)"
+            testID="disease-filter-search"
+          />
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipRow}>
+            <FilterChip label="Tất cả bệnh" active={!selectedDisease} onPress={() => setSelectedDisease('')} />
+            {filteredDiseases.map((disease) => (
+              <FilterChip
+                key={disease.code}
+                label={disease.name}
+                active={selectedDisease === disease.code}
+                onPress={() => setSelectedDisease(selectedDisease === disease.code ? '' : disease.code)}
+              />
+            ))}
+          </ScrollView>
+          {filteredDiseases.length === 0 ? (
+            <Text style={styles.hint}>Không có bệnh nào khớp “{diseaseSearch}”.</Text>
+          ) : null}
         </View>
 
-        <View style={styles.statsRow}>
-          <Stat label="Tổng" value={stats?.total ?? 0} color="#5E9E96" />
-          <Stat label="Chờ duyệt" value={stats?.awaitingReview ?? 0} color="#B58444" />
-          <Stat label="Đã duyệt" value={stats?.approved ?? 0} color="#74BF9B" />
-          <Stat label="Từ chối" value={stats?.rejected ?? 0} color="#C96A76" />
+        {selectedDisease ? (
+          <View style={styles.diseaseBanner}>
+            <Ionicons name="medkit-outline" size={16} color={colors.primary} />
+            <Text style={styles.diseaseBannerText} numberOfLines={2}>
+              Đang lọc tài liệu của bệnh: {filteredDiseaseName}
+            </Text>
+          </View>
+        ) : (
+          <Notice type="info" text="Mỗi module có kho RAG riêng; AI chỉ dùng tài liệu đã duyệt của module đó và tài liệu dùng chung." />
+        )}
+
+        <View style={styles.block}>
+          <View style={styles.blockHead}>
+            <Text style={styles.blockLabel}>Danh mục</Text>
+            <Text style={styles.blockHint}>{isAdmin ? 'Chạm để lọc · giữ để bật/tắt' : 'Chạm để lọc'}</Text>
+          </View>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipRow}>
+            <FilterChip label="Tất cả" active={!activeCategoryCode} onPress={() => setCategoryCode('')} />
+            {moduleCategories.map((category) => (
+              <FilterChip
+                key={category.id}
+                label={`${category.active ? '' : '⏸ '}${category.name} · ${category.documentCount}`}
+                active={activeCategoryCode === category.code}
+                onPress={() => setCategoryCode(activeCategoryCode === category.code ? '' : category.code)}
+                onLongPress={isAdmin ? () => void toggleCategory(category) : undefined}
+                tone={category.active ? 'primary' : 'muted'}
+              />
+            ))}
+          </ScrollView>
         </View>
 
-        <Text style={styles.fieldLabel}>Kho tài liệu RAG theo module</Text>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filters}>
-          {modules.map((module) => (
-            <FilterChip
-              key={module.code}
-              label={`${module.name} · ${module.approvedDocuments}`}
-              active={activeModule === module.code}
-              onPress={() => { setModuleCode(module.code); setCategoryCode(''); }}
-            />
+        <SearchField
+          value={searchDraft}
+          onChangeText={(value) => {
+            setSearchDraft(value);
+            if (!value) setQuery('');
+          }}
+          placeholder="Tìm theo tên bệnh, tài liệu, file hoặc nguồn"
+          onSubmitEditing={() => setQuery(searchDraft)}
+        />
+
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipRow}>
+          {STATUSES.map((item) => (
+            <FilterChip key={item.value} label={item.label} active={status === item.value} onPress={() => setStatus(item.value)} />
           ))}
         </ScrollView>
-        {activeModule ? (
-          <Text style={styles.moduleHint}>
-            {modules.find((module) => module.code === activeModule)?.description || ''} · Chỉ AI của module này dùng tài liệu trong kho này.
-          </Text>
-        ) : null}
 
-        <View style={styles.notice}>
-          <Ionicons name="information-circle-outline" size={19} color="#4E8CAD" />
-          <Text style={styles.noticeText}>Mỗi module có kho tài liệu RAG riêng. AI của module chỉ tìm trong tài liệu đã duyệt thuộc module đó (và tài liệu dùng chung) rồi dẫn nguồn.</Text>
+        <View style={styles.listHead}>
+          <Text style={styles.listTitle}>Tài liệu</Text>
+          <StatusPill label={`${visibleDocuments.length}`} tone="muted" />
         </View>
 
-        <View style={styles.searchBox}>
-          <Ionicons name="search-outline" size={18} color="#8B8189" />
-          <TextInput value={searchDraft} onChangeText={setSearchDraft} placeholder="Tìm theo tên, file hoặc nguồn" placeholderTextColor="#B4ABB2" style={styles.searchInput} returnKeyType="search" onSubmitEditing={() => setQuery(searchDraft)} />
-          {searchDraft.length > 0 && <Pressable onPress={() => { setSearchDraft(''); setQuery(''); }}><Ionicons name="close-circle" size={18} color="#B4ABB2" /></Pressable>}
-        </View>
+        {queryError ? <Notice type="error" text={queryError instanceof Error ? queryError.message : 'Không thể tải danh sách tài liệu.'} /> : null}
 
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filters}>
-          {STATUSES.map((item) => <FilterChip key={item.value} label={item.label} active={status === item.value} onPress={() => setStatus(item.value)} />)}
-        </ScrollView>
-
-        <Text style={styles.sectionTitle}>Tài liệu ({documents.length})</Text>
-        {queryError ? <Text style={styles.error}>{queryError instanceof Error ? queryError.message : 'Không thể tải danh sách tài liệu.'}</Text> : null}
-        {documentsLoading ? <View style={styles.loadingList}><ActivityIndicator color={PRIMARY} /><Text style={styles.emptyText}>Đang tải danh sách tài liệu...</Text></View> : documents.length === 0 ? <View style={styles.empty}>
-          <Ionicons name="documents-outline" size={28} color="#B4ABB2" />
-          <Text style={styles.emptyTitle}>Chưa có tài liệu phù hợp</Text>
-          <Text style={styles.emptyText}>Nhập PDF, DOCX, TXT, Markdown, CSV hoặc XLSX để bắt đầu.</Text>
-        </View> : documents.map((document) => <DocumentRow key={document.id} item={document} onPress={() => void openDetails(document)} onArchive={isAdmin ? () => archive(document) : undefined} />)}
+        {documentsLoading ? (
+          <View style={styles.loading}>
+            <ActivityIndicator color={PRIMARY} />
+            <Text style={styles.hint}>Đang tải danh sách tài liệu…</Text>
+          </View>
+        ) : visibleDocuments.length === 0 ? (
+          <EmptyState
+            title="Chưa có tài liệu phù hợp"
+            message="Nhập PDF, DOCX, TXT, Markdown, CSV hoặc XLSX để bắt đầu."
+          />
+        ) : visibleDocuments.map((document) => (
+          <DocumentRow
+            key={document.id}
+            item={document}
+            onPress={() => void openDetails(document)}
+            onArchive={isAdmin ? () => archive(document) : undefined}
+            onToggleActive={isAdmin ? () => void toggleActive(document) : undefined}
+          />
+        ))}
       </ScrollView>
 
-      <AdminNavBar active="knowledge" isDoctor={isDoctor} />
-
       <AppModal visible={uploadOpen} animationType="slide" onRequestClose={() => setUploadOpen(false)}>
-        <SafeAreaView style={styles.modalScreen}>
+        <SafeAreaView style={styles.screen}>
           <ModalHeader title="Nhập tài liệu" onClose={() => setUploadOpen(false)} />
           <ScrollView contentContainerStyle={styles.modalContent} keyboardShouldPersistTaps="handled">
-            <Text style={styles.fieldLabel}>Tệp nguồn</Text>
-            <Pressable style={styles.filePicker} onPress={() => void pickFile()}>
-              <Ionicons name="cloud-upload-outline" size={22} color={PRIMARY} />
-              <View style={{ flex: 1 }}><Text style={styles.fileName}>{file?.name || 'Chọn PDF, DOCX, TXT, MD, CSV hoặc XLSX'}</Text><Text style={styles.fileMeta}>{file ? `${formatBytes(file.size || 0)} · tối đa 5 MB` : 'Tệp lưu riêng trong backend'}</Text></View>
-              <Ionicons name="folder-open-outline" size={20} color="#8B8189" />
-            </Pressable>
+            <FormField label="Tệp nguồn" hint="PDF, DOCX, TXT, MD, CSV hoặc XLSX · tối đa 5 MB" required>
+              <Pressable style={styles.filePicker} onPress={() => void pickFile()} accessibilityRole="button" accessibilityLabel="Chọn tệp nguồn">
+                <Ionicons name="cloud-upload-outline" size={22} color={colors.primary} />
+                <View style={styles.flex}>
+                  <Text style={styles.fileName} numberOfLines={2}>{file?.name || 'Chọn tệp từ thiết bị'}</Text>
+                  <Text style={styles.fileMeta}>{file ? formatBytes(file.size || 0) : 'Tệp được lưu riêng trong backend'}</Text>
+                </View>
+                <Ionicons name="folder-open-outline" size={20} color={colors.textSecondary} />
+              </Pressable>
+            </FormField>
 
-            <Text style={styles.fieldLabel}>Tiêu đề *</Text>
-            <Controller control={control} name="title" render={({ field: { onChange, onBlur, value } }) => <Field value={value} onChangeText={onChange} onBlur={onBlur} placeholder="Ví dụ: Hướng dẫn dinh dưỡng cơ bản" />} />
-            {errors.title ? <Text style={styles.fieldError}>{errors.title.message}</Text> : null}
-            <Text style={styles.fieldLabel}>Danh mục *</Text>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipList}>
-              {moduleCategories.map((category) => <FilterChip key={category.code} label={category.name} active={activeCategoryCode === category.code} onPress={() => setCategoryCode(category.code)} />)}
-            </ScrollView>
-            <Text style={styles.fieldLabel}>Bệnh lý áp dụng</Text>
-            <Text style={styles.fileMeta}>AI sẽ dùng tài liệu này khi tạo lộ trình cho người dùng có bệnh đã chọn.</Text>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipList}>
-              <FilterChip label="Tài liệu chung" active={!diseaseCode} onPress={() => setDiseaseCode('')} />
-              {diseases.map((disease) => <FilterChip key={disease.code} label={disease.name} active={diseaseCode === disease.code} onPress={() => setDiseaseCode(disease.code)} />)}
-            </ScrollView>
-            <Text style={styles.fieldLabel}>Loại tài liệu</Text>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipList}>
-              {TYPES.map((type) => <FilterChip key={type.value} label={type.label} active={documentType === type.value} onPress={() => setValue('documentType', type.value as UploadForm['documentType'], { shouldDirty: true })} />)}
-            </ScrollView>
-            <Text style={styles.fieldLabel}>Mô tả</Text>
-            <Controller control={control} name="description" render={({ field: { onChange, onBlur, value } }) => <Field value={value} onChangeText={onChange} onBlur={onBlur} placeholder="Tóm tắt nội dung và phạm vi áp dụng" multiline />} />
-            {errors.description ? <Text style={styles.fieldError}>{errors.description.message}</Text> : null}
-            <Text style={styles.fieldLabel}>Tổ chức / tác giả nguồn</Text>
-            <Controller control={control} name="sourceOrganization" render={({ field: { onChange, onBlur, value } }) => <Field value={value} onChangeText={onChange} onBlur={onBlur} placeholder="Tên tổ chức hoặc tác giả" />} />
-            {errors.sourceOrganization ? <Text style={styles.fieldError}>{errors.sourceOrganization.message}</Text> : null}
-            <Text style={styles.fieldLabel}>URL / DOI nguồn</Text>
-            <Controller control={control} name="sourceUrl" render={({ field: { onChange, onBlur, value } }) => <Field value={value} onChangeText={onChange} onBlur={onBlur} placeholder="https://..." autoCapitalize="none" />} />
-            {errors.sourceUrl ? <Text style={styles.fieldError}>{errors.sourceUrl.message}</Text> : null}
-            <Text style={styles.fieldLabel}>Giấy phép / quyền sử dụng *</Text>
-            <Controller control={control} name="licenseName" render={({ field: { onChange, onBlur, value } }) => <Field value={value} onChangeText={onChange} onBlur={onBlur} placeholder="Ví dụ: CC BY 4.0 / tài liệu được phép sử dụng" />} />
-            {errors.licenseName ? <Text style={styles.fieldError}>{errors.licenseName.message}</Text> : null}
+            <FormField label="Tiêu đề" required error={errors.title?.message}>
+              <Controller
+                control={control}
+                name="title"
+                render={({ field: { onChange, onBlur, value } }) => (
+                  <FormInput value={value} onChangeText={onChange} onBlur={onBlur} placeholder="Ví dụ: Hướng dẫn dinh dưỡng cơ bản" />
+                )}
+              />
+            </FormField>
+
+            <FormField label="Danh mục" required hint={moduleCategories.length ? undefined : 'Module này chưa có danh mục.'}>
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipRow}>
+                {moduleCategories.map((category) => (
+                  <FilterChip key={category.code} label={category.name} active={uploadCategoryCode === category.code} onPress={() => setCategoryCode(category.code)} />
+                ))}
+              </ScrollView>
+            </FormField>
+
+            <FormField label="Bệnh lý áp dụng" hint="AI dùng tài liệu này khi tạo lộ trình cho người có bệnh đã chọn.">
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipRow}>
+                <FilterChip label="Tài liệu chung" active={!diseaseCode} onPress={() => setDiseaseCode('')} />
+                {diseases.map((disease) => (
+                  <FilterChip key={disease.code} label={disease.name} active={diseaseCode === disease.code} onPress={() => setDiseaseCode(disease.code)} />
+                ))}
+              </ScrollView>
+            </FormField>
+
+            <FormField label="Bộ môn áp dụng" hint="“Tất cả bộ môn” dùng cho mọi môn; “Tài liệu chung” không gắn bộ môn.">
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipRow}>
+                <FilterChip label={ALL_SPORTS_LABEL} active={sportCode === ALL_SPORTS_CODE} onPress={() => setSportCode(ALL_SPORTS_CODE)} />
+                <FilterChip label="Tài liệu chung" active={!sportCode} onPress={() => setSportCode('')} />
+                {sports.map((sport) => (
+                  <FilterChip key={sport.code} label={sport.name} active={sportCode === sport.code} onPress={() => setSportCode(sport.code)} />
+                ))}
+              </ScrollView>
+            </FormField>
+
+            <FormField label="Loại tài liệu">
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipRow}>
+                {TYPES.map((type) => (
+                  <FilterChip key={type.value} label={type.label} active={documentType === type.value} onPress={() => setValue('documentType', type.value as UploadForm['documentType'], { shouldDirty: true })} />
+                ))}
+              </ScrollView>
+            </FormField>
+
+            <FormField label="Mô tả" error={errors.description?.message}>
+              <Controller
+                control={control}
+                name="description"
+                render={({ field: { onChange, onBlur, value } }) => (
+                  <FormInput value={value} onChangeText={onChange} onBlur={onBlur} placeholder="Tóm tắt nội dung và phạm vi áp dụng" multiline />
+                )}
+              />
+            </FormField>
+
+            <FormField label="Tổ chức / tác giả nguồn" error={errors.sourceOrganization?.message}>
+              <Controller
+                control={control}
+                name="sourceOrganization"
+                render={({ field: { onChange, onBlur, value } }) => (
+                  <FormInput value={value} onChangeText={onChange} onBlur={onBlur} placeholder="Tên tổ chức hoặc tác giả" />
+                )}
+              />
+            </FormField>
+
+            <FormField label="URL / DOI nguồn" error={errors.sourceUrl?.message}>
+              <Controller
+                control={control}
+                name="sourceUrl"
+                render={({ field: { onChange, onBlur, value } }) => (
+                  <FormInput value={value} onChangeText={onChange} onBlur={onBlur} placeholder="https://…" autoCapitalize="none" />
+                )}
+              />
+            </FormField>
+
+            <FormField label="Giấy phép / quyền sử dụng" required error={errors.licenseName?.message}>
+              <Controller
+                control={control}
+                name="licenseName"
+                render={({ field: { onChange, onBlur, value } }) => (
+                  <FormInput value={value} onChangeText={onChange} onBlur={onBlur} placeholder="Ví dụ: CC BY 4.0" />
+                )}
+              />
+            </FormField>
+
             <Pressable
               onPress={() => setRightsConfirmed((value) => !value)}
               style={styles.rightsConsent}
@@ -403,168 +659,330 @@ export default function KnowledgeBasePage() {
               accessibilityState={{ checked: rightsConfirmed }}
             >
               <View style={[styles.consentBox, rightsConfirmed && styles.consentBoxChecked]}>
-                {rightsConfirmed ? <Ionicons name="checkmark" size={14} color="#FFFFFF" /> : null}
+                {rightsConfirmed ? <Ionicons name="checkmark" size={14} color={colors.textInverse} /> : null}
               </View>
               <Text style={styles.rightsText}>Tôi có quyền sử dụng tài liệu và xác nhận tài liệu không chứa hồ sơ sức khỏe định danh.</Text>
             </Pressable>
-            <Pressable disabled={busy || !rightsConfirmed} onPress={() => void uploadDocument()} style={[styles.primaryButton, (busy || !rightsConfirmed) && styles.disabled]}>
-              {busy ? <ActivityIndicator color="#FFF" /> : <><Ionicons name="cloud-upload-outline" size={18} color="#FFF" /><Text style={styles.primaryButtonText}>Tải lên và trích xuất</Text></>}
-            </Pressable>
+
+            <PrimaryAction
+              label="Tải lên và trích xuất"
+              icon="cloud-upload-outline"
+              loading={busy}
+              disabled={!rightsConfirmed}
+              onPress={() => void uploadDocument()}
+            />
           </ScrollView>
         </SafeAreaView>
       </AppModal>
 
       <AppModal visible={Boolean(selected)} animationType="slide" onRequestClose={() => setSelected(null)}>
-        <SafeAreaView style={styles.modalScreen}>
-          {selected && <>
-            <ModalHeader title="Chi tiết tài liệu" onClose={() => setSelected(null)} />
-            {busy ? <ActivityIndicator style={{ marginTop: 30 }} color={PRIMARY} /> : <ScrollView contentContainerStyle={styles.modalContent}>
-              <View style={styles.detailHeading}><StatusBadge status={selected.status} /><Text style={styles.detailTitle}>{selected.title}</Text><Text style={styles.fileMeta}>{selected.originalFilename} · {formatBytes(selected.fileSizeBytes)}</Text></View>
-              <View style={styles.detailFacts}>
-                <Fact label="Danh mục" value={selected.categoryName} /><Fact label="Loại" value={typeLabel(selected.documentType)} /><Fact label="Đoạn trích" value={`${selected.chunkCount}`} /><Fact label="MIME phát hiện" value={selected.detectedMime} />
-              </View>
-              <Fact label="Bệnh lý áp dụng" value={selected.diseaseName || 'Tài liệu chung'} />
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipList}>
-                <FilterChip label="Tài liệu chung" active={!selected.diseaseCode} onPress={() => void linkDisease(null)} />
-                {diseases.map((disease) => <FilterChip key={disease.code} label={disease.name} active={selected.diseaseCode === disease.code} onPress={() => void linkDisease(disease.code)} />)}
-              </ScrollView>
-              {linking ? <ActivityIndicator color={PRIMARY} /> : null}
-              {selected.description ? <Text style={styles.detailDescription}>{selected.description}</Text> : null}
-              {selected.sourceOrganization ? <Fact label="Nguồn" value={selected.sourceOrganization} /> : null}
-              {selected.sourceUrl ? <Fact label="URL / DOI" value={selected.sourceUrl} /> : null}
-              {selected.licenseName ? <Fact label="Giấy phép" value={selected.licenseName} /> : <Text style={styles.warningText}>Chưa ghi thông tin giấy phép.</Text>}
-              <View style={styles.hashBox}><Text style={styles.hashLabel}>SHA-256</Text><Text selectable style={styles.hashText}>{selected.fileSha256}</Text></View>
-              <Text style={styles.sectionTitle}>Nội dung trích xuất</Text>
-              <Text selectable style={styles.previewText}>{selected.extractedText || 'Không có văn bản.'}</Text>
-              <Text style={styles.sectionTitle}>Lịch sử</Text>
-              {audit.map((event) => <View key={event.id} style={styles.auditRow}><View style={styles.auditDot} /><View style={{ flex: 1 }}><Text style={styles.auditAction}>{event.action}</Text><Text style={styles.auditMeta}>Admin #{event.actorId} · {new Date(event.createdAt).toLocaleString('vi-VN')}</Text>{event.details ? <Text style={styles.auditMeta}>{event.details}</Text> : null}</View></View>)}
-              {selected.status === 'REVIEW' && <>
-                <Text style={styles.fieldLabel}>Ghi chú duyệt / lý do từ chối</Text>
-                <Field value={reviewNote} placeholder="Bắt buộc nếu từ chối" onChangeText={setReviewNote} multiline />
-                <View style={styles.reviewActions}>
-                  <Pressable disabled={busy} onPress={() => void review('REJECT')} style={styles.rejectButton}><Ionicons name="close-circle-outline" size={18} color="#C96A76" /><Text style={styles.rejectText}>Từ chối</Text></Pressable>
-                  <Pressable disabled={busy} onPress={() => void review('APPROVE')} style={styles.approveButton}><Ionicons name="checkmark-circle-outline" size={18} color="#FFFFFF" /><Text style={styles.primaryButtonText}>Duyệt nội dung</Text></Pressable>
-                </View>
-              </>}
-              {isAdmin ? <Pressable onPress={() => archive(selected)} style={styles.archiveButton}><Ionicons name="archive-outline" size={17} color="#6B6169" /><Text style={styles.archiveText}>Lưu trữ tài liệu</Text></Pressable> : null}
-            </ScrollView>}
-          </>}
+        <SafeAreaView style={styles.screen}>
+          {selected && (
+            <>
+              <ModalHeader title="Chi tiết tài liệu" onClose={() => setSelected(null)} />
+              {busy ? (
+                <ActivityIndicator style={styles.detailLoading} color={PRIMARY} />
+              ) : (
+                <ScrollView contentContainerStyle={styles.modalContent} keyboardShouldPersistTaps="handled">
+                  <View style={styles.detailHead}>
+                    <View style={styles.badgeRow}>
+                      <DocumentStatus status={selected.status} />
+                      <StatusPill label={selected.active ? 'Đang dùng' : 'Ngừng dùng'} tone={selected.active ? 'success' : 'muted'} />
+                    </View>
+                    <Text style={styles.detailTitle}>{selected.title}</Text>
+                    <Text style={styles.fileMeta} numberOfLines={2}>{selected.originalFilename} · {formatBytes(selected.fileSizeBytes)}</Text>
+                  </View>
+
+                  <SectionCard title="Thông tin" icon="document-text-outline">
+                    <View style={styles.factsRow}>
+                      <Fact label="Danh mục" value={selected.categoryName} />
+                      <Fact label="Loại" value={typeLabel(selected.documentType)} />
+                      <Fact label="Đoạn trích" value={`${selected.chunkCount}`} />
+                      <Fact label="MIME phát hiện" value={selected.detectedMime} />
+                      {selected.sourceOrganization ? <Fact label="Nguồn" value={selected.sourceOrganization} /> : null}
+                      {selected.sourceUrl ? <Fact label="URL / DOI" value={selected.sourceUrl} /> : null}
+                      {selected.licenseName ? <Fact label="Giấy phép" value={selected.licenseName} /> : null}
+                    </View>
+                    {!selected.licenseName ? <Text style={styles.warningText}>Chưa ghi thông tin giấy phép.</Text> : null}
+                    <View style={styles.hashBox}>
+                      <Text style={styles.hashLabel}>SHA-256</Text>
+                      <Text selectable style={styles.hashText}>{selected.fileSha256}</Text>
+                    </View>
+                  </SectionCard>
+
+                  <SectionCard title="Liên kết" icon="link-outline">
+                    <View style={styles.linkBlock}>
+                      <Fact label="Bệnh lý áp dụng" value={selected.diseaseName || 'Tài liệu chung'} />
+                      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipRow}>
+                        <FilterChip label="Tài liệu chung" active={!selected.diseaseCode} onPress={() => void linkDisease(null)} />
+                        {diseases.map((disease) => (
+                          <FilterChip key={disease.code} label={disease.name} active={selected.diseaseCode === disease.code} onPress={() => void linkDisease(disease.code)} />
+                        ))}
+                      </ScrollView>
+                      {linking ? <ActivityIndicator color={PRIMARY} /> : null}
+                    </View>
+                    <View style={styles.linkBlock}>
+                      <Fact label="Bộ môn áp dụng" value={selected.sportName || 'Tài liệu chung'} />
+                      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipRow}>
+                        <FilterChip label="Tài liệu chung" active={!selected.sportCode} onPress={() => void linkSport(null)} />
+                        <FilterChip label={ALL_SPORTS_LABEL} active={selected.sportCode === ALL_SPORTS_CODE} onPress={() => void linkSport(ALL_SPORTS_CODE)} />
+                        {sports.map((sport) => (
+                          <FilterChip key={sport.code} label={sport.name} active={selected.sportCode === sport.code} onPress={() => void linkSport(sport.code)} />
+                        ))}
+                      </ScrollView>
+                      {linkingSport ? <ActivityIndicator color={PRIMARY} /> : null}
+                    </View>
+                  </SectionCard>
+
+                  {selected.description ? (
+                    <SectionCard title="Mô tả" icon="information-circle-outline">
+                      <Text style={styles.detailDescription}>{selected.description}</Text>
+                    </SectionCard>
+                  ) : null}
+
+                  <SectionCard title="Nội dung trích xuất" icon="reader-outline">
+                    <ScrollView style={styles.previewScroll} nestedScrollEnabled showsVerticalScrollIndicator>
+                      <Text selectable style={styles.previewText}>{selected.extractedText || 'Không có văn bản.'}</Text>
+                    </ScrollView>
+                  </SectionCard>
+
+                  <SectionCard title="Lịch sử" icon="time-outline">
+                    {audit.length === 0 ? <Text style={styles.hint}>Chưa có hoạt động.</Text> : audit.map((event) => (
+                      <View key={event.id} style={styles.auditRow}>
+                        <View style={styles.auditDot} />
+                        <View style={styles.flex}>
+                          <Text style={styles.auditAction}>{event.action}</Text>
+                          <Text style={styles.auditMeta}>Admin #{event.actorId} · {new Date(event.createdAt).toLocaleString('vi-VN')}</Text>
+                          {event.details ? <Text style={styles.auditMeta}>{event.details}</Text> : null}
+                        </View>
+                      </View>
+                    ))}
+                  </SectionCard>
+
+                  {selected.status === 'REVIEW' ? (
+                    <SectionCard title="Kiểm duyệt" icon="shield-checkmark-outline">
+                      <FormField label="Ghi chú duyệt / lý do từ chối" hint="Bắt buộc khi từ chối.">
+                        <FormInput value={reviewNote} placeholder="Nhập ghi chú…" onChangeText={setReviewNote} multiline />
+                      </FormField>
+                      <View style={styles.reviewActions}>
+                        <Pressable disabled={busy} onPress={() => void review('REJECT')} style={styles.rejectButton} accessibilityRole="button" accessibilityLabel="Từ chối tài liệu">
+                          <Ionicons name="close-circle-outline" size={18} color={colors.error} />
+                          <Text style={styles.rejectText}>Từ chối</Text>
+                        </Pressable>
+                        <Pressable disabled={busy} onPress={() => void review('APPROVE')} style={styles.approveButton} accessibilityRole="button" accessibilityLabel="Duyệt nội dung">
+                          <Ionicons name="checkmark-circle-outline" size={18} color={colors.textInverse} />
+                          <Text style={styles.approveText}>Duyệt</Text>
+                        </Pressable>
+                      </View>
+                    </SectionCard>
+                  ) : null}
+
+                  {isAdmin ? (
+                    <SectionCard title="Quản lý" icon="settings-outline">
+                      <View style={styles.adminActions}>
+                        <Pressable onPress={() => void toggleActive(selected)} style={styles.secondaryButton} accessibilityRole="button" accessibilityLabel={selected.active ? 'Ngừng sử dụng tài liệu' : 'Dùng lại tài liệu'}>
+                          <Ionicons name={selected.active ? 'pause-circle-outline' : 'play-circle-outline'} size={18} color={colors.textPrimary} />
+                          <Text style={styles.secondaryText}>{selected.active ? 'Ngừng dùng' : 'Dùng lại'}</Text>
+                        </Pressable>
+                        <Pressable onPress={() => archive(selected)} style={styles.secondaryButton} accessibilityRole="button" accessibilityLabel="Lưu trữ tài liệu">
+                          <Ionicons name="archive-outline" size={18} color={colors.textPrimary} />
+                          <Text style={styles.secondaryText}>Lưu trữ</Text>
+                        </Pressable>
+                      </View>
+                      <Pressable onPress={() => deletePermanently(selected)} style={styles.deleteButton} accessibilityRole="button" accessibilityLabel="Xóa vĩnh viễn tài liệu">
+                        <Ionicons name="trash-outline" size={17} color={colors.error} />
+                        <Text style={styles.deleteText}>Xóa vĩnh viễn</Text>
+                      </Pressable>
+                    </SectionCard>
+                  ) : null}
+                </ScrollView>
+              )}
+            </>
+          )}
         </SafeAreaView>
       </AppModal>
     </View>
   );
 }
 
-function Stat({ label, value, color }: { label: string; value: number; color: string }) {
-  return <View style={styles.stat}><Text style={[styles.statValue, { color }]}>{value}</Text><Text style={styles.statLabel}>{label}</Text></View>;
+function DocumentRow({ item, onPress, onArchive, onToggleActive }: { item: KnowledgeDocument; onPress: () => void; onArchive?: () => void; onToggleActive?: () => void }) {
+  return (
+    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={`Xem tài liệu ${item.title}`}>
+      <SectionCard>
+        <View style={styles.docHead}>
+          <View style={styles.docIcon}><Ionicons name="document-text-outline" size={19} color={colors.primary} /></View>
+          <View style={styles.flex}>
+            <Text style={styles.docTitle} numberOfLines={2}>{item.title}</Text>
+            <Text style={styles.docMeta} numberOfLines={1}>
+              {item.sportName ? `${item.sportName} · ` : ''}{item.diseaseName ? `${item.diseaseName} · ` : ''}{item.categoryName}
+            </Text>
+            <Text style={styles.docMeta} numberOfLines={1}>{item.originalFilename}</Text>
+          </View>
+          {onToggleActive ? (
+            <Pressable onPress={(event) => { event.stopPropagation(); onToggleActive(); }} hitSlop={6} style={styles.rowAction} accessibilityRole="button" accessibilityLabel={item.active ? 'Ngừng sử dụng tài liệu' : 'Dùng lại tài liệu'}>
+              <Ionicons name={item.active ? 'pause-circle-outline' : 'play-circle-outline'} size={21} color={item.active ? colors.textSecondary : colors.success} />
+            </Pressable>
+          ) : null}
+          {onArchive ? (
+            <Pressable onPress={(event) => { event.stopPropagation(); onArchive(); }} hitSlop={6} style={styles.rowAction} accessibilityRole="button" accessibilityLabel="Lưu trữ tài liệu">
+              <Ionicons name="ellipsis-vertical" size={18} color={colors.textSecondary} />
+            </Pressable>
+          ) : null}
+        </View>
+        <View style={styles.badgeRow}>
+          <DocumentStatus status={item.status} />
+          {item.active ? null : <StatusPill label="Ngừng dùng" tone="muted" icon="pause-circle" />}
+          <StatusPill label={`${item.chunkCount} đoạn`} tone="muted" />
+          <StatusPill label={formatBytes(item.fileSizeBytes)} tone="muted" />
+        </View>
+      </SectionCard>
+    </Pressable>
+  );
 }
-function FilterChip({ label, active, onPress }: { label: string; active: boolean; onPress: () => void }) {
-  return <Pressable onPress={onPress} style={[styles.filterChip, active && styles.filterChipActive]}><Text style={[styles.filterText, active && styles.filterTextActive]}>{label}</Text></Pressable>;
+
+function DocumentStatus({ status }: { status: string }) {
+  if (status === 'APPROVED') return <StatusPill label="Đã duyệt" tone="success" icon="checkmark-circle" />;
+  if (status === 'REJECTED') return <StatusPill label="Từ chối" tone="error" icon="close-circle" />;
+  return <StatusPill label="Chờ duyệt" tone="warning" icon="time" />;
 }
-function DocumentRow({ item, onPress, onArchive }: { item: KnowledgeDocument; onPress: () => void; onArchive?: () => void }) {
-  return <Pressable onPress={onPress} style={({ pressed }) => [styles.documentRow, pressed && styles.pressed]}>
-    <View style={styles.documentIcon}><Ionicons name="document-text-outline" size={20} color="#5E9E96" /></View>
-    <View style={styles.documentInfo}>
-      <Text style={styles.documentTitle} numberOfLines={2}>{item.title}</Text>
-      <Text style={styles.documentMeta} numberOfLines={1}>{item.diseaseName ? `${item.diseaseName} · ` : ''}{item.categoryName} · {item.originalFilename}</Text>
-      <View style={styles.documentBottom}><StatusBadge status={item.status} /><Text style={styles.documentMeta}>{item.chunkCount} đoạn · {formatBytes(item.fileSizeBytes)}</Text></View>
-    </View>
-    {onArchive ? <Pressable onPress={(event) => { event.stopPropagation(); onArchive(); }} hitSlop={10} style={styles.rowAction} accessibilityLabel="Lưu trữ tài liệu">
-      <Ionicons name="ellipsis-vertical" size={18} color="#8B8189" />
-    </Pressable> : null}
-  </Pressable>;
-}
-function StatusBadge({ status }: { status: string }) {
-  const config = status === 'APPROVED' ? { label: 'Đã duyệt', color: '#5EB187', bg: '#E4F5EC' } : status === 'REJECTED' ? { label: 'Từ chối', color: '#C96A76', bg: '#FCEDEF' } : { label: 'Chờ duyệt', color: '#B58444', bg: '#FDF5E9' };
-  return <View style={[styles.statusBadge, { backgroundColor: config.bg }]}><Text style={[styles.statusText, { color: config.color }]}>{config.label}</Text></View>;
-}
-function Field(props: React.ComponentProps<typeof TextInput>) {
-  return <TextInput {...props} placeholderTextColor="#B4ABB2" style={[styles.input, props.multiline && styles.multiline]} />;
-}
+
 function ModalHeader({ title, onClose }: { title: string; onClose: () => void }) {
-  return <View style={styles.modalHeader}><Pressable onPress={onClose} style={styles.iconButton}><Ionicons name="close" size={22} color="#2A2429" /></Pressable><Text style={styles.modalTitle}>{title}</Text><View style={styles.iconButton} /></View>;
+  return (
+    <View style={styles.modalHeader}>
+      <Pressable onPress={onClose} hitSlop={8} style={styles.iconButton} accessibilityRole="button" accessibilityLabel="Đóng">
+        <Ionicons name="close" size={22} color={colors.textPrimary} />
+      </Pressable>
+      <Text style={styles.modalTitle} numberOfLines={1}>{title}</Text>
+      <View style={styles.iconButton} />
+    </View>
+  );
 }
+
 function Fact({ label, value }: { label: string; value: string }) {
   return <View style={styles.fact}><Text style={styles.factLabel}>{label}</Text><Text selectable style={styles.factValue}>{value}</Text></View>;
 }
+
+/** Chuẩn hoá chữ để tìm không dấu: "Tăng huyết áp" khớp "tang huyet ap". */
+function normalizeText(value: string) {
+  return value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/gi, 'd').toLowerCase();
+}
+
 function formatBytes(bytes: number) {
   return bytes < 1024 * 1024 ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 function typeLabel(value: string) { return TYPES.find((type) => type.value === value)?.label || value; }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: '#F6F3F7' },
-  modalScreen: { flex: 1, backgroundColor: '#F6F3F7' },
-  adminHeader: { minHeight: 68, paddingHorizontal: 16, paddingBottom: 10, flexDirection: 'row', alignItems: 'center', gap: 11, backgroundColor: '#FFFFFF', borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: '#E4EFE9' },
-  adminBrandIcon: { width: 38, height: 38, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: '#FBE9F2' },
-  adminHeaderCopy: { flex: 1 },
-  adminBrand: { color: '#2A2429', fontSize: 11, fontWeight: '800' },
-  adminIdentity: { marginTop: 3, color: '#8B8189', fontSize: 11 },
-  logoutButton: { width: 40, height: 40, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: '#FAF7FA' },
-  adminScroll: { flex: 1 },
-  adminFooter: { minHeight: 54, paddingTop: 8, paddingHorizontal: 18, flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: '#FFFFFF', borderTopWidth: 1, borderTopColor: '#E4D8E2' },
-  footerActiveIcon: { width: 28, height: 28, alignItems: 'center', justifyContent: 'center' },
-  footerActiveText: { color: PRIMARY, fontSize: 12, fontWeight: '700' },
-  footerDivider: { flex: 1 },
-  footerLink: { flexDirection: 'row', alignItems: 'center', gap: 5, marginLeft: 14, paddingVertical: 6, paddingHorizontal: 10, borderRadius: 8, backgroundColor: '#F1EAF1' },
-  footerLinkText: { color: '#6B6169', fontSize: 12, fontWeight: '700' },
-  footerRole: { color: '#8B8189', fontSize: 10, fontWeight: '800' },
-  pageHeading: { minHeight: 76, marginTop: 16, marginBottom: 4, flexDirection: 'row', alignItems: 'center', gap: 10 },
-  headingCopy: { flex: 1 },
-  eyebrow: { color: PRIMARY, fontSize: 10, fontWeight: '800', marginBottom: 5 },
-  title: { fontSize: 19, fontWeight: '700', color: '#2A2429' },
-  subtitle: { marginTop: 2, fontSize: 12, color: '#8B8189' },
-  iconButton: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
-  addButton: { height: 38, paddingHorizontal: 12, borderRadius: 10, backgroundColor: PRIMARY, flexDirection: 'row', alignItems: 'center', gap: 5 },
-  secondaryHeaderButton: { width: 38, height: 38, alignItems: 'center', justifyContent: 'center', borderRadius: 10, borderWidth: 1, borderColor: '#DDD5DA', backgroundColor: '#FFFFFF' },
-  whoButton: { height: 38, paddingHorizontal: 10, borderRadius: 10, backgroundColor: '#5E9E96', flexDirection: 'row', alignItems: 'center', gap: 5 },
-  addText: { color: '#FFFFFF', fontSize: 13, fontWeight: '700' },
-  content: { paddingHorizontal: 16, paddingBottom: 38, gap: 14 },
-  statsRow: { flexDirection: 'row', gap: 8 },
-  stat: { flex: 1, minWidth: 0, paddingVertical: 12, paddingHorizontal: 7, backgroundColor: '#FFFFFF', borderColor: '#F1EAF1', borderWidth: 1, borderRadius: 14, alignItems: 'center' },
-  statValue: { fontSize: 21, fontWeight: '700' }, statLabel: { marginTop: 4, color: '#8B8189', fontSize: 10, textAlign: 'center' },
-  notice: { flexDirection: 'row', alignItems: 'flex-start', gap: 9, padding: 12, borderRadius: 14, backgroundColor: '#EDF4FA', borderColor: '#D8E9F5', borderWidth: 1 },
-  noticeText: { flex: 1, color: '#4E7A99', fontSize: 12, lineHeight: 18 },
-  moduleHint: { marginTop: -6, color: '#8B8189', fontSize: 11, lineHeight: 16 },
-  searchBox: { height: 46, paddingHorizontal: 12, flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: '#FFFFFF', borderRadius: 14, borderWidth: 1, borderColor: '#F1EAF1' },
-  searchInput: { flex: 1, color: '#2A2429', fontSize: 14 },
-  filters: { gap: 8, paddingRight: 12 },
-  filterChip: { paddingHorizontal: 12, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center', backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#F1EAF1' },
-  filterChipActive: { backgroundColor: '#FBE9F2', borderColor: '#EAE2F8' },
-  filterText: { fontSize: 12, color: '#8B8189', fontWeight: '600' }, filterTextActive: { color: '#8E4468' },
-  sectionTitle: { marginTop: 4, color: '#2A2429', fontSize: 16, fontWeight: '700' },
-  error: { padding: 12, color: '#C96A76', backgroundColor: '#FCEDEF', borderRadius: 8 },
-  fieldError: { marginTop: -5, color: '#C96A76', fontSize: 11 },
-  loadingList: { minHeight: 120, alignItems: 'center', justifyContent: 'center', gap: 10, backgroundColor: '#FFFFFF', borderRadius: 8, borderWidth: 1, borderColor: '#E6F0EA' },
-  empty: { alignItems: 'center', paddingVertical: 36, gap: 8, backgroundColor: '#FFFFFF', borderRadius: 16, borderWidth: 1, borderColor: '#F1EAF1' },
-  emptyTitle: { color: '#2A2429', fontWeight: '700', fontSize: 14 }, emptyText: { color: '#8B8189', fontSize: 12, textAlign: 'center', paddingHorizontal: 18 },
-  documentRow: { padding: 12, minHeight: 92, flexDirection: 'row', alignItems: 'flex-start', gap: 10, backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#F1EAF1', borderRadius: 14 },
-  pressed: { opacity: 0.82 },
-  documentIcon: { width: 38, height: 38, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: '#FBE9F2' },
-  documentInfo: { flex: 1, gap: 5 }, documentTitle: { color: '#2A2429', fontSize: 14, lineHeight: 19, fontWeight: '700' },
-  documentMeta: { color: '#8B8189', fontSize: 11 }, documentBottom: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 2 },
-  rowAction: { width: 30, height: 34, alignItems: 'center', justifyContent: 'center' },
-  statusBadge: { paddingHorizontal: 8, paddingVertical: 4, borderRadius: 12 }, statusText: { fontSize: 10, fontWeight: '700' },
-  modalHeader: { minHeight: 56, paddingHorizontal: 10, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', backgroundColor: '#FFFFFF', borderBottomWidth: StyleSheet.hairlineWidth, borderColor: '#E4EFE9' },
-  modalTitle: { color: '#2A2429', fontSize: 16, fontWeight: '700' }, modalContent: { padding: 16, paddingBottom: 40, gap: 10 },
-  fieldLabel: { marginTop: 7, color: '#3A3339', fontSize: 12, fontWeight: '700' },
-  filePicker: { minHeight: 64, padding: 12, flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: '#FFFFFF', borderRadius: 8, borderWidth: 1, borderStyle: 'dashed', borderColor: '#BFD9CC' },
-  fileName: { color: '#2A2429', fontSize: 13, fontWeight: '600' }, fileMeta: { color: '#8B8189', fontSize: 11, marginTop: 3 },
-  input: { minHeight: 44, paddingHorizontal: 12, paddingVertical: 10, color: '#2A2429', fontSize: 14, backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#E4EFE9', borderRadius: 8 },
-  multiline: { minHeight: 84, textAlignVertical: 'top' }, chipList: { gap: 8, paddingRight: 12 },
-  rightsText: { marginTop: 4, color: '#8B8189', fontSize: 11, lineHeight: 16 },
-  rightsConsent: { minHeight: 44, marginTop: 8, flexDirection: 'row', alignItems: 'flex-start', gap: 9 },
-  consentBox: { width: 20, height: 20, marginTop: 1, borderWidth: 1, borderColor: '#B4ABB2', borderRadius: 4, alignItems: 'center', justifyContent: 'center', backgroundColor: '#FFFFFF' },
-  consentBoxChecked: { borderColor: PRIMARY, backgroundColor: PRIMARY },
-  primaryButton: { minHeight: 46, marginTop: 8, borderRadius: 12, backgroundColor: PRIMARY, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
-  primaryButtonText: { color: '#FFFFFF', fontSize: 14, fontWeight: '700' }, disabled: { opacity: 0.65 },
-  detailHeading: { gap: 8 }, detailTitle: { color: '#2A2429', fontSize: 21, lineHeight: 27, fontWeight: '700' },
-  detailFacts: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 }, fact: { minWidth: '45%', flexGrow: 1, gap: 3, paddingVertical: 6 }, factLabel: { color: '#8B8189', fontSize: 11 }, factValue: { color: '#3A3339', fontSize: 13, fontWeight: '600' },
-  detailDescription: { color: '#6B6169', fontSize: 13, lineHeight: 19 }, warningText: { color: '#B58444', fontSize: 12 },
-  hashBox: { padding: 10, backgroundColor: '#FFFFFF', borderRadius: 8, borderWidth: 1, borderColor: '#E6F0EA' }, hashLabel: { color: '#8B8189', fontSize: 10 }, hashText: { marginTop: 5, color: '#3A3339', fontSize: 11 },
-  previewText: { maxHeight: 300, padding: 12, overflow: 'hidden', backgroundColor: '#FFFFFF', borderRadius: 8, borderWidth: 1, borderColor: '#E6F0EA', color: '#3A3339', fontSize: 12, lineHeight: 18 },
-  auditRow: { flexDirection: 'row', gap: 10, paddingVertical: 8, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: '#F1EAF1' }, auditDot: { width: 8, height: 8, marginTop: 5, borderRadius: 4, backgroundColor: PRIMARY }, auditAction: { color: '#2A2429', fontSize: 12, fontWeight: '700' }, auditMeta: { marginTop: 3, color: '#8B8189', fontSize: 11, lineHeight: 16 },
-  reviewActions: { flexDirection: 'row', gap: 10, marginTop: 4 }, rejectButton: { minHeight: 44, flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, borderRadius: 8, backgroundColor: '#FCEDEF' }, rejectText: { color: '#C96A76', fontWeight: '700', fontSize: 13 }, approveButton: { minHeight: 44, flex: 1.4, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, borderRadius: 8, backgroundColor: palette.success },
-  archiveButton: { minHeight: 42, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7, borderWidth: 1, borderColor: '#DDD5DA', borderRadius: 8 }, archiveText: { color: '#6B6169', fontSize: 13, fontWeight: '600' },
-  denied: { flex: 1, justifyContent: 'center', alignItems: 'center', gap: 12 }, link: { color: PRIMARY, fontWeight: '700' },
+  screen: { flex: 1, backgroundColor: colors.background },
+  scroll: { flex: 1 },
+  content: { paddingHorizontal: spacing.lg, paddingTop: spacing.lg, gap: spacing.md },
+  flex: { flex: 1, minWidth: 0 },
+
+  denied: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: spacing.md, padding: spacing.xxl },
+  deniedIcon: { width: 56, height: 56, borderRadius: radius.md, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surfaceRaised },
+  deniedTitle: { ...typography.heading3, color: colors.textPrimary, textAlign: 'center' },
+  link: { color: colors.primary, fontWeight: '700', fontSize: 15 },
+
+  headingActions: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  whoButton: {
+    minHeight: 44, minWidth: 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: spacing.xs,
+    paddingHorizontal: spacing.md, borderRadius: radius.md, borderWidth: 1, borderColor: colors.primary, backgroundColor: colors.surface,
+  },
+  whoText: { color: colors.primary, fontSize: 13, fontWeight: '700' },
+  addButton: {
+    minHeight: 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: spacing.xs,
+    paddingHorizontal: spacing.lg, borderRadius: radius.md, backgroundColor: colors.primary,
+  },
+  addText: { color: colors.textInverse, fontSize: 14, fontWeight: '700' },
+  dim: { opacity: 0.6 },
+
+  block: { gap: spacing.sm },
+  blockHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.sm },
+  blockLabel: { ...typography.label, color: colors.textPrimary, fontWeight: '700' },
+  blockHint: { ...typography.caption, color: colors.textSecondary },
+  hint: { ...typography.caption, color: colors.textSecondary },
+  diseaseBanner: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, padding: spacing.md, borderRadius: radius.sm, backgroundColor: colors.primarySoft },
+  diseaseBannerText: { flex: 1, minWidth: 0, color: colors.textPrimary, fontSize: 13, fontWeight: '600' },
+  chipRow: { gap: spacing.sm, paddingRight: spacing.md },
+
+  listHead: { marginTop: spacing.xs, flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  listTitle: { ...typography.heading3, color: colors.textPrimary },
+  loading: { minHeight: 120, alignItems: 'center', justifyContent: 'center', gap: spacing.sm },
+
+  docHead: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.md },
+  docIcon: { width: 38, height: 38, borderRadius: radius.sm, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.primarySoft },
+  docTitle: { ...typography.heading3, color: colors.textPrimary },
+  docMeta: { ...typography.caption, color: colors.textSecondary, marginTop: 2 },
+  badgeRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: spacing.xs },
+  rowAction: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center', marginVertical: -6 },
+
+  modalHeader: {
+    minHeight: 56, paddingHorizontal: spacing.sm, flexDirection: 'row', alignItems: 'center', gap: spacing.sm,
+    backgroundColor: colors.surface, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border,
+  },
+  modalTitle: { ...typography.heading3, color: colors.textPrimary, flex: 1, textAlign: 'center' },
+  iconButton: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center', borderRadius: radius.sm },
+  modalContent: { padding: spacing.lg, paddingBottom: 40, gap: spacing.md },
+
+  filePicker: {
+    minHeight: 64, padding: spacing.md, flexDirection: 'row', alignItems: 'center', gap: spacing.md,
+    backgroundColor: colors.surface, borderRadius: radius.sm, borderWidth: 1, borderStyle: 'dashed', borderColor: colors.borderStrong,
+  },
+  fileName: { ...typography.label, color: colors.textPrimary, fontWeight: '600' },
+  fileMeta: { ...typography.caption, color: colors.textSecondary, marginTop: 2 },
+
+  rightsConsent: { minHeight: 44, flexDirection: 'row', alignItems: 'flex-start', gap: spacing.sm },
+  consentBox: {
+    width: 22, height: 22, marginTop: 1, borderWidth: 1, borderColor: colors.textTertiary, borderRadius: radius.xs,
+    alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surface,
+  },
+  consentBoxChecked: { borderColor: colors.primary, backgroundColor: colors.primary },
+  rightsText: { flex: 1, ...typography.caption, color: colors.textSecondary, lineHeight: 18 },
+
+  detailLoading: { marginTop: spacing.xxxl },
+  detailHead: { gap: spacing.sm },
+  detailTitle: { ...typography.heading2, color: colors.textPrimary },
+  factsRow: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
+  fact: { flexGrow: 1, flexBasis: '44%', minWidth: 0, gap: 2 },
+  factLabel: { ...typography.caption, color: colors.textSecondary },
+  factValue: { ...typography.label, color: colors.textPrimary, fontWeight: '600' },
+  warningText: { ...typography.caption, color: colors.warning },
+  hashBox: { padding: spacing.sm, borderRadius: radius.xs, backgroundColor: colors.surfaceRaised, borderWidth: 1, borderColor: colors.border },
+  hashLabel: { ...typography.micro, color: colors.textSecondary },
+  hashText: { marginTop: spacing.xxs, color: colors.textPrimary, fontSize: 11 },
+  linkBlock: { gap: spacing.sm },
+  detailDescription: { ...typography.body, color: colors.textSecondary },
+  previewScroll: { maxHeight: 300 },
+  previewText: {
+    color: colors.textPrimary, ...typography.caption, lineHeight: 18,
+  },
+
+  auditRow: { flexDirection: 'row', gap: spacing.sm, paddingVertical: spacing.sm, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: colors.border },
+  auditDot: { width: 8, height: 8, marginTop: 5, borderRadius: 4, backgroundColor: colors.primary },
+  auditAction: { ...typography.label, color: colors.textPrimary, fontWeight: '700' },
+  auditMeta: { marginTop: 2, ...typography.caption, color: colors.textSecondary },
+
+  reviewActions: { flexDirection: 'row', gap: spacing.sm, marginTop: spacing.xs },
+  rejectButton: {
+    minHeight: 48, flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: spacing.xs,
+    borderRadius: radius.sm, backgroundColor: colors.errorSoft,
+  },
+  rejectText: { color: colors.error, fontWeight: '700', fontSize: 14 },
+  approveButton: {
+    minHeight: 48, flex: 1.4, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: spacing.xs,
+    borderRadius: radius.sm, backgroundColor: colors.success,
+  },
+  approveText: { color: colors.textInverse, fontWeight: '700', fontSize: 14 },
+
+  adminActions: { flexDirection: 'row', gap: spacing.sm },
+  secondaryButton: {
+    minHeight: 48, flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: spacing.xs,
+    borderRadius: radius.sm, borderWidth: 1, borderColor: colors.borderStrong, backgroundColor: colors.surface,
+  },
+  secondaryText: { ...typography.label, color: colors.textPrimary, fontWeight: '600' },
+  deleteButton: {
+    minHeight: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: spacing.xs,
+    borderRadius: radius.sm, backgroundColor: colors.errorSoft,
+  },
+  deleteText: { color: colors.error, fontSize: 14, fontWeight: '700' },
 });

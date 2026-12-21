@@ -80,9 +80,8 @@ export const userModules: UserModule[] = [
       {
         label: 'Lộ trình sức khỏe',
         items: [
-          { key: 'roadmap', routeName: 'roadmap', label: 'Lộ trình của tôi', icon: 'map-outline', route: 'Roadmap', summary: 'Chi tiết lộ trình đang chạy, so sánh phương án và tạo lộ trình mới.' },
-          { key: 'roadmap-today', routeName: 'roadmap-today', label: 'Lịch tập hôm nay', icon: 'today-outline', route: 'RoadmapToday', summary: 'Buổi tập và bài tập của hôm nay; không có buổi nào thì báo hôm nay chưa có lịch tập luyện.' },
-          { key: 'scan', routeName: 'scan', label: 'Quét tư thế', icon: 'scan-outline', route: 'Scan', summary: 'Đánh giá tư thế trước và sau buổi tập.' },
+          { key: 'roadmap', routeName: 'roadmap', label: 'Lộ trình của tôi', icon: 'map-outline', route: 'Roadmap', summary: 'Danh sách lộ trình, tạo mới và kích hoạt lộ trình đang dùng.' },
+          { key: 'roadmap-today', routeName: 'roadmap-today', label: 'Lộ trình hôm nay', icon: 'today-outline', route: 'RoadmapToday', summary: 'Chi tiết buổi tập và bữa ăn của ngày đang thực hiện trong lộ trình.' },
         ],
       },
     ],
@@ -109,33 +108,10 @@ export const userModules: UserModule[] = [
       {
         label: 'Dinh dưỡng',
         items: [
-          { key: 'nutrition', routeName: 'nutrition', label: 'Dinh dưỡng hôm nay', icon: 'restaurant-outline', route: 'Nutrition', summary: 'Nhật ký bữa ăn và phân tích dinh dưỡng bằng AI.' },
+          { key: 'nutrition', routeName: 'nutrition', label: 'Dinh dưỡng hôm nay', icon: 'restaurant-outline', route: 'NutritionDay', summary: 'Chi tiết ngày ăn hôm nay của lộ trình đang áp dụng.' },
           { key: 'nutrition-profile', routeName: 'nutrition-profile', label: 'Hồ sơ dinh dưỡng', icon: 'person-circle-outline', route: 'NutritionProfile', summary: 'Thông tin cơ thể đã có, mục tiêu dinh dưỡng và nhu cầu calo mỗi ngày.' },
           { key: 'nutrition-roadmaps', routeName: 'nutrition-roadmaps', label: 'Lộ trình của tôi', icon: 'list-outline', route: 'NutritionRoadmaps', summary: 'Danh sách lộ trình, lịch sử và mở lịch/đánh giá.' },
           { key: 'progress', routeName: 'progress', label: 'Tiến độ cân nặng', icon: 'stats-chart-outline', route: 'Progress', summary: 'Số liệu tổng hợp và biểu đồ cân nặng.' },
-        ],
-      },
-    ],
-  },
-  {
-    key: 'beauty',
-    routeName: 'beauty',
-    label: 'Sắc đẹp',
-    icon: 'flower-outline',
-    group: 'Sức khỏe',
-    route: 'Beauty',
-    summary: 'Chăm sóc da và thói quen làm đẹp mỗi ngày.',
-    capabilities: [
-      done('Quy trình chăm sóc da sáng/tối theo loại da'),
-      done('Cảnh báo dị ứng từ hồ sơ sức khỏe'),
-      done('Theo dõi uống nước và điểm chăm sóc da mỗi ngày'),
-      planned('Gợi ý mỹ phẩm theo thành phần và dị ứng'),
-    ],
-    sections: [
-      {
-        label: 'Sắc đẹp',
-        items: [
-          { key: 'beauty', routeName: 'beauty', label: 'Chăm sóc da', icon: 'flower-outline', route: 'Beauty', summary: 'Quy trình dưỡng da sáng/tối, loại da và mẹo chăm sóc.' },
         ],
       },
     ],
@@ -152,7 +128,6 @@ export const userModules: UserModule[] = [
       done('Hồ sơ người dùng và chỉ số cơ thể'),
       done('Hồ sơ sức khỏe, bệnh lý và dị ứng'),
       done('Cài đặt mục tiêu, thời gian rảnh, thói quen'),
-      done('Gói dịch vụ và lịch sử giao dịch'),
     ],
     sections: [
       {
@@ -160,9 +135,7 @@ export const userModules: UserModule[] = [
         items: [
           { key: 'profile', routeName: 'profile', label: 'Hồ sơ người dùng', icon: 'person-circle-outline', route: 'Profile', summary: 'Thông tin cá nhân, chỉ số cơ thể và cài đặt.' },
           { key: 'health-record', routeName: 'health-record', label: 'Hồ sơ sức khỏe', icon: 'medkit-outline', route: 'HealthRecord', summary: 'Chỉ số cơ thể, bệnh lý và thông tin cần lưu ý.' },
-          { key: 'checkin', routeName: 'daily-check-in', label: 'Nhật ký sức khỏe', icon: 'journal-outline', route: 'DailyCheckin', summary: 'Check-in hằng ngày: cân nặng, năng lượng, giấc ngủ.' },
           { key: 'settings', routeName: 'personal-settings', label: 'Cài đặt cá nhân', icon: 'options-outline', route: 'PersonalSettings', summary: 'Mục tiêu, thời gian rảnh, thiết bị và thói quen.' },
-          { key: 'subscription', routeName: 'subscription', label: 'Gói dịch vụ', icon: 'card-outline', route: 'Subscription', summary: 'Gói Free/Premium, nâng cấp và lịch sử giao dịch.' },
         ],
       },
     ],

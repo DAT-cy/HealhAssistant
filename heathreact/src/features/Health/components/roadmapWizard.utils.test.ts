@@ -115,7 +115,25 @@ describe('scheduleMismatch: lịch AI phải khớp đúng khung giờ bước 4
   });
 });
 
-import { datesToSchedule, dayOfWeekOf, displayStep, goalLabel, upcomingDates, DISPLAY_STEPS, scheduleMismatch } from './roadmapWizard.utils';
+import { datesToSchedule, dayOfWeekOf, displayStep, goalLabel, upcomingDates, DISPLAY_STEPS, scheduleMismatch, toActivityOptions, activityTypes } from './roadmapWizard.utils';
+
+describe('toActivityOptions: bước 5 dùng bộ môn từ API, lỗi thì dùng mặc định', () => {
+  it('không có dữ liệu -> giữ danh sách mặc định', () => {
+    expect(toActivityOptions(undefined)).toBe(activityTypes);
+    expect(toActivityOptions([])).toBe(activityTypes);
+  });
+  it('giữ thứ tự Admin cấu hình và bỏ trùng loại hoạt động', () => {
+    const options = toActivityOptions([
+      { activityType: 'OTHER', name: 'Bơi lội', icon: 'water' },
+      { activityType: 'RUNNING', name: 'Chạy bộ', icon: 'walk' },
+      { activityType: 'OTHER', name: 'Nhảy dây', icon: 'infinite' },
+    ]);
+    expect(options).toEqual([
+      { key: 'OTHER', label: 'Bơi lội', icon: 'water' },
+      { key: 'RUNNING', label: 'Chạy bộ', icon: 'walk' },
+    ]);
+  });
+});
 
 describe('bước 2 chọn nhiều ngày (bỏ bước chọn thứ)', () => {
   it('ngày → thứ (Thứ 2 = 1 … Chủ nhật = 7)', () => {

@@ -57,13 +57,11 @@ export interface GymFormGuide {
   safetyNotes: string[];
   sources: { documentId: number; title: string }[];
 }
-export interface FeatureAccess { featureCode: string; enabled: boolean }
 export interface CameraPhotoAsset { uri: string; mimeType?: string | null; fileName?: string | null; file?: File | null }
 
 export const gymWorkoutService = {
   exercises: () => apiClient.request<ExerciseGuide[]>(`${apiVersion}/workout/gym/exercises`),
   exerciseOptions: () => apiClient.request<GymExerciseOptions>(`${apiVersion}/workout/gym/exercises/options`),
-  premiumAccess: () => apiClient.request<FeatureAccess>(`${apiVersion}/features/access?featureCode=AI_GYM_CAMERA`),
   formGuide: (exerciseCode: string) =>
     apiClient.request<GymFormGuide>(`${apiVersion}/workout/gym/exercises/${encodeURIComponent(exerciseCode)}/form-guide`),
   /** Tự tập qua camera: không cần Lộ trình (roadmapId/planSlotId bỏ trống). */

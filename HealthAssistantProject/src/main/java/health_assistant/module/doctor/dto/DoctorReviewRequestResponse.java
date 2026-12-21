@@ -16,12 +16,19 @@ public record DoctorReviewRequestResponse(Long id, Long userId, Long roadmapId, 
                                           String policyVersion, Instant createdAt, Instant assignedAt,
                                           Instant completedAt, String doctorNote, String lastAction,
                                           Instant decidedAt, JsonNode aiPlan, String userReply,
-                                          Long previousRequestId, Instant appliedAt) {
-    public static DoctorReviewRequestResponse from(DoctorReviewRequest r) { return from(r, null, null); }
+                                          Long previousRequestId, Instant appliedAt, Integer selectedOptionIndex,
+                                          Long mergeIntoRoadmapId, Instant revisionStartedAt, String revisionSummary,
+                                          java.util.List<ReviewMessageResponse> messages) {
+    public static DoctorReviewRequestResponse from(DoctorReviewRequest r) { return from(r, null, null, java.util.List.of()); }
 
     public static DoctorReviewRequestResponse from(DoctorReviewRequest r, DoctorReview latest, JsonNode aiPlan) {
+        return from(r, latest, aiPlan, java.util.List.of());
+    }
+
+    public static DoctorReviewRequestResponse from(DoctorReviewRequest r, DoctorReview latest, JsonNode aiPlan, java.util.List<ReviewMessageResponse> messages) {
         return new DoctorReviewRequestResponse(r.getId(), r.getUserId(), r.getRoadmapId(), r.getAssignedDoctorId(), r.getDecision(), r.getStatus(), r.getPriority(), r.getReason(), r.getDiseaseCodes(), r.getRiskSummary(), r.getFullText(), r.getPolicyVersion(), r.getCreatedAt(), r.getAssignedAt(), r.getCompletedAt(),
                 latest == null ? null : latest.getNote(), latest == null ? null : latest.getAction(), latest == null ? null : latest.getCreatedAt(),
-                aiPlan, r.getUserReply(), r.getPreviousRequestId(), r.getAppliedAt());
+                aiPlan, r.getUserReply(), r.getPreviousRequestId(), r.getAppliedAt(), r.getSelectedOptionIndex(), r.getMergeIntoRoadmapId(),
+                r.getRevisionStartedAt(), r.getRevisionSummary(), messages == null ? java.util.List.of() : messages);
     }
 }

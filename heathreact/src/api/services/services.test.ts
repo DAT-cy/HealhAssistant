@@ -95,3 +95,28 @@ describe('diseaseService / doctorRequestService', () => {
     expect(req.method).toBe('POST');
   });
 });
+
+describe('bộ môn (sports)', () => {
+  it('app lấy danh sách bộ môn đang dùng', async () => {
+    const { sportService } = jest.requireActual('./sport.service');
+    expect(await call(() => sportService.list())).toMatchObject({ url: `${API}/sports`, method: 'GET' });
+  });
+
+  it('admin: danh sách, tạo, sửa, ngừng dùng', async () => {
+    const { sportAdminService } = jest.requireActual('./sport-admin.service');
+    expect(await call(() => sportAdminService.listAll())).toMatchObject({ url: `${API}/admin/sports`, method: 'GET' });
+    const input = { code: 'CLIMBING', name: 'Leo núi', activityType: 'OTHER' as const, keywords: 'leo nui', sortOrder: 8 };
+    expect(await call(() => sportAdminService.create(input))).toEqual({ url: `${API}/admin/sports`, method: 'POST', body: input });
+    expect(await call(() => sportAdminService.update(3, input))).toEqual({ url: `${API}/admin/sports/3`, method: 'PUT', body: input });
+    expect(await call(() => sportAdminService.setActive(3, false))).toMatchObject({ url: `${API}/admin/sports/3/active?active=false`, method: 'POST' });
+  });
+
+  it('admin: gắn bộ môn cho tài liệu gửi FormData tới /sport', async () => {
+    const { knowledgeAdminService } = jest.requireActual('./knowledge-admin.service');
+    const req = await call(() => knowledgeAdminService.assignSport(5, 'ALL'));
+    expect(req.url).toBe(`${API}/admin/knowledge/5/sport`);
+    expect(req.method).toBe('POST');
+    expect(req.body).toBeInstanceOf(FormData);
+    expect((req.body as FormData).get('sportCode')).toBe('ALL');
+  });
+});

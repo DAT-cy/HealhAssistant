@@ -37,6 +37,7 @@ public class RoadmapPlanSlotService {
     private final RoadmapRecordRepository roadmapRepository;
     private final RoadmapPlanSlotRepository slotRepository;
     private final ObjectMapper objectMapper;
+    private final RoadmapSlotGuard roadmapSlotGuard;
 
     @Transactional(readOnly = true)
     public List<RoadmapPlanSlotResponse> listMine(Long roadmapId) {
@@ -125,6 +126,28 @@ public class RoadmapPlanSlotService {
         if ("SKIPPED".equals(status) || "CANCELLED".equals(status)) {
             throw new IllegalArgumentException("Hoạt động đã bỏ qua hoặc hủy không thể hoàn thành.");
         }
+        // Chạy bộ/đi bộ chỉ được hoàn thành qua xác minh ảnh – không cho tự đánh dấu hoàn thành.
+        if (roadmapSlotGuard.requiresImageVerification(slot) && !roadmapSlotGuard.isVerified(slot)) {
+            throw new IllegalArgumentException("Hoạt động này cần gửi ảnh kết quả để AI xác minh trước khi hoàn thành.");
+        }
+        return markCompleted(roadmap, slot, request);
+    }
+
+    /** Người dùng tự xác nhận hoàn thành – chỉ dành cho hoạt động không phải chạy bộ/đi bộ. */
+    @Transactional
+    public RoadmapPlanSlotResponse confirmByUser(Long roadmapId, Long slotId, CompleteRoadmapSlotRequest request) {
+        RoadmapRecord roadmap = ownedRoadmap(roadmapId);
+        requireActive(roadmap);
+        RoadmapPlanSlot slot = ownedSlotForUpdate(roadmapId, slotId);
+        String status = normalizeStatus(slot.getStatus());
+        if ("COMPLETED".equals(status)) return toResponse(slot, roadmap.getStartDate());
+        if (roadmapSlotGuard.requiresImageVerification(slot)) {
+            throw new IllegalArgumentException("Chạy bộ/đi bộ phải gửi ảnh kết quả để AI xác minh, không tự xác nhận được.");
+        }
+        return markCompleted(roadmap, slot, request);
+    }
+
+    private RoadmapPlanSlotResponse markCompleted(RoadmapRecord roadmap, RoadmapPlanSlot slot, CompleteRoadmapSlotRequest request) {
         Instant completedAt = Instant.now();
         int actualMinutes = request.actualDurationMinutes() != null ? request.actualDurationMinutes()
                 : slot.getStartedAt() == null ? slot.getDurationMinutes()
@@ -300,6 +323,7 @@ public class RoadmapPlanSlotService {
         return new RoadmapPlanSlotResponse(slot.getId(), slot.getDayIndex(), date, slot.getSessionPeriod(),
                 slot.getStartTime(), slot.getEndTime(), slot.getDurationMinutes(), slot.getActivityType(),
                 slot.getActivity(), normalizeStatus(slot.getStatus()), slot.getStartedAt(), slot.getCompletedAt(),
-                slot.getActualDurationMinutes(), slot.getNotes(), slot.getSkipReason());
+                slot.getActualDurationMinutes(), slot.getNotes(), slot.getSkipReason(),
+                slot.getTargetJson(), slot.getCompletionMethod(), slot.getVerificationStatus(), slot.getVerifiedAt());
     }
 }

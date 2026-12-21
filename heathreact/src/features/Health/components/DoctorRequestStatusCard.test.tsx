@@ -41,7 +41,7 @@ describe('DoctorRequestStatusCard (màn Lộ trình của người dùng)', () =
     ['PENDING_ASSIGNMENT', 'Đang chờ phân công bác sĩ'],
     ['IN_REVIEW', 'Bác sĩ đang kiểm tra'],
     ['NEED_MORE_INFO', 'Bác sĩ cần thêm thông tin'],
-    ['REVISION_REQUESTED', 'Bác sĩ yêu cầu sửa lộ trình'],
+    ['REVISION_REQUESTED', 'AI đang điều chỉnh lộ trình'],
     ['REFERRED', 'Cần đến cơ sở y tế'],
     ['COMPLETED', 'Bác sĩ đã duyệt lộ trình'],
     ['REJECTED', 'Bác sĩ chưa duyệt lộ trình'],
@@ -62,10 +62,13 @@ describe('DoctorRequestStatusCard (màn Lộ trình của người dùng)', () =
     expect(screen.getByText('Còn 1 yêu cầu trước đó.')).toBeTruthy();
   });
 
-  it('hiện nhận xét của bác sĩ', async () => {
+  it('hiện nhận xét của bác sĩ trong luồng chat chung (khung chat nổi)', async () => {
     await render(<DoctorRequestStatusCard requests={[request({ status: 'REJECTED', completedAt: '2026-11-18T05:00:00Z', doctorNote: 'Nên khám tim mạch trước' })]} />);
-    expect(screen.getByText('Nhận xét của bác sĩ')).toBeTruthy();
-    expect(screen.getByText('Nên khám tim mạch trước')).toBeTruthy();
+    expect(screen.queryByText('Nên khám tim mạch trước')).toBeNull();
+    await fireEvent.press(screen.getByTestId('open-user-chat'));
+    expect(await screen.findByText('Nên khám tim mạch trước')).toBeTruthy();
+    // Đã gộp vào một khung chat, không còn khối "Nhận xét của bác sĩ" riêng.
+    expect(screen.queryByText('Nhận xét của bác sĩ')).toBeNull();
   });
 
   it('đã duyệt: hướng dẫn chọn phương án, hoặc báo đang áp dụng nếu đã kích hoạt', async () => {
@@ -75,23 +78,41 @@ describe('DoctorRequestStatusCard (màn Lộ trình của người dùng)', () =
     expect(screen.getByText('Phương án đã duyệt đang được áp dụng.')).toBeTruthy();
   });
 
-  it('cần thêm thông tin: chỉ hiện ô trả lời khi có onReply, không gửi nội dung trống', async () => {
+  it('cần thêm thông tin: mở bong bóng chat và ô trả lời khi có onReply, không gửi nội dung trống', async () => {
     const onReply = jest.fn().mockResolvedValue(undefined);
     await render(<DoctorRequestStatusCard requests={[request({ status: 'NEED_MORE_INFO' })]} onReply={onReply} />);
-    await fireEvent.press(screen.getByTestId('doctor-reply-send'));
+    // Chat không nhúng trong thẻ: phải bấm nút mở bong bóng chat.
+    expect(screen.queryByTestId('review-chat-input')).toBeNull();
+    await fireEvent.press(screen.getByTestId('open-user-chat'));
+    await fireEvent.press(await screen.findByTestId('review-chat-send'));
     expect(onReply).not.toHaveBeenCalled();
-    await fireEvent.changeText(screen.getByTestId('doctor-reply-input'), '  Huyết áp 150/95  ');
-    await fireEvent.press(screen.getByTestId('doctor-reply-send'));
+    await fireEvent.changeText(screen.getByTestId('review-chat-input'), '  Huyết áp 150/95  ');
+    await fireEvent.press(screen.getByTestId('review-chat-send'));
     expect(onReply).toHaveBeenCalledWith(1, 'Huyết áp 150/95');
   });
 
+  it('hiện hội thoại bổ sung thông tin của yêu cầu (bong bóng hai phía) trong khung chat nổi', async () => {
+    await render(<DoctorRequestStatusCard requests={[request({ status: 'IN_REVIEW', messages: [
+      { id: 1, requestId: 1, senderRole: 'DOCTOR', senderUserId: 20, content: 'Bạn đang dùng thuốc gì?', createdAt: '2026-12-20T01:00:00Z' },
+      { id: 2, requestId: 1, senderRole: 'USER', senderUserId: 7, content: 'Amlodipine 5mg', createdAt: '2026-12-20T01:05:00Z' },
+    ] })]} />);
+    expect(screen.queryByText('Amlodipine 5mg')).toBeNull();
+    await fireEvent.press(screen.getByTestId('open-user-chat'));
+    expect(await screen.findByText('Bạn đang dùng thuốc gì?')).toBeTruthy();
+    expect(screen.getByText('Amlodipine 5mg')).toBeTruthy();
+  });
+
   it('trạng thái khác -> không có ô trả lời', async () => {
-    await render(<DoctorRequestStatusCard requests={[request({ status: 'IN_REVIEW' })]} onReply={jest.fn()} />);
-    expect(screen.queryByTestId('doctor-reply-input')).toBeNull();
+    await render(<DoctorRequestStatusCard requests={[request({ status: 'IN_REVIEW', messages: [
+      { id: 1, requestId: 1, senderRole: 'DOCTOR', senderUserId: 20, content: 'Xem lại giúp tôi', createdAt: '2026-12-20T01:00:00Z' },
+    ] })]} onReply={jest.fn()} />);
+    await fireEvent.press(screen.getByTestId('open-user-chat'));
+    expect(await screen.findByText('Xem lại giúp tôi')).toBeTruthy();
+    expect(screen.queryByTestId('review-chat-input')).toBeNull();
   });
 
   it('yêu cầu sửa: báo AI đang tự điều chỉnh, người dùng không phải làm gì', async () => {
-    await render(<DoctorRequestStatusCard requests={[request({ status: 'REVISION_REQUESTED', completedAt: '2026-11-18T05:00:00Z', doctorNote: 'Giảm cường độ' })]} />);
+    await render(<DoctorRequestStatusCard requests={[request({ status: 'REVISION_REQUESTED', completedAt: '2026-11-18T05:00:00Z', revisionStartedAt: new Date().toISOString(), doctorNote: 'Giảm cường độ' })]} />);
     expect(screen.getByText(/Bạn không cần làm gì thêm/)).toBeTruthy();
   });
 

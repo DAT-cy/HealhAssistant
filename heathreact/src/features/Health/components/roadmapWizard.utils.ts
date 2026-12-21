@@ -12,9 +12,25 @@ export const activityTypes = [
   { key: 'WALKING' as const, label: 'Đi bộ' },
   { key: 'STRENGTH' as const, label: 'Sức mạnh' },
   { key: 'MOBILITY' as const, label: 'Giãn cơ' },
-  { key: 'OTHER' as const, label: 'Khác' },
 ];
-export const activityPresets = ['Tập luyện', 'Khởi động', 'Đi bộ thư giãn', 'Giãn cơ'];
+
+export interface ActivityOption { key: string; label: string; icon?: string | null }
+
+/**
+ * Chuyển danh mục bộ môn từ API thành lựa chọn loại hoạt động cho khung giờ.
+ * Giữ thứ tự Admin cấu hình và bỏ trùng theo loại (nhiều bộ môn có thể cùng một loại, vd. Bơi lội/Nhảy dây = OTHER).
+ */
+export function toActivityOptions(sports: { activityType: string; name: string; icon?: string | null }[] | undefined | null): ActivityOption[] {
+  if (!sports?.length) return activityTypes;
+  const options: ActivityOption[] = [];
+  const seen = new Set<string>();
+  for (const sport of sports) {
+    if (seen.has(sport.activityType)) continue;
+    seen.add(sport.activityType);
+    options.push({ key: sport.activityType, label: sport.name, icon: sport.icon ?? null });
+  }
+  return options.length ? options : activityTypes;
+}
 
 /** Chế độ dinh dưỡng áp dụng kèm lộ trình tập (gửi AI làm ngữ cảnh, không thay đổi lịch tập). */
 export const nutritionModes = [
@@ -62,6 +78,17 @@ export function applyMealTimesToAll(dates: string[], source: MealTimes): Record<
   return Object.fromEntries(dates.map((date) => [date, { ...source }]));
 }
 
+/** Giờ bữa đầy đủ: ô nào trống/sai định dạng thì điền mặc định để "áp dụng cho tất cả" không lan ô trống. */
+export function completeMealTimes(times: MealTimes | undefined): MealTimes {
+  const fallback = defaultMealTimes();
+  const source = times ?? fallback;
+  return {
+    breakfast: timeMinutes(source.breakfast) === null ? fallback.breakfast : source.breakfast,
+    lunch: timeMinutes(source.lunch) === null ? fallback.lunch : source.lunch,
+    dinner: timeMinutes(source.dinner) === null ? fallback.dinner : source.dinner,
+  };
+}
+
 /** Danh sách giờ bữa theo ngày để gửi backend; ngày thiếu giờ dùng mặc định. */
 export function mealTimesPayload(dates: string[], mealTimes: Record<string, MealTimes>) {
   return dates.slice().sort().map((date) => ({ date, ...(mealTimes[date] ?? defaultMealTimes()) }));
@@ -81,6 +108,8 @@ export function scheduleError(slots: RoadmapSlotRequest[]) {
   for (const slot of slots) {
     const start = timeMinutes(slot.startTime);
     const end = timeMinutes(slot.endTime);
+    // Nội dung buổi tập là tùy chọn: chỉ chặn khi quá dài (giới hạn 100 ký tự của backend).
+    if (slot.activity.length > 100) return 'Nội dung buổi tập tối đa 100 ký tự.';
     if (start === null || end === null || end <= start) return 'Nhập giờ hợp lệ và giờ kết thúc phải sau giờ bắt đầu.';
     if (end - start < 15 || end - start > 240) return 'Mỗi khung tập cần dài từ 15 đến 240 phút.';
     const periodValid = slot.sessionPeriod === 'MORNING' ? start < 720 && end <= 720
@@ -153,6 +182,13 @@ export function upcomingDates(count = 7, from = new Date()) {
     const date = new Date(from.getFullYear(), from.getMonth(), from.getDate() + index);
     return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
   });
+}
+
+/** Cộng thêm ngày vào một ngày ISO (yyyy-mm-dd) theo giờ máy, trả lại yyyy-mm-dd. */
+export function addDaysIso(iso: string, days: number) {
+  const [year, month, day] = iso.split('-').map(Number);
+  const date = new Date(year, month - 1, day + days);
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
 }
 
 export const DISPLAY_STEPS = 8;

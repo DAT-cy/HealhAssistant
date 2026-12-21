@@ -6,6 +6,7 @@ import AppButton from '@/components/ui/AppButton';
 import { colors, radius, shadows } from '@/theme/tokens';
 import type { RoadmapDayDetail } from '@/api/services/coach.service';
 import { weekdays } from './roadmapWizard.utils';
+import { exerciseGoalLabel, exerciseMetaLabel } from '../services/workoutDisplay';
 import MealPlanCard from './MealPlanCard';
 import WorkoutAiChatModal from './WorkoutAiChatModal';
 
@@ -26,6 +27,8 @@ interface Props {
   onSelectMeal?: (session: RoadmapDayDetail, optionName: string) => void;
   onBack?: () => void;
   onConfirm?: () => void;
+  /** Nhãn nút xác nhận (mặc định theo pendingDoctor) – chế độ ghép dùng "Ghép vào lộ trình hiện tại". */
+  confirmLabel?: string;
 }
 
 type PeriodKey = 'MORNING' | 'AFTERNOON' | 'EVENING';
@@ -77,7 +80,7 @@ function sectionMeta(sessions: RoadmapDayDetail[]) {
  * - Dải chọn ngày: bấm vào Thứ 2…CN để xem đúng buổi của ngày đó (có chấm đánh dấu ngày có buổi).
  * - Chỉ ngày đang chọn được render buổi tập (mở ra xem bài tập, hiệp, lần lặp, nghỉ, hướng dẫn và lưu ý an toàn).
  */
-export default function RoadmapDaySchedule({ days, pendingDoctor, doctorNote, submitting = false, confirmDisabled = false, readOnly = false, mealSelectable = false, onSelectMeal, onBack, onConfirm }: Props) {
+export default function RoadmapDaySchedule({ days, pendingDoctor, doctorNote, submitting = false, confirmDisabled = false, readOnly = false, mealSelectable = false, onSelectMeal, onBack, onConfirm, confirmLabel }: Props) {
   const orderedDays = weekdays.map((label, index) => ({
     day: index + 1,
     label,
@@ -212,13 +215,13 @@ export default function RoadmapDaySchedule({ days, pendingDoctor, doctorNote, su
                 <View style={styles.mealsHeader}><Ionicons name="restaurant-outline" size={13} color={colors.success} /><Text style={styles.mealsTitle}>Bữa ăn trong ngày</Text></View>
                 {session.meals.map((meal, index) => <Text key={index} style={styles.mealText}>• {meal}</Text>)}
               </View> : null}
-              {session.exercises.length ? <Text style={styles.focus}>Bài tập</Text> : null}
+              {session.exercises.length ? <View style={styles.exerciseHeaderRow}><Text style={styles.focus}>Bài tập</Text><Text style={styles.exerciseTotal}>Tổng ~{session.exercises.reduce((sum, item) => sum + (item.durationMinutes ?? 0), 0)} phút gồm khởi động, tập, nghỉ, giãn cơ</Text></View> : null}
               {session.exercises.map((exercise, index) => <View key={index} style={styles.exercise}>
                 <View style={styles.exerciseIndex}><Text style={styles.exerciseIndexText}>{index + 1}</Text></View>
                 <View style={{ flex: 1, minWidth: 0 }}>
                   <Text style={styles.exerciseName}>{exercise.name}</Text>
-                  <Text style={styles.exerciseMeta}>{exercise.sets} hiệp × {exercise.reps} · nghỉ {exercise.restSeconds}</Text>
-                  {exercise.metricLabel ? <Text style={styles.exerciseMetric}>{exercise.metricLabel}</Text> : null}
+                  <Text style={styles.exerciseMeta}>{exerciseMetaLabel(exercise)}</Text>
+                  {(exercise.metricLabel || exerciseGoalLabel(exercise)) ? <Text style={styles.exerciseMetric}>{exercise.metricLabel || exerciseGoalLabel(exercise)}</Text> : null}
                   {exercise.note ? <Text style={styles.exerciseNote}>{exercise.note}</Text> : null}
                 </View>
               </View>)}
@@ -267,7 +270,7 @@ export default function RoadmapDaySchedule({ days, pendingDoctor, doctorNote, su
         <Text style={styles.warningText}>Lịch AI chưa khớp lịch bạn chọn ở bước 4 nên chưa xác nhận được. Quay lại tạo lại lịch.</Text>
       </View> : null}
       <AppButton label="Quay lại chọn phương án khác" variant="secondary" onPress={onBack} />
-      <AppButton label={submitting ? 'Đang xử lý…' : pendingDoctor ? 'Xác nhận và gửi bác sĩ' : 'Xác nhận và bắt đầu tập'} disabled={submitting || confirmDisabled} onPress={onConfirm} />
+      <AppButton label={submitting ? 'Đang xử lý…' : confirmLabel ?? (pendingDoctor ? 'Xác nhận và gửi bác sĩ' : 'Xác nhận và bắt đầu tập')} disabled={submitting || confirmDisabled} onPress={onConfirm} />
     </View>}
   </View>;
 }
@@ -306,6 +309,8 @@ const styles = {
   sessionMeta: { marginTop: 1, color: colors.textSecondary, fontSize: 10 } as const,
   sessionBody: { gap: 8, paddingHorizontal: 12, paddingBottom: 12 } as const,
   focus: { color: colors.textSecondary, fontSize: 11, lineHeight: 16, fontStyle: 'italic' } as const,
+  exerciseHeaderRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' } as const,
+  exerciseTotal: { color: colors.primary, fontSize: 10, fontWeight: '800' } as const,
   targetBox: { gap: 5, padding: 10, borderRadius: radius.sm, backgroundColor: colors.primarySoft } as const,
   targetHeader: { flexDirection: 'row', alignItems: 'center', gap: 5 } as const,
   targetTitle: { color: colors.primary, fontSize: 11, fontWeight: '800' } as const,

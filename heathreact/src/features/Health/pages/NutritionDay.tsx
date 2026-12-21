@@ -1,5 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { useLocalSearchParams } from 'expo-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -11,6 +11,7 @@ import SectionHeader from '@/components/ui/SectionHeader';
 import { EmptyState, ErrorState, LoadingState } from '@/components/ui/StateViews';
 import { Pressable } from '@/components/ui/Pressable';
 import { ApiError } from '@/api/client';
+import { navigationService } from '@/routes';
 import { notify } from '@/utils/notify';
 import { colors, radius, spacing, typography } from '@/theme/tokens';
 import NutritionMealSlot from '@/features/Health/components/nutrition-roadmap/NutritionMealSlot';
@@ -34,15 +35,32 @@ export default function NutritionDayPage() {
   const date = params.date ?? '';
   const queryClient = useQueryClient();
   const [showSkipDay, setShowSkipDay] = useState(false);
+  const autoToday = !date && !roadmapId;
 
   const dayQuery = useQuery({
     queryKey: ['nutrition-roadmap', 'day', roadmapId, date],
     queryFn: () => nutritionRoadmapService.day(roadmapId, date),
-    enabled: Number.isFinite(roadmapId) && roadmapId > 0 && Boolean(date),
+    enabled: !autoToday && Number.isFinite(roadmapId) && roadmapId > 0 && Boolean(date),
   });
 
+  const autoTodayQuery = useQuery({
+    queryKey: ['nutrition-roadmap', 'today', 'active'],
+    queryFn: nutritionRoadmapService.today,
+    enabled: autoToday,
+    retry: false,
+  });
+
+  const activeRoadmapId = autoToday ? Number(autoTodayQuery.data?.roadmapId ?? 0) : roadmapId;
+  const resolvedDate = date || autoTodayQuery.data?.date || '';
+  const activeDayQuery = autoToday ? autoTodayQuery : dayQuery;
+
+  useEffect(() => {
+    if (!autoToday || !resolvedDate) return;
+    navigationService.replace('NutritionDay', { roadmapId: activeRoadmapId, date: resolvedDate });
+  }, [autoToday, activeRoadmapId, resolvedDate]);
+
   const refresh = async () => {
-    await dayQuery.refetch();
+    await activeDayQuery.refetch();
     await queryClient.invalidateQueries({ queryKey: ['nutrition-roadmap', 'calendar'] });
     await queryClient.invalidateQueries({ queryKey: ['nutrition-roadmap', 'today'] });
     await queryClient.invalidateQueries({ queryKey: ['nutrition-roadmap', 'list'] });
@@ -64,7 +82,7 @@ export default function NutritionDayPage() {
     onError: (error) => notify.error('Không bỏ qua được bữa', error instanceof ApiError ? error.message : undefined),
   });
   const skipDayMutation = useMutation({
-    mutationFn: () => nutritionRoadmapService.skipDay(roadmapId > 0 ? dayQuery.data!.id : 0),
+    mutationFn: () => nutritionRoadmapService.skipDay(roadmapId > 0 ? activeDayQuery.data!.id : 0),
     onSuccess: () => { notify.info('Đã bỏ qua cả ngày.'); setShowSkipDay(false); void refresh(); },
     onError: (error) => notify.error('Không bỏ qua được ngày', error instanceof ApiError ? error.message : undefined),
   });
@@ -74,13 +92,13 @@ export default function NutritionDayPage() {
     onError: (error) => notify.error('Không kích hoạt được lộ trình', error instanceof ApiError ? error.message : undefined),
   });
 
-  const day = dayQuery.data;
+  const day = activeDayQuery.data;
   const busy = selectMutation.isPending || completeMutation.isPending || skipMealMutation.isPending || skipDayMutation.isPending;
 
   return (
-    <Screen title="Chi tiết ngày ăn" subtitle={date || 'Chọn ngày trên lịch'} showBack>
-      {dayQuery.isPending ? <LoadingState label="Đang tải ngày ăn..." /> : null}
-      {dayQuery.isError ? <ErrorState message="Không tải được chi tiết ngày ăn." onRetry={() => void dayQuery.refetch()} /> : null}
+    <Screen title="Chi tiết ngày ăn" subtitle={resolvedDate || 'Chọn ngày trên lịch'} showBack>
+      {activeDayQuery.isPending ? <LoadingState label="Đang tải ngày ăn..." /> : null}
+      {activeDayQuery.isError ? <ErrorState message="Không tải được chi tiết ngày ăn." onRetry={() => void activeDayQuery.refetch()} /> : null}
 
       {day ? (
         <>
@@ -163,7 +181,7 @@ export default function NutritionDayPage() {
         </>
       ) : null}
 
-      {!dayQuery.isPending && !dayQuery.isError && !day ? (
+      {!activeDayQuery.isPending && !activeDayQuery.isError && !day ? (
         <EmptyState message="Chưa có dữ liệu cho ngày này." icon="calendar-clear-outline" />
       ) : null}
     </Screen>

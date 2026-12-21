@@ -6,7 +6,6 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
-import health_assistant.module.access.service.FeatureAccessService;
 import health_assistant.module.ai.service.AiPromptSanitizer;
 import health_assistant.module.ai.service.GeminiClient;
 import health_assistant.module.knowledge.entity.KnowledgeChunk;
@@ -50,13 +49,11 @@ import java.util.regex.Pattern;
 @RequiredArgsConstructor
 @Slf4j
 public class PersonalAssistantService {
-    public static final String PREMIUM_FEATURE = "AI_PERSONAL_ASSISTANT";
     private static final int MAX_MESSAGE_LENGTH = 2000;
     private static final int MAX_HISTORY_CONTEXT = 12;
     private static final Pattern TERMS = Pattern.compile("[\\p{L}\\p{N}]{3,}");
     private static final Set<String> STOP_WORDS = Set.of("the", "and", "for", "with", "from", "this", "that", "what", "your", "about", "bạn", "tôi", "cho", "với", "của", "một", "những", "được", "trong", "như", "nào", "thế");
     private static final String SAFETY_RESPONSE = "Mình không thể chẩn đoán hoặc hướng dẫn tiếp tục khi có dấu hiệu đau/nguy hiểm. Hãy dừng hoạt động và tìm hỗ trợ chuyên môn phù hợp.";
-    private final FeatureAccessService featureAccessService;
     private final PersonalAssistantProfileRepository profileRepository;
     private final PersonalKnowledgeDocumentRepository documentRepository;
     private final PersonalKnowledgeChunkRepository personalChunkRepository;
@@ -92,20 +89,17 @@ public class PersonalAssistantService {
 
     @Transactional(readOnly = true)
     public List<PersonalKnowledgeDocument> listDocuments(Long userId) {
-        requirePremium(userId);
         return documentRepository.findTop100ByUserIdOrderByCreatedAtDesc(userId);
     }
 
     @Transactional(readOnly = true)
     public PersonalKnowledgeDocument ownedDocument(Long userId, Long documentId) {
-        requirePremium(userId);
         return documentRepository.findByIdAndUserId(documentId, userId)
                 .orElseThrow(() -> new EntityNotFoundException("Không tìm thấy tài liệu của tài khoản này."));
     }
 
     @Transactional
     public PersonalKnowledgeDocument deleteDocument(Long userId, Long documentId) {
-        requirePremium(userId);
         PersonalKnowledgeDocument document = documentRepository.findByIdAndUserId(documentId, userId)
                 .orElseThrow(() -> new EntityNotFoundException("Không tìm thấy tài liệu của tài khoản này."));
         documentRepository.delete(document);
@@ -114,7 +108,6 @@ public class PersonalAssistantService {
 
     @Transactional
     public PersonalChatResponse chat(Long userId, PersonalChatRequest request) {
-        requirePremium(userId);
         String message = request.message().trim();
         if (message.isEmpty() || message.length() > MAX_MESSAGE_LENGTH) throw new IllegalArgumentException("Câu hỏi phải từ 1 đến 2.000 ký tự.");
         String threadId = normalizeThreadId(request.threadId());
@@ -162,7 +155,6 @@ public class PersonalAssistantService {
 
     @Transactional(readOnly = true)
     public List<PersonalChatMessageResponse> history(Long userId, String threadId) {
-        requirePremium(userId);
         String normalized = normalizeThreadId(threadId);
         return messageRepository.findTop100ByUserIdAndThreadIdOrderByCreatedAtAsc(userId, normalized).stream()
                 .map(item -> new PersonalChatMessageResponse(item.getId(), item.getRole(), item.getContent(), readSources(item.getSourcesJson()), item.getResponseSource(), item.getCreatedAt())).toList();
@@ -170,7 +162,6 @@ public class PersonalAssistantService {
 
     @Transactional
     public void deleteThread(Long userId, String threadId) {
-        requirePremium(userId);
         messageRepository.deleteByUserIdAndThreadId(userId, normalizeThreadId(threadId));
     }
 
@@ -311,7 +302,6 @@ public class PersonalAssistantService {
                 profile.getDietPreferences(), profile.getDailyRoutine(), profile.getAvailableTrainingTime(), profile.getAvailableEquipment(),
                 profile.getHealthLimits(), profile.getPersonalRules(), profile.getAdditionalGuidance(), profile.getUpdatedAt());
     }
-    private void requirePremium(Long userId) { featureAccessService.requireFeature(userId, PREMIUM_FEATURE); }
     private record ScoredPersonal(PersonalKnowledgeChunk chunk, long score) {}
     private record ScoredShared(KnowledgeChunk chunk, long score) {}
 }

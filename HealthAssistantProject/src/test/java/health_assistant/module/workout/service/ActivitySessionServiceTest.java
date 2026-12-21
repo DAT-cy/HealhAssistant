@@ -117,4 +117,24 @@ class ActivitySessionServiceTest {
         assertThat(result.paceSecondsPerKm()).isNotNull();
         assertThat(result.gpsSampleCount()).isEqualTo(2);
     }
+
+    @Test
+    void allowsRerunningACompletedSlotAsANewSession() {
+        slot.setStatus("COMPLETED");
+        slot.setCompletedAt(Instant.now().minusSeconds(3600));
+        when(sessions.findFirstByPlanSlotIdAndStatusInOrderByStartedAtDesc(5L, List.of("IN_PROGRESS", "PAUSED")))
+                .thenReturn(Optional.empty());
+        when(sessions.saveAndFlush(any(ActivitySession.class))).thenAnswer(invocation -> {
+            ActivitySession saved = invocation.getArgument(0);
+            saved.setId(99L);
+            return saved;
+        });
+
+        var result = service.start(userId, 3L, 5L);
+
+        assertThat(result.id()).isEqualTo(99L);
+        assertThat(result.status()).isEqualTo("IN_PROGRESS");
+        assertThat(slot.getStatus()).isEqualTo("IN_PROGRESS");
+        assertThat(slot.getCompletedAt()).isNull();
+    }
 }

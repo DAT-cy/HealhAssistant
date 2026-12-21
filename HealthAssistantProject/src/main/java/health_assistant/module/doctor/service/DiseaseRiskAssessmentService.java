@@ -6,6 +6,7 @@ import health_assistant.module.doctor.dto.RiskRoutingDecision;
 import health_assistant.module.doctor.entity.Disease;
 import health_assistant.module.doctor.entity.DoctorProfile;
 import health_assistant.module.doctor.entity.DoctorReviewRequest;
+import health_assistant.module.doctor.entity.ReviewMessage;
 import health_assistant.module.doctor.repository.*;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Sort;
@@ -33,6 +34,8 @@ public class DiseaseRiskAssessmentService {
     private final DoctorProfileRepository doctorRepository;
     private final DoctorReviewRequestRepository requestRepository;
     private final ObjectMapper objectMapper;
+    private final health_assistant.module.notification.service.NotificationService notificationService;
+    private final ReviewChatService chatService;
 
     /** Kết quả đánh giá rủi ro, chưa ghi gì vào DB. */
     public record Assessment(String decision, String reason, List<String> codes, String policyVersion, String riskSummary) {
@@ -88,6 +91,19 @@ public class DiseaseRiskAssessmentService {
                 .filter(r -> Objects.equals(r.getPolicyVersion(), assessment.policyVersion()));
     }
 
+    /**
+     * Kích hoạt lại đúng yêu cầu đã duyệt: chỉ so bộ bệnh của yêu cầu với hồ sơ hiện tại,
+     * KHÔNG so lại policyVersion được tính mới – Admin sửa cấu hình bệnh sẽ làm yêu cầu đã duyệt mất hiệu lực oan.
+     */
+    @Transactional(readOnly = true)
+    public Optional<DoctorReviewRequest> findApprovedRequestForActivation(Long userId, Assessment assessment, Long requestId) {
+        if (requestId == null) return Optional.empty();
+        return requestRepository.findById(requestId)
+                .filter(r -> userId.equals(r.getUserId()))
+                .filter(r -> "COMPLETED".equals(r.getStatus()) && r.getAppliedAt() == null)
+                .filter(r -> Objects.equals(r.getDiseaseCodes(), assessment.codesKey()));
+    }
+
     /** Yêu cầu của chính người dùng đã được bác sĩ duyệt và chưa kích hoạt. */
     @Transactional(readOnly = true)
     public DoctorReviewRequest approvedRequestOf(Long userId, Long requestId) {
@@ -107,18 +123,37 @@ public class DiseaseRiskAssessmentService {
                 .filter(revision -> !requestRepository.existsByPreviousRequestId(revision.getId()));
     }
 
-    /** Tạo yêu cầu bác sĩ kiểm tra, kèm phương án AI (nếu có). Không tạo trùng khi còn yêu cầu đang mở. */
+    /** Tạo yêu cầu bác sĩ kiểm tra, kèm phương án AI (nếu có). Mỗi lần gửi là một yêu cầu riêng. */
     @Transactional
     public RiskRoutingDecision submit(Long userId, Long roadmapId, Assessment assessment, String fullText,
                                       String aiPlanJson, String scheduleJson, DoctorReviewRequest previous) {
-        var existing = findOpenRequest(userId, assessment.decision());
-        if (existing.isPresent()) return new RiskRoutingDecision(assessment.decision(), "Yêu cầu trước đó vẫn đang được xử lý.", existing.get().getId(), assessment.policyVersion());
+        return submit(userId, roadmapId, assessment, fullText, aiPlanJson, scheduleJson, previous, null);
+    }
+
+    /** Như trên, kèm phương án người dùng đã chọn (0–2) để bác sĩ duyệt xong kích hoạt đúng phương án đó. */
+    @Transactional
+    public RiskRoutingDecision submit(Long userId, Long roadmapId, Assessment assessment, String fullText,
+                                      String aiPlanJson, String scheduleJson, DoctorReviewRequest previous,
+                                      Integer selectedOptionIndex) {
+        return submit(userId, roadmapId, assessment, fullText, aiPlanJson, scheduleJson, previous, selectedOptionIndex, null);
+    }
+
+    /**
+     * Như trên, kèm lộ trình đích khi yêu cầu được gửi từ chế độ "Tạo lộ trình tiếp theo":
+     * bác sĩ duyệt xong thì phần lộ trình mới được ghép vào lộ trình đó thay vì tạo lộ trình độc lập.
+     */
+    @Transactional
+    public RiskRoutingDecision submit(Long userId, Long roadmapId, Assessment assessment, String fullText,
+                                      String aiPlanJson, String scheduleJson, DoctorReviewRequest previous,
+                                      Integer selectedOptionIndex, Long mergeIntoRoadmapId) {
         DoctorReviewRequest request = new DoctorReviewRequest();
         request.setUserId(userId); request.setRoadmapId(roadmapId); request.setDecision(assessment.decision()); request.setReason(assessment.reason()); request.setFullText(fullText);
         request.setDiseaseCodes(assessment.codesKey()); request.setPolicyVersion(assessment.policyVersion());
         request.setPriority(assessment.urgent() ? "HIGH" : "NORMAL");
         request.setRiskSummary(assessment.riskSummary());
         request.setAiPlanJson(aiPlanJson); request.setScheduleJson(scheduleJson);
+        request.setSelectedOptionIndex(selectedOptionIndex);
+        request.setMergeIntoRoadmapId(mergeIntoRoadmapId);
         if (previous != null) request.setPreviousRequestId(previous.getId());
         if (assessment.urgent()) {
             // Ca CRITICAL: không cần bác sĩ. Đóng ngay (REFERRED) để không nằm "chờ phân công" và chặn người dùng.
@@ -129,6 +164,7 @@ public class DiseaseRiskAssessmentService {
             if (sameDoctorActive) assignTo(request, sameDoctor); else assign(request);
         }
         DoctorReviewRequest saved = requestRepository.saveAndFlush(request);
+        if (saved.getAssignedDoctorId() != null) notifyAssigned(saved);
         return new RiskRoutingDecision(assessment.decision(), assessment.reason(), saved.getId(), assessment.policyVersion());
     }
 
@@ -137,6 +173,9 @@ public class DiseaseRiskAssessmentService {
     public void markApplied(Long requestId, Long userId, Long roadmapId) {
         requestRepository.findByIdForUpdate(requestId).filter(r -> userId.equals(r.getUserId())).ifPresent(r -> {
             r.setAppliedAt(Instant.now()); r.setRoadmapId(roadmapId); requestRepository.save(r);
+            notificationService.notify(userId, health_assistant.module.notification.service.NotificationService.ROADMAP_READY,
+                    "Lộ trình đã sẵn sàng", "Phương án bác sĩ duyệt đã được kích hoạt, mở Lộ trình để bắt đầu.",
+                    health_assistant.module.notification.service.NotificationService.LINK_ROADMAP, roadmapId);
         });
     }
 
@@ -151,7 +190,10 @@ public class DiseaseRiskAssessmentService {
         String previous = request.getUserReply() == null ? "" : request.getUserReply() + "\n";
         request.setUserReply(previous + "[" + Instant.now() + "] " + text);
         if (request.getAssignedDoctorId() != null) { request.setStatus("ASSIGNED"); } else { assign(request); }
-        return requestRepository.save(request);
+        DoctorReviewRequest saved = requestRepository.save(request);
+        // Câu trả lời vào đúng hội thoại của yêu cầu này; việc báo chuông cho bác sĩ do hội thoại đảm nhiệm.
+        chatService.post(saved, ReviewMessage.USER, userId, text);
+        return saved;
     }
 
     /** Giao các yêu cầu đang chờ phân công cho bác sĩ vừa online (gọi từ heartbeat). */
@@ -164,10 +206,9 @@ public class DiseaseRiskAssessmentService {
             if (request.getAssignedDoctorId() != null || URGENT_MEDICAL_ATTENTION.equals(request.getDecision())) continue;
             Set<String> specialties = specialtiesOf(request);
             if (!specialties.isEmpty() && !matches(doctor, specialties) && anyActiveSpecialist(specialties)) continue;
-            assignTo(request, doctorId); requestRepository.save(request); count++;
+            assignTo(request, doctorId); requestRepository.save(request); notifyAssigned(request); count++;
         }
-        return count;
-    }
+        return count;    }
 
     /**
      * Phân công: ưu tiên bác sĩ online đúng chuyên khoa → online bất kỳ → đúng chuyên khoa (offline)
@@ -189,6 +230,13 @@ public class DiseaseRiskAssessmentService {
 
     private void assignTo(DoctorReviewRequest request, Long doctorId) {
         request.setAssignedDoctorId(doctorId); request.setAssignedAt(Instant.now()); request.setStatus("ASSIGNED");
+    }
+
+    /** Báo bác sĩ vừa được giao yêu cầu (gọi sau khi yêu cầu đã có id). */
+    private void notifyAssigned(DoctorReviewRequest request) {
+        notificationService.notify(request.getAssignedDoctorId(), health_assistant.module.notification.service.NotificationService.DOCTOR_ASSIGNED,
+                "Có yêu cầu mới cần bác sĩ xem", "Yêu cầu #" + request.getId() + " vừa được giao cho bạn.",
+                health_assistant.module.notification.service.NotificationService.LINK_DOCTOR_REQUEST, request.getId());
     }
 
     @SafeVarargs

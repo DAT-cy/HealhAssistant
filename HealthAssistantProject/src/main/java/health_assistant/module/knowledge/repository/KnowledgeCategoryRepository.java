@@ -7,6 +7,8 @@ import java.util.List;
 import java.util.Optional;
 
 public interface KnowledgeCategoryRepository extends JpaRepository<KnowledgeCategory, Long> {
+    List<KnowledgeCategory> findAllByOrderBySortOrderAsc();
     List<KnowledgeCategory> findAllByActiveTrueOrderBySortOrderAsc();
+    Optional<KnowledgeCategory> findByCode(String code);
     Optional<KnowledgeCategory> findByCodeAndActiveTrue(String code);
 }

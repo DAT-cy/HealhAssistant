@@ -11,6 +11,8 @@ public interface KnowledgeDocumentRepository extends JpaRepository<KnowledgeDocu
     Optional<KnowledgeDocument> findByFileSha256AndDeletedAtIsNull(String fileSha256);
     long countByDeletedAtIsNull();
     long countByStatusAndDeletedAtIsNull(String status);
-    long countByCategoryModuleAndStatusAndDeletedAtIsNull(String module, String status);
-    java.util.List<KnowledgeDocument> findAllByCategoryModuleAndStatusAndDeletedAtIsNullOrderByCreatedAtDesc(String module, String status);
+    long countByActiveFalseAndDeletedAtIsNull();
+    long countByCategoryIdAndDeletedAtIsNull(Long categoryId);
+    long countByCategoryModuleAndStatusAndActiveTrueAndDeletedAtIsNull(String module, String status);
+    java.util.List<KnowledgeDocument> findAllByCategoryModuleAndStatusAndActiveTrueAndDeletedAtIsNullOrderByCreatedAtDesc(String module, String status);
 }

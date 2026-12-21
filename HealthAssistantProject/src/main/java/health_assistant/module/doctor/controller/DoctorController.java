@@ -52,6 +52,11 @@ public class DoctorController {
         return ResponseEntity.ok(DefaultRes.res(StatusCode.OK, ResponseMessage.UPDATED, portalService.decide(id, SecurityUtils.getCurrentUserId(), request)));
     }
 
+    @PostMapping("/reviews/{id}/messages")
+    public ResponseEntity<DefaultRes<List<ReviewMessageResponse>>> sendMessage(@PathVariable Long id, @Valid @RequestBody DoctorRequestReplyRequest body) {
+        return ResponseEntity.ok(DefaultRes.res(StatusCode.OK, ResponseMessage.UPDATED, portalService.sendMessage(id, SecurityUtils.getCurrentUserId(), body.message())));
+    }
+
     @PostMapping("/reviews/{id}/start")
     public ResponseEntity<DefaultRes<DoctorReviewRequestResponse>> start(@PathVariable Long id) {
         return ResponseEntity.ok(DefaultRes.res(StatusCode.OK, ResponseMessage.UPDATED, portalService.startReview(id, SecurityUtils.getCurrentUserId())));

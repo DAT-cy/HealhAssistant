@@ -1,7 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { CameraView, useCameraPermissions, type CameraType } from 'expo-camera';
-import { useQuery } from '@tanstack/react-query';
-import React, { useRef, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';import React, { useRef, useState } from 'react';
 import { ActivityIndicator, Image, ScrollView, Text, TextInput, View } from 'react-native';
 import { Pressable } from '@/components/ui/Pressable';
 import AppButton from '@/components/ui/AppButton';
@@ -36,11 +35,9 @@ export default function GymCoachModal({ visible, roadmapId, slot, onClose, onSav
   const [message, setMessage] = useState('');
 
   const exerciseQuery = useQuery({ queryKey: ['gym', 'exercise-options'], queryFn: gymWorkoutService.exerciseOptions, enabled: visible });
-  const premiumQuery = useQuery({ queryKey: ['feature-access', 'AI_GYM_CAMERA'], queryFn: gymWorkoutService.premiumAccess, enabled: visible });
   const historyQuery = useQuery({ queryKey: ['gym', 'history', slot?.id], queryFn: () => gymWorkoutService.history(slot!.id), enabled: visible && Boolean(slot?.id) });
   const exercises: ExerciseGuide[] = exerciseQuery.data?.exercises ?? [];
   const hiddenExercises = exerciseQuery.data?.hidden ?? [];
-  const premium = premiumQuery.data?.enabled === true;
   const selectedExercise = exercises.find((exercise) => exercise.code === selectedCode) ?? null;
 
   const beginWorkout = async () => {
@@ -57,7 +54,6 @@ export default function GymCoachModal({ visible, roadmapId, slot, onClose, onSav
   };
 
   const enableCamera = async () => {
-    if (premiumQuery.isError) { setMessage('Không kiểm tra được quyền Premium. Hãy thử lại.'); return; }
     if (!permission?.granted) {
       const result = await requestPermission();
       if (!result.granted) { setMessage('Quyền camera bị từ chối. Bạn vẫn có thể tập theo hướng dẫn và nhập kết quả.'); return; }
@@ -67,7 +63,7 @@ export default function GymCoachModal({ visible, roadmapId, slot, onClose, onSav
   };
 
   const takePhoto = async () => {
-    if (!camera.current || !session || !premium || busy || reportedPain) return;
+    if (!camera.current || !session || busy || reportedPain) return;
     setBusy(true);
     setMessage('');
     try {
@@ -77,9 +73,7 @@ export default function GymCoachModal({ visible, roadmapId, slot, onClose, onSav
       const result = await gymWorkoutService.analyzePhoto(session.id, { uri: photo.uri, mimeType: 'image/jpeg', fileName: 'pose-check.jpg' }, facing);
       setFeedback(result);
     } catch (error) {
-      if (error instanceof ApiError && error.status === 403) {
-        setMessage('Phân tích AI camera là tính năng Premium và quyền này chưa được cấp cho tài khoản.');
-      } else setMessage(error instanceof ApiError ? error.message : error instanceof Error ? error.message : 'Không thể phân tích ảnh.');
+      setMessage(error instanceof ApiError ? error.message : error instanceof Error ? error.message : 'Không thể phân tích ảnh.');
     } finally { setBusy(false); }
   };
 
@@ -113,7 +107,7 @@ export default function GymCoachModal({ visible, roadmapId, slot, onClose, onSav
   return <AppModal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={close}>
     <ScrollView style={{ flex: 1, backgroundColor: colors.surface }} contentContainerStyle={{ padding: 18, paddingTop: 32, paddingBottom: 34 }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 9 }}>
-        <View style={{ flex: 1 }}><Text style={{ color: colors.textPrimary, fontSize: 18, fontWeight: '800' }}>Coach gym</Text><Text style={{ color: colors.textSecondary, fontSize: 11, marginTop: 3 }}>{slot.activity} · {slot.startTime}–{slot.endTime}</Text></View>
+        <View style={{ flex: 1 }}><Text style={{ color: colors.textPrimary, fontSize: 18, fontWeight: '800' }}>Huấn luyện viên gym</Text><Text style={{ color: colors.textSecondary, fontSize: 11, marginTop: 3 }}>{slot.activity} · {slot.startTime}–{slot.endTime}</Text></View>
         <Pressable onPress={close} accessibilityRole="button" accessibilityLabel="Đóng coach gym" style={{ width: 40, height: 40, alignItems: 'center', justifyContent: 'center' }}><Ionicons name="close" size={22} color={colors.textSecondary} /></Pressable>
       </View>
       {!session ? <>
@@ -153,10 +147,10 @@ export default function GymCoachModal({ visible, roadmapId, slot, onClose, onSav
           </View>
         </View> : <Pressable onPress={() => void enableCamera()} accessibilityRole="button" style={{ height: 150, marginTop: 12, alignItems: 'center', justifyContent: 'center', borderRadius: 8, backgroundColor: colors.surfaceRaised }}><Ionicons name="camera-outline" size={32} color={colors.primary} /><Text style={{ color: colors.textPrimary, fontSize: 11, fontWeight: '700', marginTop: 7 }}>{permission?.granted ? 'Mở camera trước/sau' : 'Cấp quyền và mở camera'}</Text><Text style={{ color: colors.textSecondary, fontSize: 10, marginTop: 3 }}>Chỉ xin quyền khi bạn mở camera</Text></Pressable>}
         {cameraActive ? <View style={{ flexDirection: 'row', gap: 8, marginTop: 9 }}>
-          <Pressable disabled={!premium || busy || reportedPain} onPress={() => void takePhoto()} accessibilityRole="button" style={{ flex: 1, minHeight: 42, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, borderRadius: 7, backgroundColor: premium ? colors.primary : colors.surfaceRaised, opacity: busy || reportedPain ? 0.5 : 1 }}><Ionicons name="scan-outline" size={16} color={premium ? colors.textInverse : colors.textSecondary} /><Text style={{ color: premium ? colors.textInverse : colors.textSecondary, fontSize: 10, fontWeight: '800' }}>Chụp ảnh kiểm tra</Text></Pressable>
+          <Pressable disabled={busy || reportedPain} onPress={() => void takePhoto()} accessibilityRole="button" style={{ flex: 1, minHeight: 42, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, borderRadius: 7, backgroundColor: colors.primary, opacity: busy || reportedPain ? 0.5 : 1 }}><Ionicons name="scan-outline" size={16} color={colors.textInverse} /><Text style={{ color: colors.textInverse, fontSize: 10, fontWeight: '800' }}>Chụp ảnh kiểm tra</Text></Pressable>
           <Pressable onPress={() => setCameraActive(false)} accessibilityRole="button" style={{ minHeight: 42, paddingHorizontal: 10, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: colors.border, borderRadius: 7 }}><Text style={{ color: colors.textSecondary, fontSize: 10, fontWeight: '700' }}>Đóng camera</Text></Pressable>
         </View> : null}
-        {premiumQuery.isPending ? <Text style={{ color: colors.textSecondary, fontSize: 10, marginTop: 9 }}>Đang kiểm tra quyền Premium...</Text> : !premium ? <View style={{ padding: 10, marginTop: 9, borderRadius: 7, backgroundColor: '#FDF5E9' }}><Text style={{ color: colors.warning, fontSize: 10, fontWeight: '800' }}>Phân tích ảnh AI nâng cao là tính năng Premium</Text><Text style={{ color: colors.textSecondary, fontSize: 10, lineHeight: 15, marginTop: 4 }}>Bạn vẫn có thể dùng camera preview, xem hướng dẫn và ghi nhận buổi tập. Quyền được xác minh ở backend.</Text></View> : <Text style={{ color: colors.primary, fontSize: 10, marginTop: 8 }}>Premium · tối đa 10 ảnh/buổi, cách nhau ít nhất 5 giây ({10 - (feedback?.analysesRemaining ?? 10)} đã dùng)</Text>}
+        {<Text style={{ color: colors.primary, fontSize: 10, marginTop: 8 }}>Tối đa 10 ảnh/buổi, cách nhau ít nhất 5 giây ({10 - (feedback?.analysesRemaining ?? 10)} đã dùng)</Text>}
         {capturedUri ? <Image source={{ uri: capturedUri }} accessibilityLabel="Ảnh tư thế vừa chụp" resizeMode="cover" style={{ width: 110, height: 110, marginTop: 10, borderRadius: 7 }} /> : null}
         {busy ? <ActivityIndicator color={colors.primary} style={{ marginTop: 12 }} /> : null}
         {feedback ? <View style={{ padding: 12, marginTop: 10, borderRadius: 8, backgroundColor: feedback.safetyConcern ? '#FCEDEF' : colors.surfaceRaised }}>

@@ -5,5 +5,8 @@ public record KnowledgeCategoryResponse(
         Long id,
         String code,
         String name,
-        String module
+        String module,
+        /** false = danh mục đã ngừng dùng, tài liệu trong đó không còn được AI dùng. */
+        boolean active,
+        long documentCount
 ) {}

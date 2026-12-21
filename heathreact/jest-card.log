@@ -1,0 +1,58 @@
+﻿node.exe : npm warn Unknown env config "devdir". This will stop working in the next major version of npm. See `npm 
+help npmrc` for supported config options.
+At line:1 char:1
++ & "C:\Program Files\nodejs/node.exe" "C:\Program Files\nodejs/node_mo ...
++ ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (npm warn Unknow...config options.:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+FAIL src/features/Health/components/DoctorRequestStatusCard.test.tsx
+  ΓùÅ DoctorRequestStatusCard (m├án Lß╗Ö tr├¼nh cß╗ºa ng╞░ß╗¥i d├╣ng) ΓÇ║ trß║íng th├íi REVISION_REQUESTED -> "B├íc 
+s─⌐ y├¬u cß║ºu sß╗¡a lß╗Ö tr├¼nh"
+
+    Unable to find an element with text: B├íc s─⌐ y├¬u cß║ºu sß╗¡a lß╗Ö tr├¼nh
+
+    [36m<View>[39m
+      [36m<View>[39m
+        [36m<View>[39m
+          [36m<Text>[39m
+            [0m∩äö[0m
+          [36m</Text>[39m
+        [36m</View>[39m
+        [36m<View>[39m
+          [36m<Text>[39m
+            [0mTHEO D├òI Y├èU Cß║ªU B├üC S─¿[0m
+          [36m</Text>[39m
+          [36m<Text>[39m
+            [0mAI ─æang ─æiß╗üu chß╗ënh lß╗Ö tr├¼nh[0m
+          [36m</Text>[39m
+        [36m</View>[39m
+      [36m</View>[39m
+      [36m<Text>[39m
+        [0mAI ─æang t├¡nh lß║íi ph╞░╞íng ├ín theo g├│p ├╜ cß╗ºa b├íc s─⌐. Bß║ín kh├┤ng cß║ºn l├ám g├¼ th├¬m, vui 
+l├▓ng chß╗¥ trong gi├óy l├ít.[0m
+      [36m</Text>[39m
+      [36m<Text>[39m
+        [0mL├╜ do chuyß╗ân b├íc s─⌐: [0m
+        [0mC├│ bß╗çnh t─âng huyß║┐t ├íp[0m
+      [36m</Text>[39m
+    [36m</View>[39m
+
+      48 |   ])('trß║íng th├íi %s -> "%s"', async (status, title) => {
+      49 |     await render(<DoctorRequestStatusCard requests={[request({ status, completedAt: status === 'COMPLETED' 
+|| status === 'REJECTED' ? '2026-11-18T05:00:00Z' : null })]} />);
+    > 50 |     expect(screen.getByText(title)).toBeTruthy();
+         |                   ^
+      51 |     expect(screen.getByText('L├╜ do chuyß╗ân b├íc s─⌐: C├│ bß╗çnh t─âng huyß║┐t ├íp')).toBeTruthy();
+      52 |   });
+      53 |
+
+      at getByText (src/features/Health/components/DoctorRequestStatusCard.test.tsx:50:19)
+      at asyncGeneratorStep (node_modules/@babel/runtime/helpers/asyncToGenerator.js:3:17)
+      at _next (node_modules/@babel/runtime/helpers/asyncToGenerator.js:17:9)
+
+Test Suites: 1 failed, 1 total
+Tests:       1 failed, 20 passed, 21 total
+Snapshots:   0 total
+Time:        3.15 s, estimated 5 s
+Ran all test suites matching src/features/Health/components/DoctorRequestStatusCard.

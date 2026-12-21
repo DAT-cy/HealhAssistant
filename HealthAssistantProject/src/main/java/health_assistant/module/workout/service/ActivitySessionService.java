@@ -45,11 +45,15 @@ public class ActivitySessionService {
         ActivitySession active = sessionRepository.findFirstByPlanSlotIdAndStatusInOrderByStartedAtDesc(slotId, ACTIVE_STATES).orElse(null);
         if (active != null) return toResponse(active);
         String slotStatus = normalize(slot.getStatus());
-        if (!"UPCOMING".equals(slotStatus) && !"IN_PROGRESS".equals(slotStatus)) {
-            throw new IllegalArgumentException("Khung giờ đã kết thúc và không thể bắt đầu lại.");
-        }
+        // Cho phép làm lại mọi trạng thái khung giờ (đã xong, bỏ qua, hủy, quá hạn...) — mỗi lần bắt đầu là một bản ghi hoạt động mới.
+        boolean rerun = !"UPCOMING".equals(slotStatus) && !"IN_PROGRESS".equals(slotStatus);
 
         Instant now = Instant.now();
+        if (rerun) {
+            slot.setStatus("IN_PROGRESS");
+            slot.setStartedAt(now);
+            slot.setCompletedAt(null);
+        }
         ActivitySession session = new ActivitySession();
         session.setUserId(userId);
         session.setRoadmapId(roadmapId);
@@ -148,6 +152,9 @@ public class ActivitySessionService {
         slot.setCompletedAt(endedAt);
         slot.setActualDurationMinutes(Math.toIntExact((activeSeconds + 59) / 60));
         slot.setNotes(blankToNull(request.notes()));
+        // Theo dõi trong app là phương án phụ của chạy bộ/đi bộ: kết quả đo được tính là đã xác minh.
+        slot.setVerificationStatus("VERIFIED");
+        slot.setVerifiedAt(endedAt);
         slotRepository.saveAndFlush(slot);
         return toResponse(completed);
     }
@@ -254,7 +261,6 @@ public class ActivitySessionService {
     private RoadmapRecord ownedActiveRoadmap(Long userId, Long roadmapId) {
         RoadmapRecord roadmap = roadmapRepository.findByIdAndUserId(roadmapId, userId)
                 .orElseThrow(() -> new EntityNotFoundException("Không tìm thấy lộ trình của tài khoản này."));
-        if (!"ACTIVE".equals(roadmap.getStatus())) throw new IllegalArgumentException("Chỉ có thể theo dõi hoạt động trong lộ trình đang chạy.");
         return roadmap;
     }
 
