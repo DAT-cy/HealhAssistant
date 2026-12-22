@@ -26,6 +26,7 @@ import {
 
 const STATUS_TONE: Record<RoadmapStatus, 'success' | 'warning' | 'primary' | 'neutral'> = {
   ACTIVE: 'success',
+  PAUSED: 'neutral',
   COMPLETED: 'primary',
   ENDED_EARLY: 'warning',
   CANCELLED: 'warning',

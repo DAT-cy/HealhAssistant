@@ -35,10 +35,15 @@ import java.util.Set;
 @Service
 @Slf4j
 public class RoadmapKnowledgeService {
-    static final int MAX_CONTEXT_CHARS = 4000;
+    static final int MAX_CONTEXT_BASE_CHARS = 4000;
+    /** Ngân sách riêng cho tài liệu Dinh dưỡng/Tập luyện gắn bệnh – không bị tài liệu chung chiếm chỗ. */
+    static final int DISEASE_CONTEXT_BUDGET = 6000;
+    static final int MAX_CONTEXT_CHARS = DISEASE_CONTEXT_BUDGET + MAX_CONTEXT_BASE_CHARS;
     /** Tài liệu (tối đa MAX_CONTEXT_CHARS) + phần thư viện bài tập. */
     static final int MAX_PROMPT_CHARS = MAX_CONTEXT_CHARS + 1500;
     private static final int MAX_CHUNK_CHARS = 700;
+    /** Độ dài tối đa một đoạn tài liệu bệnh trước khi cắt (đoạn đầu ngắn hơn để mọi tài liệu đều có mặt). */
+    static final int DISEASE_CHUNK_CHARS = 900;
     private static final int MAX_DOCUMENTS = 4;
     private static final int CHUNKS_PER_DOCUMENT = 2;
     /** Tài liệu chung (không gắn bệnh) đưa vào ngữ cảnh – đủ chỗ cho cả tài liệu bộ môn lẫn tài liệu nền. */
@@ -132,6 +137,24 @@ public class RoadmapKnowledgeService {
             bySport.put(sport, matchesFor(sport, query));
         }
         return new RoadmapDetailKnowledge(detailContextText(bySport), bySport);
+    }
+
+    /**
+     * Tài liệu Dinh dưỡng/Tập luyện gắn đúng bệnh của người dùng cho prompt lịch chi tiết (bước 8).
+     * Đọc thẳng theo {@code disease_code} nên không phụ thuộc câu hỏi tìm kiếm của bộ môn.
+     */
+    @Transactional(readOnly = true)
+    public String diseaseContext(List<String> diseaseCodes) {
+        try {
+            List<Disease> diseases = diseasesOf(diseaseCodes);
+            if (diseases.isEmpty() || chunkRepository == null) return "";
+            StringBuilder context = new StringBuilder();
+            appendDiseaseDocuments(context, new StringBuilder(), new ArrayList<>(), diseases);
+            return context.toString();
+        } catch (RuntimeException exception) {
+            log.warn("Không gom được tài liệu bệnh cho lịch chi tiết ({})", exception.getClass().getSimpleName());
+            return "";
+        }
     }
 
     /** Tài liệu của một bộ môn: ưu tiên embedding; lỗi/không có thì lọc theo sport_code. */
@@ -235,11 +258,7 @@ public class RoadmapKnowledgeService {
         SportTopics.Scheduled scheduled = SportTopics.of(schedule, topics);
 
         // 1) Hướng dẫn trong danh mục bệnh do Admin/Doctor quản lý.
-        List<Disease> diseases = new ArrayList<>();
-        for (String code : diseaseCodes) {
-            if (code == null || code.isBlank() || code.toUpperCase(Locale.ROOT).startsWith("CUSTOM:")) continue;
-            diseaseRepository.findByCodeAndActiveTrue(code).ifPresent(diseases::add);
-        }
+        List<Disease> diseases = diseasesOf(diseaseCodes);
         for (Disease disease : diseases) {
             String guidance = joinNonBlank(" ", disease.getCareGuidance(), disease.getSpecialInstructions());
             if (guidance.isBlank()) continue;
@@ -248,30 +267,8 @@ public class RoadmapKnowledgeService {
                     "Danh mục bệnh lý nội bộ", httpUrl(disease.getReferenceSource()), null, disease.getCode()));
         }
 
-        // 2) Tài liệu đã duyệt được gắn với đúng bệnh của người dùng.
-        Set<String> terms = words(goal + " " + diseases.stream().map(Disease::getName).reduce("", (a, b) -> a + " " + b));
-        if (!diseases.isEmpty()) {
-            List<String> codes = diseases.stream().map(Disease::getCode).toList();
-            Map<Long, List<KnowledgeChunk>> byDocument = new LinkedHashMap<>();
-            for (KnowledgeChunk chunk : chunkRepository.findApprovedByDiseaseCodes(codes)) {
-                byDocument.computeIfAbsent(chunk.getDocument().getId(), id -> new ArrayList<>()).add(chunk);
-            }
-            byDocument.values().stream().limit(MAX_DOCUMENTS).forEach(chunks -> {
-                KnowledgeDocument document = chunks.get(0).getDocument();
-                // Tài liệu không đúng bộ môn đang tập thì bỏ hẳn, kể cả khỏi "Nguồn tham khảo".
-                String text = document.getTitle() + " " + chunks.stream().map(KnowledgeChunk::getContent).reduce("", (a, b) -> a + " " + b);
-                if (!documentFits(document, text, scheduled, topics)) return;
-                chunks.stream()
-                        .sorted(Comparator.comparingLong((KnowledgeChunk c) -> -overlap(terms, c.getContent()))
-                                .thenComparingInt(KnowledgeChunk::getChunkIndex))
-                        .limit(CHUNKS_PER_DOCUMENT)
-                        .forEach(c -> append(context, "[Tài liệu: " + document.getTitle() + "] " + clip(c.getContent(), MAX_CHUNK_CHARS)));
-                keptText.append(' ').append(document.getTitle());
-                chunks.forEach(chunk -> keptText.append(' ').append(chunk.getContent()));
-                markCovered(document, scheduled, coveredSports);
-                references.add(internal(document));
-            });
-        }
+        // 2) Tài liệu đã duyệt được gắn với đúng bệnh của người dùng (cả Dinh dưỡng lẫn Tập luyện).
+        appendDiseaseDocuments(context, keptText, references, diseases);
 
         // 3) Tài liệu đã duyệt gắn đúng bộ môn của lịch: luôn có trong "Nguồn tham khảo",
         //    kể cả khi nội dung chi tiết của chúng chỉ được dùng ở bước sinh lịch chi tiết.
@@ -303,6 +300,105 @@ public class RoadmapKnowledgeService {
 
         String text = context.length() > MAX_PROMPT_CHARS ? context.substring(0, MAX_PROMPT_CHARS) : context.toString();
         return new RoadmapKnowledge(text, dedupe(references), uncoveredSports(schedule, keptText.toString(), coveredSports));
+    }
+
+    /** Tên danh mục để đọc trong prompt (NUTRITION → Dinh dưỡng). */
+    static String categoryLabel(KnowledgeDocument document) {
+        String code = document == null || document.getCategory() == null ? "" : document.getCategory().getCode();
+        if (code == null) return "Tài liệu";
+        return switch (code.trim().toUpperCase(Locale.ROOT)) {
+            case "NUTRITION", "FOOD" -> "Dinh dưỡng";
+            case "EXERCISE" -> "Tập luyện";
+            default -> "Tài liệu";
+        };
+    }
+
+    /**
+     * Tài liệu Dinh dưỡng/Tập luyện gắn đúng bệnh của người dùng: giữ ĐỦ mọi tài liệu đã duyệt (không giới hạn 4),
+     * không lọc theo bộ môn (tài liệu bệnh là trung tính về môn) và chia ngân sách riêng
+     * {@link #DISEASE_CONTEXT_BUDGET} để tài liệu chung không chiếm chỗ.
+     * Mỗi tài liệu luôn có ít nhất một đoạn ngắn; đoạn còn lại được thêm khi còn ngân sách.
+     */
+    private void appendDiseaseDocuments(StringBuilder context, StringBuilder keptText, List<RoadmapReference> references,
+                                        List<Disease> diseases) {
+        if (diseases.isEmpty() || chunkRepository == null) return;
+        List<String> codes = diseases.stream().map(Disease::getCode).toList();
+        Map<Long, List<KnowledgeChunk>> byDocument = new LinkedHashMap<>();
+        for (KnowledgeChunk chunk : chunkRepository.findApprovedByDiseaseCodes(codes)) {
+            if (chunk.getDocument() == null) continue;
+            byDocument.computeIfAbsent(chunk.getDocument().getId(), id -> new ArrayList<>()).add(chunk);
+        }
+        diseaseDocumentsText(context, keptText, references, diseases, byDocument);
+    }
+
+    /**
+     * Phần ghép chữ của {@link #appendDiseaseDocuments}: tách riêng để kiểm thử không cần DB.
+     * Mọi tài liệu đều có mặt (đoạn ngắn), rồi thêm các đoạn còn lại trong ngân sách {@link #DISEASE_CONTEXT_BUDGET}.
+     */
+    static void diseaseDocumentsText(StringBuilder context, StringBuilder keptText, List<RoadmapReference> references,
+                                     List<Disease> diseases, Map<Long, List<KnowledgeChunk>> byDocument) {
+        if (diseases == null || byDocument == null || byDocument.isEmpty()) return;
+        Set<String> terms = words(names(diseases));
+        int used = 0;
+        // Lượt 1: mỗi tài liệu một đoạn ngắn để MỌI tài liệu của bệnh đều xuất hiện.
+        int share = Math.max(150, Math.min(400, DISEASE_CONTEXT_BUDGET / byDocument.size() - 120));
+        Map<Long, Set<Long>> keptChunks = new LinkedHashMap<>();
+        for (Map.Entry<Long, List<KnowledgeChunk>> entry : byDocument.entrySet()) {
+            KnowledgeDocument document = entry.getValue().get(0).getDocument();
+            KnowledgeChunk best = bestChunk(entry.getValue(), terms);
+            if (best == null) continue;
+            String line = diseaseHeader(document) + clip(best.getContent(), share);
+            if (context.length() + line.length() + 1 > MAX_CONTEXT_CHARS) break;
+            appendRaw(context, line);
+            keptChunks.computeIfAbsent(document.getId(), id -> new LinkedHashSet<>()).add(best.getId());
+            used += line.length() + 1;
+            if (keptText != null) keptText.append(' ').append(document.getTitle());
+            if (references != null && references.stream().noneMatch(reference -> document.getId().equals(reference.documentId()))) {
+                references.add(internal(document));
+            }
+        }
+        // Lượt 2: các đoạn còn lại, dài hơn, cho tới khi hết ngân sách của tài liệu bệnh.
+        for (Map.Entry<Long, List<KnowledgeChunk>> entry : byDocument.entrySet()) {
+            KnowledgeDocument document = entry.getValue().get(0).getDocument();
+            Set<Long> kept = keptChunks.getOrDefault(document.getId(), Set.of());
+            for (KnowledgeChunk chunk : sortedChunks(entry.getValue(), terms)) {
+                if (kept.contains(chunk.getId())) continue;
+                if (used >= DISEASE_CONTEXT_BUDGET) return;
+                String line = "[Tài liệu bệnh – " + document.getTitle() + " – " + categoryLabel(document) + "] " + clip(chunk.getContent(), DISEASE_CHUNK_CHARS);
+                if (context.length() + line.length() + 1 > MAX_CONTEXT_CHARS) return;
+                appendRaw(context, line);
+                used += line.length() + 1;
+            }
+        }
+    }
+
+    /** Tiêu đề đoạn tài liệu bệnh: tên bệnh + danh mục (Dinh dưỡng/Tập luyện) để AI biết đang dùng dữ liệu nào. */
+    private static String diseaseHeader(KnowledgeDocument document) {
+        String disease = document.getDiseaseCode() == null || document.getDiseaseCode().isBlank() ? "" : " – bệnh " + document.getDiseaseCode();
+        return "[Tài liệu bệnh – " + document.getTitle() + disease + " – " + categoryLabel(document) + "] ";
+    }
+
+    private static String names(List<Disease> diseases) {
+        StringBuilder result = new StringBuilder();
+        for (Disease disease : diseases) result.append(' ').append(disease.getName() == null ? "" : disease.getName());
+        return result.toString();
+    }
+
+    private static List<KnowledgeChunk> sortedChunks(List<KnowledgeChunk> chunks, Set<String> terms) {
+        return chunks.stream()
+                .sorted(Comparator.comparingLong((KnowledgeChunk c) -> -overlap(terms, c.getContent()))
+                        .thenComparingInt(KnowledgeChunk::getChunkIndex))
+                .toList();
+    }
+
+    private static KnowledgeChunk bestChunk(List<KnowledgeChunk> chunks, Set<String> terms) {
+        if (chunks == null || chunks.isEmpty()) return null;
+        return sortedChunks(chunks, terms).get(0);
+    }
+
+    private static void appendRaw(StringBuilder context, String line) {
+        if (!context.isEmpty()) context.append('\n');
+        context.append(line);
     }
 
     /**
@@ -343,6 +439,8 @@ public class RoadmapKnowledgeService {
      */
     static boolean documentFits(KnowledgeDocument document, String text, SportTopics.Scheduled scheduled,
                                 Map<String, List<String>> topics) {
+        // Tài liệu theo BỆNH (Dinh dưỡng/Tập luyện cho người bệnh) áp dụng cho mọi bộ môn: không loại vì lệch môn.
+        if (document != null && document.getDiseaseCode() != null && !document.getDiseaseCode().isBlank()) return true;
         String sportCode = document == null ? null : document.getSportCode();
         if (sportCode != null && !sportCode.isBlank()) {
             String code = sportCode.trim().toUpperCase(Locale.ROOT);
@@ -403,12 +501,24 @@ public class RoadmapKnowledgeService {
     }
 
     private List<SportCatalog> safeSports() {
+        if (sportCatalogService == null) return List.of();
         try {
             return sportCatalogService.activeSports();
         } catch (RuntimeException exception) {
             // Không có DB (unit test) hoặc bảng chưa sẵn sàng: dùng từ khoá mặc định.
             return List.of();
         }
+    }
+
+    /** Danh mục bệnh đang hoạt động của các mã người dùng khai (bỏ mã tự nhập CUSTOM:). */
+    private List<Disease> diseasesOf(List<String> diseaseCodes) {
+        List<Disease> diseases = new ArrayList<>();
+        if (diseaseRepository == null || diseaseCodes == null) return diseases;
+        for (String code : diseaseCodes) {
+            if (code == null || code.isBlank() || code.toUpperCase(Locale.ROOT).startsWith("CUSTOM:")) continue;
+            diseaseRepository.findByCodeAndActiveTrue(code).ifPresent(diseases::add);
+        }
+        return diseases;
     }
 
     /** Lịch có buổi gym/sức mạnh (theo tên hoạt động hoặc loại khung giờ) thì mới cần thư viện bài tập. */
@@ -439,7 +549,8 @@ public class RoadmapKnowledgeService {
 
     private static RoadmapReference internal(KnowledgeDocument document) {
         return new RoadmapReference(RoadmapReference.INTERNAL_DOCUMENT, document.getTitle(),
-                document.getSourceOrganization(), httpUrl(document.getSourceUrl()), document.getId(), null);
+                document.getSourceOrganization(), httpUrl(document.getSourceUrl()), document.getId(), document.getDiseaseCode(),
+                null, document.getCategory() == null ? null : document.getCategory().getCode());
     }
 
     /**

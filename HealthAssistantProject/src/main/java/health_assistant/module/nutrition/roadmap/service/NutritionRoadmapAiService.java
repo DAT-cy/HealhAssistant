@@ -157,7 +157,14 @@ public class NutritionRoadmapAiService {
 
     public record Request(long userId, String name, String goal, String type, LocalDate startDate, int durationDays,
                           String profileContext, String allergyContext, String preferences, String weeklyNote,
-                          String budgetNote, String ragContext, List<String> sourceTitles) {}
+                          String budgetNote, String avoidNote, String mealTimes, String ragContext, List<String> sourceTitles, String diseaseCodes) {
+        public Request(long userId, String name, String goal, String type, LocalDate startDate, int durationDays,
+                       String profileContext, String allergyContext, String preferences, String weeklyNote,
+                       String budgetNote, String ragContext, List<String> sourceTitles) {
+            this(userId, name, goal, type, startDate, durationDays, profileContext, allergyContext, preferences,
+                    weeklyNote, budgetNote, null, null, ragContext, sourceTitles, "");
+        }
+    }
 
     private record Lot(String name, String overview, List<String> focusPoints, List<GeneratedDay> days) {}
 
@@ -178,7 +185,7 @@ public class NutritionRoadmapAiService {
                 continue;
             }
             JsonNode dayNode = dayNodes.get(index);
-            List<GeneratedMeal> meals = parseMeals(dayNode.path("meals"), request.allergyContext());
+            List<GeneratedMeal> meals = parseMeals(dayNode.path("meals"), request.allergyContext(), request.diseaseCodes());
             days.add(new GeneratedDay(dates.get(index), clip(dayNode.path("focus").asText(""), 500), meals));
         }
         List<String> focus = new ArrayList<>();
@@ -186,8 +193,9 @@ public class NutritionRoadmapAiService {
         return new Lot(clip(output.path("name").asText(""), 160), clip(output.path("overview").asText(""), 1500), focus, days);
     }
 
-    private List<GeneratedMeal> parseMeals(JsonNode mealsNode, String allergyContext) {
+    private List<GeneratedMeal> parseMeals(JsonNode mealsNode, String allergyContext, String diseaseCodes) {
         Set<String> forbidden = AllergyGuard.forbiddenTerms(allergyContext);
+        Set<String> diseaseForbidden = DiseaseFoodGuard.forbiddenTerms(diseaseCodes);
         List<GeneratedMeal> meals = new ArrayList<>();
         for (int mealIndex = 0; mealIndex < MEAL_TYPES.size(); mealIndex++) {
             String mealType = MEAL_TYPES.get(mealIndex);
@@ -202,23 +210,32 @@ public class NutritionRoadmapAiService {
                         if (option == null) continue;
                         // BR-NR-024 / EX-008: chặn món vi phạm dị ứng đã khai báo trước khi hiển thị.
                         if (AllergyGuard.conflicts(option, forbidden)) continue;
+                        // Món trái với bệnh đã khai (vd. hải sản có vỏ khi Gout) cũng bị loại trước khi hiển thị.
+                        if (DiseaseFoodGuard.conflicts(optionText(option), diseaseForbidden)) continue;
                         if (options.stream().anyMatch(existing -> existing.name().equalsIgnoreCase(option.name()))) continue;
                         options.add(option);
                     }
                 }
             }
-            // Mỗi bữa luôn đủ 3 lựa chọn: AI trả thiếu hoặc món bị lọc vì dị ứng thì bù khung tham khảo.
+            // Mỗi bữa luôn đủ 3 lựa chọn: AI trả thiếu hoặc món bị lọc vì dị ứng/bệnh thì bù khung tham khảo.
             int variant = 0;
             while (options.size() < MAX_OPTIONS_PER_MEAL) {
-                options.add(referenceOption(mealIndex, variant++, forbidden));
+                options.add(referenceOption(mealIndex, variant++, forbidden, diseaseForbidden));
             }
             meals.add(new GeneratedMeal(mealType, options));
         }
         return meals;
     }
 
+    /** Tên món + nguyên liệu + cách nấu: dùng để đối chiếu với từ khoá món cần tránh. */
+    private static String optionText(GeneratedOption option) {
+        return option.name() + " " + option.recipe().dishName() + " " + option.recipe().cookingMethod() + " "
+                + option.recipe().ingredients().stream().map(MealRecipeView.Ingredient::name)
+                .reduce("", (a, b) -> a + " " + b);
+    }
+
     /** Món bù tối thiểu để bữa luôn có 3 lựa chọn; đánh dấu rõ là khung tham khảo, chưa cá nhân hoá. */
-    private GeneratedOption referenceOption(int mealIndex, int variant, Set<String> forbidden) {
+    private GeneratedOption referenceOption(int mealIndex, int variant, Set<String> forbidden, Set<String> diseaseForbidden) {
         String[][] templates = {
                 { "Bữa sáng cân bằng", "Cháo yến mạch với sữa chua và trái cây ít ngọt", "Bánh mì nguyên cám trứng luộc", "Sinh tố chuối sữa hạt" },
                 { "Bữa trưa đủ chất", "Cơm gạo lứt, ức gà áp chảo và rau luộc", "Bún gạo cá đồng hấp", "Cơm đậu hũ sốt cà và rau" },
@@ -240,12 +257,12 @@ public class NutritionRoadmapAiService {
         double fat = macros[meal][3] + offset * 2;
         GeneratedOption option = new GeneratedOption(name,
                 "Khung tham khảo để bữa luôn có 3 lựa chọn; hãy kiểm tra lại khẩu phần với hồ sơ dị ứng của bạn.",
-                new MealRecipeView(false, name, null, null, null, "", List.of(), List.of(), List.of()),
+                new MealRecipeView(false, name, null, null, null, "", List.of(), List.of(), List.of(), false),
                 kcal, protein, carb, fat, "");
-        if (AllergyGuard.conflicts(option, forbidden)) {
+        if (AllergyGuard.conflicts(option, forbidden) || DiseaseFoodGuard.conflicts(optionText(option), diseaseForbidden)) {
             String safeName = "Món tham khảo an toàn " + (variant + 1);
             return new GeneratedOption(safeName, option.description(),
-                    new MealRecipeView(false, safeName, null, null, null, "", List.of(), List.of(), List.of()),
+                    new MealRecipeView(false, safeName, null, null, null, "", List.of(), List.of(), List.of(), false),
                     kcal, protein, carb, fat, "");
         }
         return option;
@@ -283,7 +300,7 @@ public class NutritionRoadmapAiService {
 
     private MealRecipeView parseRecipe(JsonNode node, String dishName) {
         if (node == null || !node.isObject() || !node.path("available").asBoolean(false)) {
-            return new MealRecipeView(false, dishName, null, null, null, "", List.of(), List.of(), List.of());
+            return new MealRecipeView(false, dishName, null, null, null, "", List.of(), List.of(), List.of(), false);
         }
         List<MealRecipeView.Ingredient> ingredients = new ArrayList<>();
         node.path("ingredients").forEach(item -> {
@@ -297,12 +314,12 @@ public class NutritionRoadmapAiService {
         List<String> tips = textList(node.path("healthyTips"), 5, 300);
         if (ingredients.isEmpty() || steps.isEmpty()) {
             // BR-NR-025 / EX-009: recipe thiếu định lượng không được coi là recipe hoàn chỉnh.
-            return new MealRecipeView(false, dishName, null, null, null, "", List.of(), List.of(), List.of());
+            return new MealRecipeView(false, dishName, null, null, null, "", List.of(), List.of(), List.of(), false);
         }
         return new MealRecipeView(true, clip(node.path("dishName").asText(dishName), 180),
                 boundedInt(node, "servings", 1, 20), boundedInt(node, "prepMinutes", 0, 600),
                 boundedInt(node, "cookMinutes", 0, 600), clip(node.path("cookingMethod").asText(""), 120),
-                ingredients, steps, tips);
+                ingredients, steps, tips, node.path("aiGenerated").asBoolean(false));
     }
 
     private List<String> textList(JsonNode node, int maxItems, int maxLength) {
@@ -349,7 +366,7 @@ public class NutritionRoadmapAiService {
                 String name = templates[index][1] + (variant == 0 ? "" : variant == 1 ? " (biến thể thêm rau)" : " (biến thể đổi đạm)");
                 options.add(new GeneratedOption(name,
                         "Khung mẫu tham khảo từ tài liệu, chưa được AI cá nhân hoá cho hồ sơ của bạn.",
-                        new MealRecipeView(false, name, null, null, null, "", List.of(), List.of(), List.of()),
+                        new MealRecipeView(false, name, null, null, null, "", List.of(), List.of(), List.of(), false),
                         base[0] + variant * 40, base[1] + variant * 3, base[2] + variant * 5, base[3] + variant * 2, title));
             }
             meals.add(new GeneratedMeal(MEAL_TYPES.get(index), options));
@@ -364,7 +381,9 @@ public class NutritionRoadmapAiService {
                 Nhiệm vụ: tạo lịch ăn cho %d ngày (%s → %s), mỗi ngày đúng 3 bữa BREAKFAST, LUNCH, DINNER; mỗi bữa đúng 3 món để người dùng chọn.
                 Quy tắc bắt buộc:
                 - Chỉ dựa trên tài liệu RAG bên dưới; không bịa nguồn. sourceTitle phải là đúng tiêu đề tài liệu đã dùng hoặc rỗng.
-                - Không đưa nguyên liệu vi phạm dị ứng của người dùng. Mỗi món phải có recipe đầy đủ định lượng (gram/ml/thìa/bát), 3-8 bước nấu; nếu không đủ tin cậy thì recipe.available=false.
+                - Không đưa nguyên liệu vi phạm dị ứng của người dùng. Mỗi món phải có recipe đầy đủ định lượng (gram/ml/thìa/bát), 3-8 bước nấu.
+                - Ưu tiên công thức lấy từ tài liệu RAG; nếu tài liệu không có cách chế biến cho món đó thì TỰ VIẾT công thức đầy đủ dựa trên kiến thức dinh dưỡng chung, đặt recipe.aiGenerated=true và sourceTitle rỗng. Chỉ để recipe.available=false khi món thực sự không có cách làm (vd. món mua sẵn, chỉ rửa ăn).
+                - Công thức tự viết phải tôn trọng dị ứng/cần tránh, mục tiêu calo và bệnh lý đã khai; recipe.aiGenerated=false khi công thức lấy từ tài liệu.
                 - Mỗi món bắt buộc điền caloriesKcal, proteinG, carbohydratesG, fatG (số ước tính hợp lý theo định lượng, không bỏ trống).
                 - Không chẩn đoán, không kê đơn, không khẳng định hiệu quả điều trị.
                 - Mục tiêu là ràng buộc: mọi món và khẩu phần phải bám mục tiêu người dùng. Nếu mục tiêu là giảm cân thì mỗi ngày không vượt nhu cầu calo duy trì, ưu tiên đạm nạc, rau, hạn chế tinh bột nhanh/đồ ngọt; nếu là tăng cơ/tăng cân thì thặng dư nhẹ và đủ đạm; không đưa món đi ngược mục tiêu.
@@ -375,6 +394,9 @@ public class NutritionRoadmapAiService {
                 Ràng buộc theo mục tiêu: %s
                 Loại lộ trình: %s
                 Dị ứng/kiêng kỵ: %s
+                Thực phẩm cần tránh (từ hồ sơ hoặc người dùng khai ở bước thiết lập): %s
+                Giờ bữa ăn người dùng chọn: %s
+                Món cần tránh vì bệnh lý đã khai: %s
                 Sở thích: %s
                 Ưu tiên ngắn hạn theo tuần: %s
                 (Nếu có nhiều dòng, mỗi dòng/mục ứng với một tuần theo thứ tự: tuần 1, tuần 2, ... Hãy điều chỉnh món ăn của từng tuần theo đúng ưu tiên của tuần đó.)
@@ -388,6 +410,9 @@ public class NutritionRoadmapAiService {
                 "người dùng hiện tại", AiPromptSanitizer.sanitize(request.goal(), 200),
                 AiPromptSanitizer.sanitize(health_assistant.module.coach.service.RoadmapGoal.constraint(request.goal()), 400),
                 AiPromptSanitizer.sanitize(request.type(), 20), AiPromptSanitizer.sanitize(request.allergyContext(), 500),
+                AiPromptSanitizer.sanitize(request.avoidNote(), 500),
+                AiPromptSanitizer.sanitize(request.mealTimes(), 60),
+                AiPromptSanitizer.sanitize(DiseaseFoodGuard.describe(request.diseaseCodes()), 500),
                 AiPromptSanitizer.sanitize(request.preferences(), 500), AiPromptSanitizer.sanitize(request.weeklyNote(), 500),
                 AiPromptSanitizer.sanitize(request.budgetNote(), 300),
                 AiPromptSanitizer.sanitize(request.profileContext(), 1200),
@@ -422,6 +447,7 @@ public class NutritionRoadmapAiService {
         optionProps.putObject("sourceTitle").put("type", "STRING");
         ObjectNode recipe = optionProps.putObject("recipe").put("type", "OBJECT").putObject("properties");
         recipe.putObject("available").put("type", "BOOLEAN");
+        recipe.putObject("aiGenerated").put("type", "BOOLEAN");
         recipe.putObject("dishName").put("type", "STRING");
         recipe.putObject("servings").put("type", "INTEGER");
         recipe.putObject("prepMinutes").put("type", "INTEGER");
@@ -447,22 +473,46 @@ public class NutritionRoadmapAiService {
 
     // ---------------------------------------------------------------- Hỏi AI theo bữa / theo món
 
+    /** Mô tả công thức một món cho prompt chat: đầy đủ nguyên liệu, bước nấu; ghi rõ khi chưa có trong kho tài liệu. */
+    private static String recipeText(MealRecipeView recipe) {
+        if (recipe == null || !recipe.available()) return "chưa có công thức trong kho tài liệu";
+        StringBuilder text = new StringBuilder();
+        if (recipe.servings() != null) text.append(recipe.servings()).append(" khẩu phần; ");
+        if (recipe.prepMinutes() != null || recipe.cookMinutes() != null) {
+            text.append("sơ chế ").append(recipe.prepMinutes() == null ? "?" : recipe.prepMinutes())
+                    .append(" phút, nấu ").append(recipe.cookMinutes() == null ? "?" : recipe.cookMinutes()).append(" phút; ");
+        }
+        if (!recipe.cookingMethod().isBlank()) text.append("cách nấu: ").append(recipe.cookingMethod()).append("; ");
+        if (!recipe.ingredients().isEmpty()) {
+            text.append("nguyên liệu: ").append(recipe.ingredients().stream()
+                    .map(item -> item.name() + " " + item.amount()).reduce((a, b) -> a + ", " + b).orElse("")).append("; ");
+        }
+        if (!recipe.steps().isEmpty()) {
+            text.append("các bước: ").append(String.join(" / ", recipe.steps())).append("; ");
+        }
+        if (!recipe.healthyTips().isEmpty()) text.append("lưu ý: ").append(String.join(" / ", recipe.healthyTips())).append("; ");
+        text.append(recipe.aiGenerated() ? "(công thức do AI soạn, không có trong kho tài liệu)" : "(công thức từ kho tài liệu)");
+        return text.toString();
+    }
+
     /** Hỏi AI về một bữa (3 món kèm calo/đạm/carb/béo) hoặc một món cụ thể đã chọn, kèm hồ sơ cơ thể hiện tại. */
     public String askAboutMeal(String question, String mealContext, List<GeneratedOption> options, GeneratedOption selected,
                                UserProfile profile) {
         String safeQuestion = AiPromptSanitizer.sanitize(question, 500);
+        if (geminiClient.isConfigured() && isAcknowledgement(safeQuestion)) {
+            // "ok", "cảm ơn"... không phải câu hỏi: trả lời ngắn, không sinh công thức.
+            return "Dạ. Bạn muốn hỏi thêm gì về món hoặc bữa này không? Ví dụ: cách nấu, thay nguyên liệu, khẩu phần.";
+        }
         if (!geminiClient.isConfigured()) {
             return "AI chưa được cấu hình nên chưa trả lời được. Bạn thử lại sau nhé.";
         }
         StringBuilder optionText = new StringBuilder();
         for (GeneratedOption option : options) {
-            optionText.append("- ").append(option.name()).append(macros(option)).append('\n');
+            optionText.append("- ").append(option.name()).append(macros(option))
+                    .append(" · Công thức: ").append(recipeText(option.recipe())).append('\n');
         }
         String selectedText = selected == null ? "(chưa chọn món)"
-                : selected.name() + macros(selected) + (selected.recipe().available()
-                    ? " · Nguyên liệu: " + selected.recipe().ingredients().stream()
-                        .map(item -> item.name() + " " + item.amount()).reduce((a, b) -> a + ", " + b).orElse("")
-                    : "");
+                : selected.name() + macros(selected) + " · Công thức: " + recipeText(selected.recipe());
         String profileText = profile == null ? "Chưa có hồ sơ."
                 : "Tuổi " + profile.getAge() + ", giới tính " + profile.getGender()
                     + ", cao " + profile.getHeightCm() + "cm, nặng " + profile.getWeightKg() + "kg"
@@ -470,24 +520,47 @@ public class NutritionRoadmapAiService {
                     + ", mục tiêu dinh dưỡng " + profile.getNutritionGoal()
                     + ", cân nặng mục tiêu " + profile.getTargetWeightKg() + "kg"
                     + (profile.getAllergies() == null || profile.getAllergies().isBlank() ? "" : ", dị ứng " + profile.getAllergies())
-                    + (profile.getDietaryRestrictions() == null || profile.getDietaryRestrictions().isBlank() ? "" : ", chế độ ăn " + profile.getDietaryRestrictions());
+                    + (profile.getDietaryRestrictions() == null || profile.getDietaryRestrictions().isBlank() ? "" : ", chế độ ăn " + profile.getDietaryRestrictions())
+                    + (profile.getDiseaseCodes() == null || profile.getDiseaseCodes().isBlank() ? "" : ", bệnh lý đã khai " + profile.getDiseaseCodes());
         String prompt = """
-                Bạn là trợ lý dinh dưỡng trong ứng dụng sức khỏe cá nhân. Trả lời bằng tiếng Việt, ngắn gọn (tối đa 180 từ), JSON theo schema.
+                Bạn là trợ lý dinh dưỡng trong ứng dụng sức khỏe cá nhân. Trả lời bằng tiếng Việt, ngắn gọn (tối đa 400 từ), JSON theo schema.
                 Ngữ cảnh: %s của lộ trình dinh dưỡng.
                 Cơ thể hiện tại của người dùng: %s
                 Các món trong bữa:
                 %s
                 Món người dùng đang chọn: %s
                 Câu hỏi của người dùng: %s
-                Quy tắc: trả lời dựa trên số liệu calo/đạm/carb/béo ở trên và hồ sơ cơ thể; không chẩn đoán, không kê đơn; nếu cần nguyên liệu thì liệt kê theo món đã chọn.
+                Quy tắc:
+                - Trả lời ĐÚNG câu người dùng hỏi, đúng ngữ pháp/ý của câu đó: câu hỏi ngắn thì trả lời ngắn, câu chào/cảm ơn/xác nhận ("ok", "cảm ơn", "được") thì đáp lại 1-2 câu, KHÔNG liệt kê công thức.
+                - Chỉ đưa công thức hoặc các bước nấu khi người dùng hỏi về cách làm/công thức/cách chế biến. Hỏi về dinh dưỡng, khẩu phần, thay nguyên liệu, bảo quản, dị ứng, hợp mục tiêu... thì trả lời đúng chủ đề đó.
+                - Nếu người dùng hỏi về cách làm mà món chưa có công thức trong kho tài liệu, hãy TỰ đề xuất công thức đầy đủ (nguyên liệu kèm định lượng, các bước, thời gian) và nói rõ đây là gợi ý do AI soạn để người dùng tham khảo.
+                - Nếu có công thức trong dữ liệu và câu hỏi liên quan, dùng đúng nguyên liệu/định lượng đó; chỉ rau/đạm/nước chấm có thể thay bằng gì khi người dùng hỏi.
+                - Tôn trọng dị ứng, chế độ ăn và bệnh lý đã khai; không gợi ý món vi phạm.
+                - Không chẩn đoán, không kê đơn, không khẳng định hiệu quả điều trị; nhắc hỏi bác sĩ khi liên quan bệnh lý.
                 """.formatted(mealContext, profileText, optionText.isEmpty() ? "(không có món)" : optionText, selectedText, safeQuestion);
         JsonNode output = readJson(geminiClient.generateJson(prompt, answerSchema(), GeminiClient.Options.CHAT));
         String answer = output == null ? "" : output.path("answer").asText("");
         return answer.isBlank() ? "AI chưa đưa ra câu trả lời, bạn hỏi lại giúp mình nhé." : clip(answer, 2000);
     }
 
-    private static String macros(GeneratedOption option) {
-        return " (" + value(option.caloriesKcal(), "calo") + ", đạm " + value(option.proteinG(), "g")
+    /**
+     * Câu xác nhận/chào/cảm ơn ngắn ("ok", "oke", "cảm ơn", "được", "hi"...) – không phải câu hỏi,
+     * nên không gọi AI để tránh AI sinh thêm công thức dài.
+     */
+    static boolean isAcknowledgement(String question) {
+        if (question == null) return false;
+        String normalized = question.toLowerCase(Locale.ROOT)
+                .replaceAll("[^a-zà-ỹ\\s]", " ").replaceAll("\\s+", " ").trim();
+        if (normalized.isEmpty()) return false;
+        Set<String> acknowledgements = Set.of("ok", "oke", "okay", "okie", "được", "ừ", "uh", "vâng", "dạ",
+                "cảm", "ơn", "thanks", "thank", "you", "hi", "hello", "chào", "rõ", "hiểu", "hay", "tốt", "good");
+        Set<String> fillers = Set.of("nhé", "nha", "bạn", "ạ", "nhiều", "rất", "quá", "vậy", "thế", "à");
+        List<String> words = java.util.Arrays.stream(normalized.split(" "))
+                .filter(word -> !fillers.contains(word)).toList();
+        return !words.isEmpty() && words.size() <= 4 && acknowledgements.containsAll(words);
+    }
+
+    private static String macros(GeneratedOption option) {        return " (" + value(option.caloriesKcal(), "calo") + ", đạm " + value(option.proteinG(), "g")
                 + ", carb " + value(option.carbohydratesG(), "g") + ", béo " + value(option.fatG(), "g") + ")";
     }
 

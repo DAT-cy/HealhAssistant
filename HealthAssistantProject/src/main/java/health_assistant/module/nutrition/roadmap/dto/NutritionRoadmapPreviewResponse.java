@@ -18,7 +18,7 @@ public record NutritionRoadmapPreviewResponse(String name, String type, String g
 
     public record MealRecipeView(boolean available, String dishName, Integer servings, Integer prepMinutes,
                                  Integer cookMinutes, String cookingMethod, List<Ingredient> ingredients,
-                                 List<String> steps, List<String> healthyTips) {
+                                 List<String> steps, List<String> healthyTips, boolean aiGenerated) {
         public record Ingredient(String name, String amount, String note) {}
     }
 

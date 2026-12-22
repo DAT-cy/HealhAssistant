@@ -39,7 +39,7 @@ public class NutritionRoadmap {
     @Column(name = "end_date", nullable = false)
     private LocalDate endDate;
 
-    /** DRAFT, ACTIVE, COMPLETED, ENDED_EARLY, CANCELLED. */
+    /** DRAFT, ACTIVE, PAUSED, COMPLETED, ENDED_EARLY, CANCELLED. */
     @Column(nullable = false, length = 30)
     private String status = "DRAFT";
 

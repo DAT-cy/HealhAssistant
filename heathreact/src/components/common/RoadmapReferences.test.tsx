@@ -8,9 +8,9 @@ import RoadmapReferences from './RoadmapReferences';
 
 jest.mock('@/api/services/knowledge.service', () => ({ knowledgeService: { reference: jest.fn() } }));
 
-const renderRefs = (references: RoadmapReference[]) => render(
+const renderRefs = (references: RoadmapReference[], compact?: boolean) => render(
   <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-    <RoadmapReferences references={references} />
+    <RoadmapReferences references={references} compact={compact} />
   </QueryClientProvider>,
 );
 
@@ -77,5 +77,27 @@ describe('RoadmapReferences', () => {
     fireEvent.press(screen.getByText('Nhảy dây: Hướng dẫn an toàn'));
     expect(await screen.findByText('Khởi động cổ chân, gối; nhảy trên nền mềm, mỗi hiệp 60 giây.')).toBeTruthy();
     expect(knowledgeService.reference).not.toHaveBeenCalled();
+  });
+
+  it('hiện badge danh mục Dinh dưỡng/Tập luyện của tài liệu bệnh', async () => {
+    await renderRefs([
+      { kind: 'INTERNAL_DOCUMENT', title: 'Dinh dưỡng cho người tăng huyết áp', diseaseCode: 'HYPERTENSION', categoryCode: 'NUTRITION', documentId: 70 },
+      { kind: 'INTERNAL_DOCUMENT', title: 'Tập luyện cho người tăng huyết áp', diseaseCode: 'HYPERTENSION', categoryCode: 'EXERCISE', documentId: 71 },
+    ]);
+    expect(screen.getByText('Dinh dưỡng')).toBeTruthy();
+    expect(screen.getByText('Tập luyện')).toBeTruthy();
+  });
+
+  it('chế độ gọn chỉ hiện 3 nguồn đầu (tài liệu bệnh trước) và báo số nguồn còn lại', async () => {
+    await renderRefs([
+      { kind: 'EXTERNAL', title: 'NHS', url: 'https://www.nhs.uk/a' },
+      { kind: 'INTERNAL_DOCUMENT', title: 'Dinh dưỡng COPD', diseaseCode: 'COPD', categoryCode: 'NUTRITION', documentId: 66 },
+      { kind: 'INTERNAL_DOCUMENT', title: 'Tập luyện COPD', diseaseCode: 'COPD', categoryCode: 'EXERCISE', documentId: 67 },
+      { kind: 'EXTERNAL', title: 'WHO', url: 'https://www.who.int/a' },
+    ], true);
+    expect(screen.getByText('Dinh dưỡng COPD')).toBeTruthy();
+    expect(screen.getByText('Tập luyện COPD')).toBeTruthy();
+    expect(screen.queryByText('WHO')).toBeNull();
+    expect(screen.getByText(/\+1 nguồn khác/)).toBeTruthy();
   });
 });

@@ -24,6 +24,10 @@ public class NutritionRoadmapMeal {
     @Column(name = "meal_type", nullable = false, length = 20)
     private String mealType;
 
+    /** Giờ gợi ý cho bữa (HH:mm), người dùng chọn khi tạo lộ trình; null = chưa đặt. */
+    @Column(name = "meal_time", length = 5)
+    private String mealTime;
+
     /** PENDING, SELECTED, COMPLETED, SKIPPED. */
     @Column(nullable = false, length = 20)
     private String status = "PENDING";

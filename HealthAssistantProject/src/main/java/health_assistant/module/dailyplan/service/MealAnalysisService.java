@@ -129,7 +129,7 @@ public class MealAnalysisService {
             return new MealRecipe(true, requiredText(node, "dishName", 160),
                     optionalInt(node, "servings", 1, 6), optionalInt(node, "prepMinutes", 0, 180),
                     optionalInt(node, "cookMinutes", 0, 240), textOrEmpty(node, "cookingMethod", 80),
-                    ingredients, steps, textList(node.path("healthyTips"), 4, 200));
+                    ingredients, steps, textList(node.path("healthyTips"), 4, 200), node.path("aiGenerated").asBoolean(false));
         } catch (IllegalArgumentException invalid) {
             return MealRecipe.unavailable();
         }

@@ -48,10 +48,12 @@ interface Props {
 }
 
 const QUICK_PROMPTS = [
+  'Cách nấu món này thế nào?',
   'Món này cần nguyên liệu gì?',
   'Bữa này bao nhiêu calo, đạm, carb, béo?',
   'Món này có hợp với mục tiêu của tôi không?',
-  'Cách chế biến nhanh nhất là gì?',
+  'Thay nguyên liệu này bằng gì được?',
+  'Khẩu phần cho mục tiêu của tôi là bao nhiêu?',
   'Tôi dị ứng / hạn chế món này được thay bằng gì?',
 ];
 
@@ -81,11 +83,14 @@ export default function NutritionAiChatModal({ visible, onClose, meal, dayIndex,
   threadKeyRef.current = threadKey;
   const scrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
   const { width: windowWidth, height: windowHeight } = useWindowDimensions();
-  // Khối chat đặt absolute nên không được KeyboardAvoidingView đẩy: tự dời lên theo bàn phím (chỉ iOS; Android dùng resize).
+  // Khối chat đặt absolute nên không được KeyboardAvoidingView đẩy: tự dời lên theo bàn phím.
+  // Android chạy adjustResize (app.json: softwareKeyboardLayoutMode=resize) nên cửa sổ đã bị thu lại,
+  // cộng thêm chiều cao bàn phím nữa sẽ bị đẩy lên gấp đôi; chỉ trừ trên iOS.
   const keyboardHeight = useKeyboardHeight();
   const keyboardOffset = Platform.OS === 'ios' ? keyboardHeight : 0;
   const chatWidth = Math.min(400, windowWidth - 28);
-  const chatHeight = Math.max(220, Math.min(560, windowHeight - 150 - keyboardOffset));
+  // Chat chiếm gần hết chiều cao để còn chỗ cho bong bóng trả lời dài khi bàn phím mở.
+  const chatHeight = Math.max(320, Math.min(680, windowHeight - 40 - keyboardOffset));
   // Bong bóng chat: bấm mở rộng ra khung chat, có thể thu gọn lại thành bong bóng.
   const [expanded, setExpanded] = useState(true);
   const anim = useRef(new Animated.Value(1)).current;
@@ -163,12 +168,7 @@ export default function NutritionAiChatModal({ visible, onClose, meal, dayIndex,
 
   return (
     <AppModal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
-      <Pressable
-        style={styles.overlay}
-        onPress={expanded ? undefined : onClose}
-        accessibilityRole={expanded ? undefined : 'button'}
-        accessibilityLabel={expanded ? undefined : 'Đóng chat dinh dưỡng AI'}
-      >
+      <View style={styles.overlay}>
         <Animated.View
           pointerEvents={expanded ? 'auto' : 'none'}
           style={[
@@ -210,7 +210,7 @@ export default function NutritionAiChatModal({ visible, onClose, meal, dayIndex,
               </Text>
             </View>
 
-            <ScrollView ref={scrollRef} style={styles.chat} contentContainerStyle={styles.chatContent} showsVerticalScrollIndicator={false} onContentSizeChange={() => scrollRef.current?.scrollToEnd({ animated: true })}>
+            <ScrollView ref={scrollRef} style={styles.chat} contentContainerStyle={styles.chatContent} showsVerticalScrollIndicator={true} nestedScrollEnabled keyboardShouldPersistTaps="handled" onContentSizeChange={() => scrollRef.current?.scrollToEnd({ animated: true })}>
               {messages.map((message) => {
                 const mine = message.role === 'user';
                 return (
@@ -289,7 +289,7 @@ export default function NutritionAiChatModal({ visible, onClose, meal, dayIndex,
             </View>
           </Pressable>
         ) : null}
-      </Pressable>
+      </View>
     </AppModal>
   );
 }
@@ -361,9 +361,9 @@ const styles = StyleSheet.create({
   quickChip: { paddingHorizontal: 12, paddingVertical: 7, borderRadius: radius.pill, backgroundColor: colors.aiAccentSoft, borderWidth: 1, borderColor: colors.aiAccent + '2E' },
   quickText: { ...typography.micro, color: colors.aiAccent, fontWeight: '500' },
   inputRow: { flexDirection: 'row', alignItems: 'flex-end', gap: spacing.sm },
-  input: { flex: 1, minHeight: 46, maxHeight: 110, ...typography.caption, color: colors.textPrimary, backgroundColor: colors.surfaceRaised, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.borderStrong, paddingHorizontal: spacing.md, paddingVertical: 12 },
-  sendPressable: { width: 46, height: 46 },
-  send: { width: 46, height: 46, borderRadius: 23, alignItems: 'center', justifyContent: 'center' },
+  input: { flex: 1, minHeight: 52, maxHeight: 140, ...typography.body, color: colors.textPrimary, backgroundColor: colors.surfaceRaised, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.borderStrong, paddingHorizontal: spacing.md, paddingVertical: 14 },
+  sendPressable: { width: 52, height: 52 },
+  send: { width: 52, height: 52, borderRadius: 26, alignItems: 'center', justifyContent: 'center' },
   footnote: { ...typography.micro, color: colors.textTertiary, textAlign: 'center', fontWeight: '500' },
   pressed: { opacity: 0.78 },
   disabled: { opacity: 0.5 },

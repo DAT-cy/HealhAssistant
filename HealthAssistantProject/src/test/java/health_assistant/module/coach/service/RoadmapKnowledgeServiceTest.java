@@ -1,6 +1,7 @@
 package health_assistant.module.coach.service;
 
 import health_assistant.module.coach.dto.RoadmapSlotRequest;
+import health_assistant.module.doctor.entity.Disease;
 import health_assistant.module.knowledge.entity.KnowledgeDocument;
 import health_assistant.module.workout.entity.SportCatalog;
 import org.junit.jupiter.api.Test;
@@ -221,8 +222,7 @@ class RoadmapKnowledgeServiceTest {
     }
 
     @Test
-    void detailContextStaysWithinBudgetButKeepsEachDocument() {
-        Map<String, List<RoadmapKnowledgeService.DetailMatch>> bySport = new java.util.LinkedHashMap<>();
+    void detailContextStaysWithinBudgetButKeepsEachDocument() {        Map<String, List<RoadmapKnowledgeService.DetailMatch>> bySport = new java.util.LinkedHashMap<>();
         List<RoadmapKnowledgeService.DetailMatch> many = new java.util.ArrayList<>();
         for (int index = 0; index < 60; index++) {
             many.add(detail("GYM", index, "Gym tài liệu " + index, "Nội dung hướng dẫn tập gym rất dài ".repeat(60), 0.9 - index * 0.001));
@@ -234,5 +234,70 @@ class RoadmapKnowledgeServiceTest {
         // Ngân sách ký tự cắt bớt nội dung, nhưng tài liệu đầu tiên của mỗi tài liệu vẫn được giữ.
         assertThat(context.length()).isLessThanOrEqualTo(RoadmapKnowledgeService.DETAIL_CONTEXT_BUDGET);
         assertThat(context).contains("Gym tài liệu 0");
+    }
+
+    // ===== Tài liệu Dinh dưỡng/Tập luyện theo bệnh =====
+
+    private static KnowledgeDocument diseaseDocument(long id, String title, String diseaseCode, String categoryCode) {
+        health_assistant.module.knowledge.entity.KnowledgeCategory category = new health_assistant.module.knowledge.entity.KnowledgeCategory(categoryCode, categoryCode, 1);
+        KnowledgeDocument document = new KnowledgeDocument();
+        document.setId(id);
+        document.setTitle(title);
+        document.setDiseaseCode(diseaseCode);
+        document.setCategory(category);
+        return document;
+    }
+
+    private static Disease disease(String code, String name) {
+        Disease disease = new Disease();
+        disease.setCode(code);
+        disease.setName(name);
+        return disease;
+    }
+
+    @Test
+    void keepsEveryNutritionAndTrainingDocumentOfEveryDisease() {
+        // 2 bệnh × (Dinh dưỡng + Tập luyện) = 4 tài liệu, vượt giới hạn 4 tài liệu / 2 đoạn của bộ lọc cũ.
+        Map<Long, List<health_assistant.module.knowledge.entity.KnowledgeChunk>> byDocument = new java.util.LinkedHashMap<>();
+        long id = 1;
+        for (String code : List.of("HYPERTENSION", "TYPE2_DIABETES")) {
+            for (String category : List.of("NUTRITION", "EXERCISE")) {
+                KnowledgeDocument document = diseaseDocument(id, code + "-" + category, code, category);
+                byDocument.put(id, List.of(
+                        new health_assistant.module.knowledge.entity.KnowledgeChunk(document, 0, "Đoạn hướng dẫn quan trọng về " + code),
+                        new health_assistant.module.knowledge.entity.KnowledgeChunk(document, 1, "Đoạn bổ sung chi tiết cho " + code)));
+                id++;
+            }
+        }
+        StringBuilder context = new StringBuilder();
+        StringBuilder keptText = new StringBuilder();
+        List<health_assistant.module.coach.dto.RoadmapReference> references = new java.util.ArrayList<>();
+
+        RoadmapKnowledgeService.diseaseDocumentsText(context, keptText, references,
+                List.of(disease("HYPERTENSION", "Tăng huyết áp"), disease("TYPE2_DIABETES", "Đái tháo đường type 2")), byDocument);
+
+        // Không mất tài liệu nào, có cả nhãn bệnh và danh mục Dinh dưỡng/Tập luyện.
+        assertThat(context.toString()).contains("HYPERTENSION-NUTRITION").contains("HYPERTENSION-EXERCISE")
+                .contains("TYPE2_DIABETES-NUTRITION").contains("TYPE2_DIABETES-EXERCISE")
+                .contains("– Dinh dưỡng]").contains("– Tập luyện]");
+        assertThat(references).hasSize(4);
+        assertThat(references).extracting(health_assistant.module.coach.dto.RoadmapReference::categoryCode)
+                .contains("NUTRITION", "EXERCISE");
+    }
+
+    @Test
+    void diseaseDocumentIsNotRejectedBecauseOfAnotherSport() {
+        List<RoadmapSlotRequest> schedule = List.of(slot("GYM", "Tập luyện"));
+        var scheduled = SportTopics.of(schedule);
+        KnowledgeDocument nutrition = diseaseDocument(1, "Dinh dưỡng cho người tăng huyết áp", "HYPERTENSION", "NUTRITION");
+
+        // Tài liệu bệnh có nhắc "đi bộ" không được bị loại khi lịch là Gym.
+        assertThat(RoadmapKnowledgeService.documentFits(nutrition, "Nên đi bộ nhanh 30 phút", scheduled, SportTopics.BY_SPORT)).isTrue();
+    }
+
+    @Test
+    void categoryLabelUsesKnowledgeCategory() {
+        assertThat(RoadmapKnowledgeService.categoryLabel(diseaseDocument(1, "A", "X", "NUTRITION"))).isEqualTo("Dinh dưỡng");
+        assertThat(RoadmapKnowledgeService.categoryLabel(diseaseDocument(2, "B", "X", "EXERCISE"))).isEqualTo("Tập luyện");
     }
 }

@@ -10,7 +10,7 @@ CREATE TABLE IF NOT EXISTS nutrition_roadmaps (
     goal VARCHAR(500) NULL,
     start_date DATE NOT NULL,
     end_date DATE NOT NULL,
-    status VARCHAR(30) NOT NULL DEFAULT 'DRAFT',
+    status VARCHAR(30) NOT NULL DEFAULT 'DRAFT', -- DRAFT, ACTIVE, PAUSED, COMPLETED, ENDED_EARLY, CANCELLED
     source VARCHAR(30) NOT NULL DEFAULT 'AI',
     prompt_version VARCHAR(40) NULL,
     model_version VARCHAR(80) NULL,
@@ -83,6 +83,7 @@ CREATE TABLE IF NOT EXISTS nutrition_roadmap_meals (
     id BIGINT NOT NULL AUTO_INCREMENT,
     day_id BIGINT NOT NULL,
     meal_type VARCHAR(20) NOT NULL,
+    meal_time VARCHAR(5) NULL,
     status VARCHAR(20) NOT NULL DEFAULT 'PENDING',
     selected_option_id BIGINT NULL,
     selected_at DATETIME NULL,

@@ -18,7 +18,7 @@ export default function MealRecipeCard({ recipe, caloriesKcal, proteinG, carbohy
     return (
       <View style={styles.unavailable}>
         <Ionicons name="information-circle-outline" size={15} color={colors.textSecondary} />
-        <Text style={styles.unavailableText}>Công thức chi tiết của món này chưa có trong dữ liệu. Bạn có thể hỏi AI tư vấn dinh dưỡng để được gợi ý cách chế biến nhé.</Text>
+        <Text style={styles.unavailableText}>Công thức chi tiết của món này chưa có trong dữ liệu. Bạn có thể hỏi AI tư vấn dinh dưỡng để được gợi ý công thức và cách chế biến nhé.</Text>
         {caloriesKcal != null || proteinG != null || carbohydratesG != null || fatG != null ? (
           <View style={styles.macroRow}>
             {caloriesKcal != null ? <Macro label="Calo" value={`${Math.round(caloriesKcal)}`} unit="kcal" tone={colors.primary} /> : null}
@@ -32,7 +32,18 @@ export default function MealRecipeCard({ recipe, caloriesKcal, proteinG, carbohy
   }
   return (
     <View style={styles.wrap}>
-      <Text style={styles.dish}>{recipe.dishName}</Text>
+      <View style={styles.dishRow}>
+        <Text style={styles.dish}>{recipe.dishName}</Text>
+        {recipe.aiGenerated ? (
+          <View style={styles.aiBadge}>
+            <Ionicons name="sparkles-outline" size={11} color={colors.aiAccent} />
+            <Text style={styles.aiBadgeText}>AI soạn</Text>
+          </View>
+        ) : null}
+      </View>
+      {recipe.aiGenerated ? (
+        <Text style={styles.aiNote}>Công thức do AI soạn vì kho tài liệu chưa có cách chế biến món này – chỉ để tham khảo, không thay thế chuyên gia dinh dưỡng.</Text>
+      ) : null}
       <View style={styles.metaRow}>
         {recipe.servings ? <Meta icon="people-outline" text={`${recipe.servings} khẩu phần`} /> : null}
         {recipe.prepMinutes ? <Meta icon="cut-outline" text={`Sơ chế ${recipe.prepMinutes}'`} /> : null}
@@ -101,7 +112,11 @@ function Macro({ label, value, unit, tone }: { label: string; value: string; uni
 
 const styles = StyleSheet.create({
   wrap: { gap: spacing.sm },
-  dish: { ...typography.heading3, color: colors.textPrimary },
+  dishRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  dish: { flex: 1, ...typography.heading3, color: colors.textPrimary },
+  aiBadge: { flexDirection: 'row', alignItems: 'center', gap: 3, paddingHorizontal: 7, paddingVertical: 2, borderRadius: radius.pill, backgroundColor: colors.aiAccentSoft, borderWidth: 1, borderColor: colors.aiAccent + '33' },
+  aiBadgeText: { ...typography.micro, color: colors.aiAccent, fontWeight: '800' },
+  aiNote: { ...typography.micro, color: colors.textSecondary, lineHeight: 15 },
   metaRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   metaChip: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 8, paddingVertical: 3, borderRadius: radius.pill, backgroundColor: colors.surfaceRaised },
   metaText: { ...typography.micro, color: colors.textSecondary },

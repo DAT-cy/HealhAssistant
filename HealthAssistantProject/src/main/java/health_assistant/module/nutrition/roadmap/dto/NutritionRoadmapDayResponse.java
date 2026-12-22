@@ -8,7 +8,7 @@ import java.util.List;
 public record NutritionRoadmapDayResponse(Long id, Long roadmapId, String roadmapStatus, int dayIndex, LocalDate date,
                                           String status, String focus, String weeklyFocus, boolean editable,
                                           boolean overrodeDay, List<MealView> meals) {
-    public record MealView(Long id, String mealType, String status, Long selectedOptionId,
+    public record MealView(Long id, String mealType, String mealTime, String status, Long selectedOptionId,
                            String selectedName, String completedAt, String skippedReason,
                            List<OptionView> options) {}
 
@@ -18,7 +18,7 @@ public record NutritionRoadmapDayResponse(Long id, Long roadmapId, String roadma
 
     public record MealRecipeView(boolean available, String dishName, Integer servings, Integer prepMinutes,
                                  Integer cookMinutes, String cookingMethod, List<IngredientView> ingredients,
-                                 List<String> steps, List<String> healthyTips) {}
+                                 List<String> steps, List<String> healthyTips, boolean aiGenerated) {}
 
     public record IngredientView(String name, String amount, String note) {}
 }

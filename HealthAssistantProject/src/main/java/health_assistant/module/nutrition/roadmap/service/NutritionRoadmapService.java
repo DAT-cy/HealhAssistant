@@ -66,7 +66,7 @@ public class NutritionRoadmapService {
         if (profile == null) {
             missing.add(new NutritionProfileCheckResponse.MissingField("profile", "Hồ sơ sức khỏe",
                     "Tạo hồ sơ sức khỏe trước khi lập lộ trình dinh dưỡng."));
-            return NutritionProfileCheckResponse.of(null, null, missing, notes);
+            return NutritionProfileCheckResponse.of(null, null, null, missing, notes);
         }
         if (profile.getAge() == null) {
             missing.add(new NutritionProfileCheckResponse.MissingField("age", "Tuổi",
@@ -94,7 +94,7 @@ public class NutritionRoadmapService {
             missing.add(new NutritionProfileCheckResponse.MissingField("consent", "Đồng ý xử lý dữ liệu",
                     "Cần đồng ý sử dụng dữ liệu hồ sơ và ảnh cho phân tích dinh dưỡng."));
         }
-        return NutritionProfileCheckResponse.of(profile.getId(), profile.getWeightKg(), missing, notes);
+        return NutritionProfileCheckResponse.of(profile.getId(), profile.getWeightKg(), profile.getDiseaseCodes(), missing, notes);
     }
 
     @Transactional(readOnly = true)
@@ -111,7 +111,8 @@ public class NutritionRoadmapService {
     public NutritionRoadmapPreviewResponse preview(Long userId, NutritionRoadmapPreviewRequest request) {
         validatePreviewRequest(request);
         UserProfile profile = profileRepository.findByUserId(userId).orElse(null);
-        List<KnowledgeDocument> documents = knowledgeLookup.resolveSelected(request.documentIds());
+        // Không còn để người dùng chọn tài liệu: dùng tất cả tài liệu Dinh dưỡng đã duyệt, ưu tiên tài liệu theo bệnh trong hồ sơ.
+        List<KnowledgeDocument> documents = knowledgeLookup.documentsForUser(profile == null ? null : profile.getDiseaseCodes());
         String goal = firstNonBlank(request.goal(), profile == null ? null : profile.getNutritionGoal());
         String allergyContext = profile == null ? "" : String.join("; ", java.util.stream.Stream.of(
                 profile.getAllergies(), profile.getRestrictions(), profile.getDietaryRestrictions())
@@ -123,9 +124,12 @@ public class NutritionRoadmapService {
         int durationDays = request.durationDays() == null ? (isOneDay(request.type()) ? 1 : 7) : request.durationDays();
         LocalDate startDate = request.startDate() == null ? LocalDate.now() : request.startDate();
         List<String> titles = documents.stream().map(KnowledgeDocument::getTitle).toList();
+        NutritionRoadmapPreviewRequest.MealTimes mealTimes = normalizeMealTimes(request.mealTimes());
         NutritionRoadmapAiService.GeneratedPlan plan = aiService.generate(new NutritionRoadmapAiService.Request(
                 userId, request.name(), goal, normalizeType(request.type()), startDate, durationDays,
-                profileContext, allergyContext, request.preferences(), request.weeklyNote(), request.budgetNote(), rag.text(), titles));
+                profileContext, allergyContext, request.preferences(), request.weeklyNote(), request.budgetNote(),
+                request.avoidNote(), mealTimesLine(mealTimes), rag.text(), titles,
+                profile == null ? null : profile.getDiseaseCodes()));
 
         List<NutritionRoadmapPreviewResponse.SourceReference> sources = documents.stream()
                 .map(document -> new NutritionRoadmapPreviewResponse.SourceReference(document.getId(), document.getTitle(),
@@ -160,11 +164,12 @@ public class NutritionRoadmapService {
 
     /** Dấu vân tay của yêu cầu xem trước: cùng đầu vào mới được dùng lại bản xem trước đã sinh. */
     private static String previewFingerprint(NutritionRoadmapPreviewRequest request) {
-        return String.join("|", String.valueOf(request.documentIds()), String.valueOf(request.type()),
+        return String.join("|", String.valueOf(request.type()),
                 String.valueOf(request.startDate()), String.valueOf(request.durationDays()),
                 String.valueOf(request.name()), String.valueOf(request.goal()),
                 String.valueOf(request.preferences()), String.valueOf(request.weeklyNote()),
-                String.valueOf(request.budgetNote()));
+                String.valueOf(request.budgetNote()), String.valueOf(request.avoidNote()),
+                String.valueOf(request.mealTimes()));
     }
 
     /** Tạo lộ trình DRAFT (nếu body == null thì tạo lại từ đúng dữ liệu của lần xem trước). */
@@ -176,7 +181,7 @@ public class NutritionRoadmapService {
         NutritionRoadmapPreviewResponse preview = reusePreview(userId, previewRequest);
         if (preview == null) preview = preview(userId, previewRequest);
         UserProfile profile = profileRepository.findByUserId(userId).orElse(null);
-        List<KnowledgeDocument> documents = knowledgeLookup.resolveSelected(previewRequest.documentIds());
+        List<KnowledgeDocument> documents = knowledgeLookup.documentsForUser(profile == null ? null : profile.getDiseaseCodes());
         NutritionKnowledgeLookupService.RagContext rag = knowledgeLookup.buildContext(documents,
                 String.join(" ", preview.goal() == null ? "" : preview.goal(), "thực đơn bữa ăn"));
 
@@ -231,6 +236,7 @@ public class NutritionRoadmapService {
                 NutritionRoadmapMeal meal = new NutritionRoadmapMeal();
                 meal.setDayId(savedDay.getId());
                 meal.setMealType(mealPreview.mealType());
+                meal.setMealTime(mealTimeOf(normalizeMealTimes(request.mealTimes()), mealPreview.mealType()));
                 meal.setStatus("PENDING");
                 meal.setUpdatedAt(LocalDateTime.now());
                 NutritionRoadmapMeal savedMeal = mealRepository.save(meal);
@@ -262,44 +268,49 @@ public class NutritionRoadmapService {
                                                    MultipartFile photo, String note) {
         NutritionRoadmap roadmap = ownedForUpdate(userId, roadmapId);
         if ("ACTIVE".equals(roadmap.getStatus())) throw new IllegalArgumentException("Lộ trình đã được kích hoạt.");
-        if (!Set.of("DRAFT").contains(roadmap.getStatus())) throw new IllegalArgumentException("Chỉ kích hoạt được lộ trình ở trạng thái nháp.");
-        UserProfile profile = profileRepository.findByUserId(userId).orElse(null);
-        // Cân nặng baseline lấy từ hồ sơ; client chỉ gửi khi hồ sơ chưa có.
-        BigDecimal baselineWeight = weightKg != null ? weightKg : profile == null || profile.getWeightKg() == null
-                ? null : BigDecimal.valueOf(profile.getWeightKg());
-        if (baselineWeight == null) throw new IllegalArgumentException("Hồ sơ chưa có cân nặng, hãy cập nhật Hồ sơ dinh dưỡng trước.");
-        if (baselineWeight.compareTo(BigDecimal.valueOf(10)) < 0 || baselineWeight.compareTo(BigDecimal.valueOf(400)) > 0) {
-            throw new IllegalArgumentException("Cân nặng phải trong khoảng 10-400 kg.");
+        if (!Set.of("DRAFT", "PAUSED").contains(roadmap.getStatus())) {
+            throw new IllegalArgumentException("Chỉ kích hoạt được lộ trình ở trạng thái nháp hoặc tạm dừng.");
         }
-        if (baselineRepository.findByRoadmapId(roadmapId).isPresent()) {
-            throw new IllegalStateException("Baseline đã tồn tại và không được ghi đè âm thầm.");
+        // Lộ trình tạm dừng đã có baseline: chỉ bật lại, không tạo baseline mới.
+        boolean resuming = "PAUSED".equals(roadmap.getStatus());
+        if (!resuming) {
+            UserProfile profile = profileRepository.findByUserId(userId).orElse(null);
+            // Cân nặng baseline lấy từ hồ sơ; client chỉ gửi khi hồ sơ chưa có.
+            BigDecimal baselineWeight = weightKg != null ? weightKg : profile == null || profile.getWeightKg() == null
+                    ? null : BigDecimal.valueOf(profile.getWeightKg());
+            if (baselineWeight == null) throw new IllegalArgumentException("Hồ sơ chưa có cân nặng, hãy cập nhật Hồ sơ dinh dưỡng trước.");
+            if (baselineWeight.compareTo(BigDecimal.valueOf(10)) < 0 || baselineWeight.compareTo(BigDecimal.valueOf(400)) > 0) {
+                throw new IllegalArgumentException("Cân nặng phải trong khoảng 10-400 kg.");
+            }
+            if (baselineRepository.findByRoadmapId(roadmapId).isPresent()) {
+                throw new IllegalStateException("Baseline đã tồn tại và không được ghi đè âm thầm.");
+            }
+            String photoKey = null;
+            String photoFilename = null;
+            String photoMime = null;
+            if (photo != null && !photo.isEmpty()) {
+                NutritionRoadmapPhotoStorage.StoredPhoto stored = photoStorage.save(userId, roadmapId, "baseline", photo);
+                photoKey = stored.storageKey();
+                photoFilename = stored.filename();
+                photoMime = stored.contentType();
+            }
+            NutritionRoadmapBaseline baseline = new NutritionRoadmapBaseline();
+            baseline.setRoadmapId(roadmapId);
+            baseline.setWeightKg(baselineWeight);
+            baseline.setPhotoStorageKey(photoKey == null ? "PROFILE" : photoKey);
+            baseline.setPhotoFilename(photoFilename);
+            baseline.setPhotoMime(photoMime);
+            baseline.setNote(note);
+            baseline.setRecordedAt(LocalDateTime.now());
+            baselineRepository.save(baseline);
         }
-        String photoKey = null;
-        String photoFilename = null;
-        String photoMime = null;
-        if (photo != null && !photo.isEmpty()) {
-            NutritionRoadmapPhotoStorage.StoredPhoto stored = photoStorage.save(userId, roadmapId, "baseline", photo);
-            photoKey = stored.storageKey();
-            photoFilename = stored.filename();
-            photoMime = stored.contentType();
-        }
-        NutritionRoadmapBaseline baseline = new NutritionRoadmapBaseline();
-        baseline.setRoadmapId(roadmapId);
-        baseline.setWeightKg(baselineWeight);
-        baseline.setPhotoStorageKey(photoKey == null ? "PROFILE" : photoKey);
-        baseline.setPhotoFilename(photoFilename);
-        baseline.setPhotoMime(photoMime);
-        baseline.setNote(note);
-        baseline.setRecordedAt(LocalDateTime.now());
-        baselineRepository.save(baseline);
 
-        // Một lộ trình ACTIVE tại một thời điểm (quyết định mục 16.3): lộ trình cũ đang chạy bị tạm dừng.
+        // Một lộ trình ACTIVE tại một thời điểm: lộ trình cũ chỉ bị tạm dừng (giữ nguyên tiến độ, bật lại được).
         roadmapRepository.findAllByUserIdAndStatus(userId, "ACTIVE").stream()
                 .filter(other -> !other.getId().equals(roadmapId))
                 .forEach(other -> {
-                    other.setStatus("CANCELLED");
-                    other.setEndReason("Được thay bằng lộ trình mới: " + roadmap.getName());
-                    other.setEndedAt(LocalDateTime.now());
+                    other.setStatus("PAUSED");
+                    other.setEndReason(null);
                     other.setUpdatedAt(LocalDateTime.now());
                     roadmapRepository.save(other);
                 });
@@ -383,7 +394,7 @@ public class NutritionRoadmapService {
             List<NutritionMealOption> mealOptions = options.getOrDefault(meal.getId(), List.of());
             String selectedName = mealOptions.stream().filter(option -> option.getId().equals(meal.getSelectedOptionId()))
                     .map(NutritionMealOption::getName).findFirst().orElse(null);
-            return new NutritionRoadmapDayResponse.MealView(meal.getId(), meal.getMealType(), meal.getStatus(),
+            return new NutritionRoadmapDayResponse.MealView(meal.getId(), meal.getMealType(), meal.getMealTime(), meal.getStatus(),
                     meal.getSelectedOptionId(), selectedName,
                     meal.getCompletedAt() == null ? null : meal.getCompletedAt().toString(), meal.getSkippedReason(),
                     mealOptions.stream().map(option -> {
@@ -749,9 +760,14 @@ public class NutritionRoadmapService {
                 profileRepository.findByUserId(userId).orElse(null)));
     }
 
-    /** Ngữ cảnh bữa đang hỏi: ngày thứ mấy, ngày nào, bữa nào. */
+    /** Ngữ cảnh bữa đang hỏi: ngày thứ mấy, ngày nào, bữa nào, kèm trọng tâm của ngày để AI bám lộ trình. */
     private static String dayContext(NutritionRoadmapDay day, NutritionRoadmapMeal meal) {
-        return "Ngày " + day.getDayIndex() + " (" + day.getRoadmapDate() + "), bữa " + meal.getMealType();
+        StringBuilder context = new StringBuilder("Ngày ").append(day.getDayIndex())
+                .append(" (").append(day.getRoadmapDate()).append("), bữa ").append(meal.getMealType());
+        if (meal.getMealTime() != null) context.append(" lúc ").append(meal.getMealTime());
+        if (day.getFocus() != null && !day.getFocus().isBlank()) context.append(", trọng tâm ngày: ").append(day.getFocus());
+        if (day.getWeeklyFocus() != null && !day.getWeeklyFocus().isBlank()) context.append(", ưu tiên tuần: ").append(day.getWeeklyFocus());
+        return context.toString();
     }
 
     private NutritionRoadmapAiService.GeneratedOption toAiOption(NutritionMealOption option) {
@@ -760,7 +776,7 @@ public class NutritionRoadmapService {
                 view.available(), view.dishName(), view.servings(), view.prepMinutes(), view.cookMinutes(),
                 view.cookingMethod(), view.ingredients().stream().map(item ->
                         new NutritionRoadmapPreviewResponse.MealRecipeView.Ingredient(item.name(), item.amount(), item.note())).toList(),
-                view.steps(), view.healthyTips());
+                view.steps(), view.healthyTips(), view.aiGenerated());
         return new NutritionRoadmapAiService.GeneratedOption(option.getName(), option.getDescription(),
                 recipe, option.getCaloriesKcal() == null ? null : option.getCaloriesKcal().doubleValue(),
                 option.getProteinG() == null ? null : option.getProteinG().doubleValue(),
@@ -772,9 +788,6 @@ public class NutritionRoadmapService {
 
     private void validatePreviewRequest(NutritionRoadmapPreviewRequest request) {
         if (request == null) throw new IllegalArgumentException("Thiếu dữ liệu tạo lộ trình.");
-        if (request.documentIds() == null || request.documentIds().isEmpty()) {
-            throw new IllegalArgumentException("Hãy chọn ít nhất một tài liệu Dinh dưỡng.");
-        }
         if (!Set.of("ONE_DAY", "MULTI_DAY").contains(normalizeType(request.type()))) {
             throw new IllegalArgumentException("Loại lộ trình không hợp lệ.");
         }
@@ -786,6 +799,48 @@ public class NutritionRoadmapService {
 
     private static boolean isOneDay(String type) { return "ONE_DAY".equalsIgnoreCase(type); }
     private static String normalizeType(String type) { return isOneDay(type) ? "ONE_DAY" : "MULTI_DAY"; }
+
+    /** Giờ bữa mặc định khi người dùng không chọn. */
+    private static final NutritionRoadmapPreviewRequest.MealTimes DEFAULT_MEAL_TIMES =
+            new NutritionRoadmapPreviewRequest.MealTimes("07:00", "12:00", "18:30");
+
+    /**
+     * Giờ 3 bữa đã chuẩn hóa: ô trống/sai dạng HH:mm dùng mặc định, và phải tăng dần sáng < trưa < tối.
+     */
+    static NutritionRoadmapPreviewRequest.MealTimes normalizeMealTimes(NutritionRoadmapPreviewRequest.MealTimes times) {
+        if (times == null) return DEFAULT_MEAL_TIMES;
+        String breakfast = validTime(times.breakfast()) ? times.breakfast() : DEFAULT_MEAL_TIMES.breakfast();
+        String lunch = validTime(times.lunch()) ? times.lunch() : DEFAULT_MEAL_TIMES.lunch();
+        String dinner = validTime(times.dinner()) ? times.dinner() : DEFAULT_MEAL_TIMES.dinner();
+        if (!(minutes(breakfast) < minutes(lunch) && minutes(lunch) < minutes(dinner))) {
+            throw new IllegalArgumentException("Giờ bữa ăn chưa hợp lệ: cần đúng dạng HH:mm và sáng < trưa < tối.");
+        }
+        return new NutritionRoadmapPreviewRequest.MealTimes(breakfast, lunch, dinner);
+    }
+
+    private static boolean validTime(String value) {
+        return value != null && value.matches("^([01]\\d|2[0-3]):[0-5]\\d$");
+    }
+
+    private static int minutes(String value) {
+        String[] parts = value.split(":");
+        return Integer.parseInt(parts[0]) * 60 + Integer.parseInt(parts[1]);
+    }
+
+    /** Giờ của một bữa theo loại bữa, để lưu kèm từng bữa trong nháp. */
+    private static String mealTimeOf(NutritionRoadmapPreviewRequest.MealTimes times, String mealType) {
+        return switch (mealType) {
+            case "BREAKFAST" -> times.breakfast();
+            case "LUNCH" -> times.lunch();
+            case "DINNER" -> times.dinner();
+            default -> null;
+        };
+    }
+
+    /** Câu nhắc giờ ăn đưa vào prompt để AI sắp bữa và gợi ý đúng nhịp sinh hoạt. */
+    private static String mealTimesLine(NutritionRoadmapPreviewRequest.MealTimes times) {
+        return "Sáng " + times.breakfast() + ", trưa " + times.lunch() + ", tối " + times.dinner();
+    }
     private static int dayIndex(LocalDate start, LocalDate date) { return (int) ChronoUnit.DAYS.between(start, date); }
 
     private NutritionRoadmap owned(Long userId, Long roadmapId) {
@@ -1004,7 +1059,7 @@ public class NutritionRoadmapService {
         MealRecipe value = new MealRecipe(recipe.available(), recipe.dishName(), recipe.servings(), recipe.prepMinutes(),
                 recipe.cookMinutes(), recipe.cookingMethod(),
                 recipe.ingredients().stream().map(item -> new MealRecipe.Ingredient(item.name(), item.amount(), item.note())).toList(),
-                recipe.steps(), recipe.healthyTips());
+                recipe.steps(), recipe.healthyTips(), recipe.aiGenerated());
         try { return objectMapper.writeValueAsString(value); }
         catch (JsonProcessingException exception) { throw new IllegalStateException("Không thể lưu công thức món ăn.", exception); }
     }
@@ -1018,9 +1073,9 @@ public class NutritionRoadmapService {
                     recipe.prepMinutes(), recipe.cookMinutes(), recipe.cookingMethod(),
                     ingredients,
                     recipe.steps() == null ? List.of() : recipe.steps(),
-                    recipe.healthyTips() == null ? List.of() : recipe.healthyTips());
+                    recipe.healthyTips() == null ? List.of() : recipe.healthyTips(), recipe.aiGenerated());
         } catch (JsonProcessingException exception) {
-            return new NutritionRoadmapDayResponse.MealRecipeView(false, "", null, null, null, "", List.of(), List.of(), List.of());
+            return new NutritionRoadmapDayResponse.MealRecipeView(false, "", null, null, null, "", List.of(), List.of(), List.of(), false);
         }
     }
 

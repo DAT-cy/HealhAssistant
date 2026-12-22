@@ -5,6 +5,7 @@ import health_assistant.module.knowledge.entity.KnowledgeDocument;
 import health_assistant.module.knowledge.entity.KnowledgeModule;
 import health_assistant.module.knowledge.repository.KnowledgeChunkRepository;
 import health_assistant.module.knowledge.repository.KnowledgeDocumentRepository;
+import health_assistant.module.workout.service.ExerciseSafety;
 import jakarta.persistence.EntityNotFoundException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -39,6 +40,25 @@ public class NutritionKnowledgeLookupService {
     public List<KnowledgeDocument> publishedNutritionDocuments() {
         return documentRepository.findAllByCategoryModuleAndStatusAndActiveTrueAndDeletedAtIsNullOrderByCreatedAtDesc(
                 KnowledgeModule.NUTRITION.name(), "APPROVED");
+    }
+
+    /**
+     * Tài liệu dùng cho lộ trình: toàn bộ tài liệu Dinh dưỡng đã duyệt, xếp tài liệu gắn đúng bệnh của
+     * người dùng lên trước để ngữ cảnh RAG ưu tiên đúng bệnh đang mắc, sau đó mới tới tài liệu chung.
+     */
+    @Transactional(readOnly = true)
+    public List<KnowledgeDocument> documentsForUser(String diseaseCodes) {
+        Set<String> diseases = ExerciseSafety.diseaseCodes(diseaseCodes);
+        List<KnowledgeDocument> all = publishedNutritionDocuments();
+        if (diseases.isEmpty()) return all;
+        List<KnowledgeDocument> matched = new ArrayList<>();
+        List<KnowledgeDocument> others = new ArrayList<>();
+        for (KnowledgeDocument document : all) {
+            String code = document.getDiseaseCode() == null ? "" : document.getDiseaseCode().trim().toUpperCase(java.util.Locale.ROOT);
+            (diseases.contains(code) ? matched : others).add(document);
+        }
+        matched.addAll(others);
+        return matched;
     }
 
     @Transactional(readOnly = true)

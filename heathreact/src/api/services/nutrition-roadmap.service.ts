@@ -10,7 +10,7 @@ import { appendFile } from '@/utils/formFile';
  */
 
 export type RoadmapType = 'MULTI_DAY' | 'ONE_DAY';
-export type RoadmapStatus = 'DRAFT' | 'ACTIVE' | 'COMPLETED' | 'ENDED_EARLY' | 'CANCELLED';
+export type RoadmapStatus = 'DRAFT' | 'ACTIVE' | 'PAUSED' | 'COMPLETED' | 'ENDED_EARLY' | 'CANCELLED';
 export type MealType = 'BREAKFAST' | 'LUNCH' | 'DINNER';
 export type MealStatus = 'PENDING' | 'SELECTED' | 'COMPLETED' | 'SKIPPED';
 export type DayStatus = 'UPCOMING' | 'IN_PROGRESS' | 'PARTIALLY_COMPLETED' | 'COMPLETED' | 'SKIPPED' | 'MISSED';
@@ -20,6 +20,8 @@ export interface NutritionProfileCheck {
   ready: boolean;
   profileId: number | null;
   currentWeightKg: number | null;
+  /** Bệnh lý đã khai trong hồ sơ (mã trong danh mục bệnh). */
+  diseaseCodes: string[];
   missingFields: MissingField[];
   notes: string[];
 }
@@ -31,6 +33,8 @@ export interface NutritionKnowledgeDocument {
   documentType: string;
   sourceOrganization: string | null;
   sourceUrl: string | null;
+  /** Mã bệnh tài liệu hướng dẫn; null = tài liệu chung. */
+  diseaseCode: string | null;
   chunkCount: number;
 }
 
@@ -45,6 +49,8 @@ export interface MealRecipe {
   ingredients: Ingredient[];
   steps: string[];
   healthyTips: string[];
+  /** true khi công thức do AI tự soạn vì kho tài liệu chưa có cách chế biến món này. */
+  aiGenerated?: boolean;
 }
 
 export interface PreviewOption {
@@ -153,6 +159,8 @@ export interface DayOption {
 export interface DayMeal {
   id: number;
   mealType: MealType;
+  /** Giờ bữa (HH:mm) người dùng chọn khi tạo lộ trình; null = chưa đặt. */
+  mealTime?: string | null;
   status: MealStatus;
   selectedOptionId: number | null;
   selectedName: string | null;
@@ -199,8 +207,9 @@ export interface RoadmapEvaluation {
   createdAt: string;
 }
 
+export interface PreviewMealTimes { breakfast: string; lunch: string; dinner: string }
+
 export interface PreviewInput {
-  documentIds: number[];
   type: RoadmapType;
   startDate?: string;
   durationDays?: number;
@@ -209,6 +218,10 @@ export interface PreviewInput {
   preferences?: string;
   weeklyNote?: string;
   budgetNote?: string;
+  /** Dị ứng / thực phẩm cần tránh (gộp từ hồ sơ hoặc người dùng sửa tại bước thiết lập). */
+  avoidNote?: string;
+  /** Giờ 3 bữa (HH:mm); bỏ trống thì backend dùng 07:00 / 12:00 / 18:30. */
+  mealTimes?: PreviewMealTimes;
 }
 
 async function appendPickedFile(form: FormData, field: string, asset: ImagePickerAsset, fallbackName: string) {
@@ -290,6 +303,7 @@ export const MEAL_LABELS: Record<MealType, string> = {
 export const ROADMAP_STATUS_LABELS: Record<RoadmapStatus, string> = {
   DRAFT: 'Bản nháp',
   ACTIVE: 'Đang thực hiện',
+  PAUSED: 'Tạm dừng',
   COMPLETED: 'Hoàn thành',
   ENDED_EARLY: 'Kết thúc sớm',
   CANCELLED: 'Đã hủy',

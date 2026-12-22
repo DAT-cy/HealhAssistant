@@ -22,6 +22,7 @@ import {
 
 const STATUS_TONE: Record<RoadmapStatus, 'success' | 'warning' | 'primary' | 'neutral'> = {
   ACTIVE: 'success',
+  PAUSED: 'neutral',
   COMPLETED: 'primary',
   ENDED_EARLY: 'warning',
   CANCELLED: 'warning',
@@ -40,14 +41,14 @@ export default function NutritionRoadmapsPage() {
     mutationFn: (id: number) => nutritionRoadmapService.activate(id),
     onSuccess: () => {
       setConfirmingId(null);
-      notify.success('Đã xác nhận lộ trình. Lộ trình chuyển sang trạng thái hoạt động.');
+      notify.success('Đã chuyển lộ trình sang trạng thái hoạt động. Lộ trình đang chạy trước đó được tạm dừng.');
       void queryClient.invalidateQueries({ queryKey: ['nutrition-roadmap'] });
     },
     onError: (error) => notify.error('Không xác nhận được lộ trình', error instanceof ApiError ? error.message : undefined),
   });
 
   const roadmaps = (listQuery.data ?? []).filter((item) => {
-    if (filter === 'ACTIVE') return item.status === 'ACTIVE';
+    if (filter === 'ACTIVE') return item.status === 'ACTIVE' || item.status === 'PAUSED';
     if (filter === 'FINISHED') return item.status === 'COMPLETED' || item.status === 'ENDED_EARLY' || item.status === 'CANCELLED';
     return true;
   });
@@ -101,6 +102,9 @@ export default function NutritionRoadmapsPage() {
             {item.status === 'DRAFT' ? (
               <Action icon="checkmark-circle-outline" label={confirmingId === item.id ? 'Hủy xác nhận' : 'Xác nhận lộ trình'} onPress={() => setConfirmingId(confirmingId === item.id ? null : item.id)} />
             ) : null}
+            {item.status === 'PAUSED' ? (
+              <Action icon="play-circle-outline" label={confirmingId === item.id ? 'Hủy xác nhận' : 'Tiếp tục lộ trình'} onPress={() => setConfirmingId(confirmingId === item.id ? null : item.id)} />
+            ) : null}
             {item.status === 'ACTIVE' ? <Action icon="restaurant-outline" label="Hôm nay" onPress={() => navigationService.navigate('NutritionToday', { roadmapId: item.id })} /> : null}
             {item.status === 'ACTIVE' ? <Action icon="flag-outline" label="Kết thúc sớm" onPress={() => navigationService.navigate('NutritionEvaluation', { roadmapId: item.id })} /> : null}
             {item.hasEvaluation ? <Action icon="document-text-outline" label="Đánh giá" onPress={() => navigationService.navigate('NutritionEvaluation', { roadmapId: item.id })} /> : null}
@@ -113,6 +117,17 @@ export default function NutritionRoadmapsPage() {
               <View style={styles.confirmActions}>
                 <AppButton label="Hủy" variant="secondary" onPress={() => setConfirmingId(null)} />
                 <AppButton label="Confirm" icon="checkmark" loading={confirmMutation.isPending} onPress={() => confirmMutation.mutate(item.id)} />
+              </View>
+            </View>
+          ) : null}
+          {item.status === 'PAUSED' && confirmingId === item.id ? (
+            <View style={styles.confirmBox}>
+              <Text style={styles.confirmText}>
+                Lộ trình đang tạm dừng (đã nhường chỗ cho lộ trình khác). Tiếp tục thì lộ trình đang chạy sẽ được tạm dừng và lộ trình này tiếp tục với tiến độ đã có.
+              </Text>
+              <View style={styles.confirmActions}>
+                <AppButton label="Hủy" variant="secondary" onPress={() => setConfirmingId(null)} />
+                <AppButton label="Tiếp tục" icon="play" loading={confirmMutation.isPending} onPress={() => confirmMutation.mutate(item.id)} />
               </View>
             </View>
           ) : null}

@@ -16,27 +16,45 @@ const KIND: Record<RoadmapReference['kind'], { label: string; color: string; bg:
 
 const kindOf = (item: RoadmapReference) => KIND[item.kind] ?? KIND.EXTERNAL;
 const hasInternalPreview = (item: RoadmapReference) => item.documentId != null || Boolean(item.diseaseCode);
+/** Nhãn danh mục của tài liệu nội bộ: Dinh dưỡng / Tập luyện (backend gửi categoryCode). */
+const CATEGORY: Record<string, { label: string; color: string; bg: string; icon: keyof typeof Ionicons.glyphMap }> = {
+  NUTRITION: { label: 'Dinh dưỡng', color: palette.success, bg: palette.successSoft, icon: 'nutrition-outline' },
+  FOOD: { label: 'Dinh dưỡng', color: palette.success, bg: palette.successSoft, icon: 'nutrition-outline' },
+  EXERCISE: { label: 'Tập luyện', color: palette.primary, bg: palette.primarySoft, icon: 'fitness-outline' },
+};
+const categoryOf = (item: RoadmapReference) => (item.categoryCode ? CATEGORY[item.categoryCode.toUpperCase()] ?? null : null);
+/** Tài liệu theo bệnh đứng trước để người dùng thấy ngay dữ liệu Dinh dưỡng/Tập luyện đã dùng. */
+const order = (item: RoadmapReference) => (item.diseaseCode ? 0 : item.kind === 'INTERNAL_DOCUMENT' ? 1 : item.kind === 'DISEASE_CATALOG' ? 2 : 3);
+const MAX_COMPACT = 3;
 
-/** Danh sách "Nguồn tham khảo" của một phương án lộ trình (dùng chung cho màn bác sĩ và người dùng). Bấm để mở modal xem trước. */
+/**
+ * Danh sách "Nguồn tham khảo" của một phương án lộ trình (dùng chung cho màn bác sĩ và người dùng).
+ * Bấm để mở modal xem trước. Chế độ `compact` (bước 7) chỉ hiện vài nguồn quan trọng nhất.
+ */
 export default function RoadmapReferences({ references, compact }: { references?: RoadmapReference[] | null; compact?: boolean }) {
-  const list = references ?? [];
-  const hasInternal = list.some((item) => item.kind !== 'EXTERNAL');
-  const hasExternal = list.some((item) => item.kind === 'EXTERNAL');
+  const all = [...(references ?? [])].sort((a, b) => order(a) - order(b));
+  const list = compact ? all.slice(0, MAX_COMPACT) : all;
+  const hidden = all.length - list.length;
+  const hasInternal = all.some((item) => item.kind !== 'EXTERNAL');
+  const hasExternal = all.some((item) => item.kind === 'EXTERNAL');
   const [previewing, setPreviewing] = useState<RoadmapReference | null>(null);
   return (
     <View style={styles.wrap} testID="roadmap-references">
       <Text style={styles.label}>Nguồn tham khảo</Text>
-      {!list.length ? <Text style={styles.note}>AI dùng kiến thức chung, chưa có tài liệu nội bộ cho trường hợp này.</Text> : null}
-      {hasExternal ? <Text style={styles.note}>Nguồn Internet do AI tìm kiếm, bấm để mở và kiểm chứng thông tin.</Text> : null}
+      {!all.length ? <Text style={styles.note}>AI dùng kiến thức chung, chưa có tài liệu nội bộ cho trường hợp này.</Text> : null}
+      {hasExternal && !compact ? <Text style={styles.note}>Nguồn Internet do AI tìm kiếm, bấm để mở và kiểm chứng thông tin.</Text> : null}
       {list.map((item, index) => {
         const kind = kindOf(item);
+        const category = categoryOf(item);
         return (
           <Pressable key={`${item.kind}-${item.title}-${index}`} onPress={() => setPreviewing(item)} accessibilityRole="button" accessibilityHint="Mở xem trước nguồn tham khảo" style={styles.row}>
-            <Ionicons name={kind.icon} size={14} color={kind.color} style={styles.icon} />
+            <Ionicons name={category?.icon ?? kind.icon} size={14} color={category?.color ?? kind.color} style={styles.icon} />
             <View style={styles.textCol}>
               <Text style={[styles.title, styles.link]} numberOfLines={compact ? 1 : 2}>{item.title}</Text>
               <View style={styles.metaRow}>
+                {category ? <Text style={[styles.badge, { color: category.color, backgroundColor: category.bg }]}>{category.label}</Text> : null}
                 <Text style={[styles.badge, { color: kind.color, backgroundColor: kind.bg }]}>{kind.label}</Text>
+                {item.diseaseCode ? <Text style={styles.meta} numberOfLines={1}>{item.diseaseCode}</Text> : null}
                 {item.organization ? <Text style={styles.meta} numberOfLines={1}>{item.organization}</Text> : null}
               </View>
             </View>
@@ -44,7 +62,8 @@ export default function RoadmapReferences({ references, compact }: { references?
           </Pressable>
         );
       })}
-      {list.length && !hasInternal ? <Text style={styles.note}>Nguồn ngoài do AI dẫn, chưa được bác sĩ xác nhận.</Text> : null}
+      {hidden > 0 ? <Text style={styles.note}>+{hidden} nguồn khác, xem chi tiết phương án để thấy đủ.</Text> : null}
+      {all.length && !hasInternal ? <Text style={styles.note}>Nguồn ngoài do AI dẫn, chưa được bác sĩ xác nhận.</Text> : null}
       <AppModal visible={previewing != null} transparent animationType="fade" onRequestClose={() => setPreviewing(null)}>
         <View style={styles.backdrop}>
           <Pressable style={StyleSheet.absoluteFill} onPress={() => setPreviewing(null)} accessibilityLabel="Đóng xem trước" />

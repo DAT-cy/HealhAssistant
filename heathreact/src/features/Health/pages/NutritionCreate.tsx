@@ -13,6 +13,9 @@ import ProgressBar from '@/components/ui/ProgressBar';
 import { ErrorState, LoadingState } from '@/components/ui/StateViews';
 import { Pressable } from '@/components/ui/Pressable';
 import { ApiError } from '@/api/client';
+import { profileService, type NutritionGoal } from '@/api/services/profile.service';
+import { NUTRITION_GOALS, NUTRITION_GOAL_LABELS, maintenanceCalories, nutritionGoalOf, nutritionTargets } from '@/features/Health/utils/nutritionProfile';
+import { mealTimeError } from '@/features/Health/components/roadmapWizard.utils';
 import { notify } from '@/utils/notify';
 import { navigationService } from '@/routes';
 import { colors, radius, spacing, typography } from '@/theme/tokens';
@@ -21,6 +24,7 @@ import {
   nutritionRoadmapService,
   type PreviewDay,
   type PreviewInput,
+  type PreviewMealTimes,
   type RoadmapType,
 } from '@/api/services/nutrition-roadmap.service';
 
@@ -149,18 +153,23 @@ function DatePickerSheet({
   );
 }
 
-/** Tạo lộ trình dinh dưỡng (mục 5): kiểm tra hồ sơ → chọn tài liệu → loại/thời lượng → AI xem trước → lưu draft/kích hoạt. */
+/** Tạo lộ trình dinh dưỡng (mục 5): kiểm tra hồ sơ → mục tiêu & nhu cầu → thời gian & nguồn tham khảo → AI xem trước → lưu draft/kích hoạt. */
 export default function NutritionCreatePage() {
   const queryClient = useQueryClient();
   const [step, setStep] = useState<Step>(1);
-  const [documentIds, setDocumentIds] = useState<number[] | null>(null);
   const type: RoadmapType = 'MULTI_DAY';
   const [durationDays, setDurationDays] = useState(7);
   const [name, setName] = useState('');
-  const [goal, setGoal] = useState('');
-  const [preferences, setPreferences] = useState('');
+  const [nameTouched, setNameTouched] = useState(false);
+  const [goal, setGoal] = useState<NutritionGoal | null>(null);
+  const [priority, setPriority] = useState<'CALORIES' | 'PROTEIN' | 'BALANCED' | 'FIBER' | null>(null);
+  const [preferences, setPreferences] = useState<string | null>(null);
+  const [avoidNote, setAvoidNote] = useState<string | null>(null);
+  const [goalTouched, setGoalTouched] = useState(false);
   const [budgetNote, setBudgetNote] = useState('');
-  const [weeklyNote, setWeeklyNote] = useState('');  const [startDate, setStartDate] = useState(localDateIso());
+  const [weeklyNote, setWeeklyNote] = useState('');
+  const [mealTimes, setMealTimes] = useState<PreviewMealTimes>({ breakfast: '07:00', lunch: '12:00', dinner: '18:30' });
+  const [startDate, setStartDate] = useState(localDateIso());
   const [endDate, setEndDate] = useState(addDays(localDateIso(), 6));
   const [picker, setPicker] = useState<'start' | 'end' | null>(null);
   const [expandedDay, setExpandedDay] = useState<number | null>(null);
@@ -182,25 +191,41 @@ export default function NutritionCreatePage() {
   };
 
   const profileQuery = useQuery({ queryKey: ['nutrition-roadmap', 'profile-check'], queryFn: nutritionRoadmapService.profileCheck });
-  const docsQuery = useQuery({ queryKey: ['nutrition-roadmap', 'knowledge-documents'], queryFn: nutritionRoadmapService.knowledgeDocuments });
-  const documents = useMemo(() => docsQuery.data ?? [], [docsQuery.data]);
-  // Chưa chọn tài liệu → mặc định tài liệu đầu (backend bắt buộc ít nhất một tài liệu). Chọn rỗng thì giữ rỗng.
-  const selectedDocumentIds = useMemo(
-    () => documentIds ?? (documents.length ? [documents[0].id] : []),
-    [documentIds, documents],
+  const profileDetailQuery = useQuery({ queryKey: ['profile', 'me'], queryFn: profileService.getMine, enabled: step >= 2 });
+  // Nhu cầu dinh dưỡng tính từ Hồ sơ dinh dưỡng (tuổi, chiều cao, cân nặng, vận động, mục tiêu đã lưu).
+  const savedTargets = useMemo(() => nutritionTargets(profileDetailQuery.data), [profileDetailQuery.data]);
+  const savedMaintenance = useMemo(() => maintenanceCalories(profileDetailQuery.data), [profileDetailQuery.data]);
+  const profileDetail = profileDetailQuery.data;
+  const profileGoal = nutritionGoalOf(profileDetail);
+  // Lấy sẵn từ hồ sơ: bấm Tiếp tục mà không sửa gì là dùng đúng dữ liệu Hồ sơ dinh dưỡng.
+  const effectiveGoal = goal ?? profileGoal;
+  const effectivePreferences = preferences ?? profileDetail?.foodPreferences ?? '';
+  const profileAllergies = profileDetail?.allergies?.trim() ?? '';
+  const profileRestrictions = profileDetail?.dietaryRestrictions?.trim() ?? '';
+  const effectiveAvoid = avoidNote ?? [profileAllergies, profileRestrictions].filter(Boolean).join(', ');
+  const effectiveTargets = useMemo(
+    () => nutritionTargets(profileDetail ? { ...profileDetail, nutritionGoal: effectiveGoal ?? undefined } : undefined),
+    [profileDetail, effectiveGoal],
   );
-
+  const priorityText: Record<NonNullable<typeof priority>, string> = {
+    CALORIES: 'Ưu tiên kiểm soát năng lượng: khẩu phần vừa phải, chia nhỏ bữa, hạn chế đồ ngọt và đồ chiên.',
+    PROTEIN: 'Ưu tiên đạm: mỗi bữa có nguồn đạm nạc (thịt nạc, cá, trứng, đậu hũ) và rau xanh.',
+    BALANCED: 'Ưu tiên cân bằng: đủ 4 nhóm chất trong ngày, đa dạng thực phẩm, ít đồ chế biến sẵn.',
+    FIBER: 'Ưu tiên chất xơ và rau củ: nhiều rau, trái cây nguyên trái, ngũ cốc nguyên hạt, uống đủ nước.',
+  };
+  const profile = profileQuery.data;
   const input = useMemo<PreviewInput>(() => ({
-    documentIds: selectedDocumentIds,
     type,
     startDate,
     durationDays,
-    name: name.trim() || undefined,
-    goal: goal.trim() || undefined,
-    preferences: preferences.trim() || undefined,
+    name: name.trim(),
+    goal: [effectiveGoal ? NUTRITION_GOAL_LABELS[effectiveGoal] : '', priority ? priorityText[priority] : ''].filter(Boolean).join('. ') || undefined,
+    preferences: effectivePreferences.trim() || undefined,
     weeklyNote: weeklyNote.trim() || undefined,
     budgetNote: budgetNote.trim() || undefined,
-  }), [selectedDocumentIds, type, startDate, durationDays, name, goal, preferences, weeklyNote, budgetNote]);
+    avoidNote: effectiveAvoid.trim() || undefined,
+    mealTimes,
+  }), [type, startDate, durationDays, name, effectiveGoal, priority, effectivePreferences, effectiveAvoid, weeklyNote, budgetNote, mealTimes]);
 
   const createMutation = useMutation({
     mutationFn: () => nutritionRoadmapService.create(input),
@@ -235,8 +260,9 @@ export default function NutritionCreatePage() {
     onError: (error) => notify.error('Không kích hoạt được lộ trình', error instanceof ApiError ? error.message : undefined),
   });
 
-  const profile = profileQuery.data;
   const canActivate = savedId != null;
+  const nameError = nameTouched && !name.trim() ? 'Vui lòng nhập tên lộ trình.' : undefined;
+  const canContinue = !!profile?.ready && !!name.trim();
 
   // Chưa có Hồ sơ sức khỏe → đưa người dùng về trang tạo hồ sơ thay vì để họ kẹt ở bước 1.
   useEffect(() => {
@@ -295,13 +321,32 @@ export default function NutritionCreatePage() {
           ) : null}
           <Card>
             <Text style={styles.cardTitle}>Tên lộ trình</Text>
-            <Text style={styles.meta}>Bạn tự đặt tên để dễ theo dõi. Để trống thì hệ thống tự đặt tên.</Text>
+            <Text style={styles.meta}>Đặt tên ngắn gọn để dễ theo dõi, ví dụ “Giảm mỡ 7 ngày”.</Text>
             <View style={{ height: spacing.sm }} />
-            <AppInput label="Tên lộ trình (tùy chọn)" value={name} onChangeText={setName} placeholder="Ví dụ: Giảm mỡ 7 ngày" maxLength={160} />
+            <AppInput
+              label="Tên lộ trình"
+              required
+              value={name}
+              onChangeText={setName}
+              onBlur={() => setNameTouched(true)}
+              placeholder="Ví dụ: Giảm mỡ 7 ngày"
+              maxLength={160}
+              error={nameError}
+              helperText={nameError ? undefined : 'Tên này hiển thị trong danh sách và lịch lộ trình.'}
+            />
           </Card>
           {profile && profile.profileId != null ? (
             <View style={styles.actionsRow}>
-              <View style={{ flex: 1 }}><AppButton label="Tiếp tục" disabled={!profile.ready} onPress={() => setStep(2)} /></View>
+              <View style={{ flex: 1 }}>
+                <AppButton
+                  label="Tiếp tục"
+                  disabled={!canContinue}
+                  onPress={() => {
+                    if (!name.trim()) { setNameTouched(true); return; }
+                    setStep(2);
+                  }}
+                />
+              </View>
             </View>
           ) : null}
         </>
@@ -309,49 +354,94 @@ export default function NutritionCreatePage() {
 
       {step === 2 ? (
         <>
-          <SectionHeader title="Bước 2 · Tài liệu kiến thức" subtitle="Chỉ tài liệu Dinh dưỡng đã duyệt được dùng" />
-          {docsQuery.isPending ? <LoadingState label="Đang tải tài liệu..." /> : null}
-          {docsQuery.isError ? <ErrorState message="Không tải được tài liệu dinh dưỡng." onRetry={() => void docsQuery.refetch()} /> : null}
-          {!docsQuery.isPending && documents.length === 0 ? (
-            <Card><Text style={styles.meta}>Chưa có tài liệu Dinh dưỡng nào được duyệt. AI sẽ dùng kiến thức chung và ghi rõ giới hạn.</Text></Card>
-          ) : null}
-          {documents.map((doc) => {
-            const checked = selectedDocumentIds.includes(doc.id);
-            return (
-              <Pressable
-                key={doc.id}
-                onPress={() => setDocumentIds((current) => {
-                  const base = current ?? selectedDocumentIds;
-                  return checked ? base.filter((id) => id !== doc.id) : [...base, doc.id];
-                })}
-                accessibilityRole="checkbox"
-                accessibilityState={{ checked }}
-                style={({ pressed }) => [styles.docCard, checked && styles.docCardChecked, pressed && { opacity: 0.8 }]}
-              >
-                <Ionicons name={checked ? 'checkbox' : 'square-outline'} size={20} color={checked ? colors.primary : colors.textTertiary} />
-                <View style={{ flex: 1, minWidth: 0 }}>
-                  <Text style={styles.docTitle}>{doc.title}</Text>
-                  <Text style={styles.meta} numberOfLines={2}>{doc.description ?? `${doc.chunkCount} đoạn nội dung`}</Text>
-                  <View style={styles.badgeRow}>
-                    <Badge label={doc.documentType} tone="neutral" compact />
-                    {doc.sourceOrganization ? <Badge label={doc.sourceOrganization} tone="info" compact /> : null}
-                  </View>
-                </View>
-              </Pressable>
-            );
-          })}
+          <SectionHeader title="Bước 2 · Thiết lập mục tiêu dinh dưỡng" subtitle="Đã lấy sẵn từ hồ sơ – giữ nguyên bằng cách bấm Tiếp tục, hoặc chỉnh lại nếu muốn" />
+          <Card>
+            <Text style={styles.fieldLabel}>Chọn mục tiêu</Text>
+            <View style={styles.chipWrap}>
+              {NUTRITION_GOALS.map((item) => {
+                const active = effectiveGoal === item.value;
+                const fromProfile = profileGoal === item.value && goal == null;
+                return (
+                  <Pressable
+                    key={item.value}
+                    onPress={() => setGoal(item.value)}
+                    accessibilityRole="radio"
+                    accessibilityState={{ selected: active }}
+                    style={[styles.choiceChip, active && styles.choiceChipActive]}
+                  >
+                    <Ionicons name={item.icon as keyof typeof Ionicons.glyphMap} size={15} color={active ? colors.textInverse : colors.primary} />
+                    <Text style={[styles.choiceChipText, active && styles.choiceChipTextActive]}>{item.label}</Text>
+                    {fromProfile ? <Text style={[styles.choiceChipFromProfile, active && styles.choiceChipTextActive]}>hồ sơ</Text> : null}
+                  </Pressable>
+                );
+              })}
+            </View>
+            {goalTouched && !effectiveGoal ? <Text style={styles.fieldError}>Vui lòng chọn mục tiêu dinh dưỡng.</Text> : null}
+            {effectiveGoal ? <Text style={styles.meta}>{NUTRITION_GOALS.find((item) => item.value === effectiveGoal)?.hint}</Text> : null}
+          </Card>
+
+          <Card>
+            <Text style={styles.fieldLabel}>Mức độ ưu tiên & nhu cầu dinh dưỡng</Text>
+            {savedMaintenance != null ? (
+              <Text style={styles.meta}>{`Nhu cầu duy trì ước tính từ hồ sơ: ~${savedMaintenance} kcal/ngày. Chọn mục tiêu để xem mục tiêu năng lượng và đạm gợi ý.`}</Text>
+            ) : (
+              <Text style={styles.meta}>Hồ sơ chưa đủ chỉ số (tuổi, chiều cao, cân nặng) nên chưa ước tính được nhu cầu năng lượng.</Text>
+            )}
+            {effectiveTargets ? (
+              <View style={styles.targetRow}>
+                <View style={styles.targetItem}><Text style={styles.targetValue}>{effectiveTargets.calories}</Text><Text style={styles.targetLabel}>kcal/ngày</Text></View>
+                <View style={styles.targetItem}><Text style={styles.targetValue}>{effectiveTargets.proteinG}g</Text><Text style={styles.targetLabel}>đạm</Text></View>
+                <View style={styles.targetItem}><Text style={styles.targetValue}>{effectiveTargets.carbohydratesG}g</Text><Text style={styles.targetLabel}>carb</Text></View>
+                <View style={styles.targetItem}><Text style={styles.targetValue}>{effectiveTargets.fatG}g</Text><Text style={styles.targetLabel}>béo</Text></View>
+              </View>
+            ) : null}
+            <View style={styles.chipWrap}>
+              {(Object.keys(priorityText) as NonNullable<typeof priority>[]).map((key) => (
+                <Pressable
+                  key={key}
+                  onPress={() => setPriority(priority === key ? null : key)}
+                  accessibilityRole="checkbox"
+                  accessibilityState={{ checked: priority === key }}
+                  style={[styles.choiceChip, priority === key && styles.choiceChipActive]}
+                >
+                  <Text style={[styles.choiceChipText, priority === key && styles.choiceChipTextActive]}>
+                    {{ CALORIES: 'Kiểm soát năng lượng', PROTEIN: 'Nhiều đạm', BALANCED: 'Cân bằng', FIBER: 'Nhiều chất xơ' }[key]}
+                  </Text>
+                </Pressable>
+              ))}
+            </View>
+            <View style={{ height: spacing.sm }} />
+            <AppInput label="Ưu tiên ngắn hạn theo tuần (tùy chọn)" value={weeklyNote} onChangeText={setWeeklyNote} placeholder={'Mỗi dòng một tuần, ví dụ:\nTuần 1: giảm tinh bột\nTuần 2: tăng đạm'} helperText="Mỗi dòng ứng với một tuần theo thứ tự; AI sẽ nhắc đúng ưu tiên của tuần đó trong ghi chú từng ngày." multiline />
+            <View style={{ height: spacing.sm }} />
+            <AppInput label="Ngân sách / điều kiện nấu (tùy chọn)" value={budgetNote} onChangeText={setBudgetNote} placeholder="Ví dụ: ăn ngoài trưa, ngân sách tiết kiệm" multiline />
+          </Card>
+
+          <Card>
+            <Text style={styles.fieldLabel}>Thực phẩm yêu thích, dị ứng hoặc cần tránh</Text>
+            <AppInput label="Thực phẩm yêu thích (tùy chọn)" value={effectivePreferences} onChangeText={setPreferences} placeholder="Ví dụ: món luộc, cá, rau củ" helperText="Đã lấy từ Sở thích ăn uống trong hồ sơ." multiline />
+            <View style={{ height: spacing.sm }} />
+            <AppInput label="Dị ứng / thực phẩm cần tránh (tùy chọn)" value={effectiveAvoid} onChangeText={setAvoidNote} placeholder="Ví dụ: hải sản, đậu phộng" helperText="Đã gộp Dị ứng thực phẩm và Chế độ ăn đặc biệt trong hồ sơ – sửa ở đây không đổi hồ sơ." multiline />
+          </Card>
+
           <View style={styles.actionsRow}>
             <View style={{ flex: 1 }}><AppButton label="Quay lại" variant="secondary" onPress={() => setStep(1)} /></View>
-            <View style={{ flex: 1 }}><AppButton label="Tiếp tục" onPress={() => setStep(3)} /></View>
+            <View style={{ flex: 1 }}>
+              <AppButton
+                label="Tiếp tục"
+                onPress={() => {
+                  if (!effectiveGoal) { setGoalTouched(true); return; }
+                  setStep(3);
+                }}
+              />
+            </View>
           </View>
         </>
       ) : null}
 
       {step === 3 ? (
         <>
-          <SectionHeader title="Bước 3 · Thiết lập lộ trình" subtitle="Chọn thời gian và mục tiêu cho lộ trình" />
+          <SectionHeader title="Bước 3 · Thời gian & nguồn tham khảo" subtitle="Chọn thời lượng và tài liệu AI được dùng" />
           <Card>
-            <View style={{ height: spacing.md }} />
             <Text style={styles.fieldLabel}>Thời gian lộ trình</Text>
             <View style={styles.dateRow}>
               <Pressable style={styles.dateField} onPress={() => setPicker('start')} accessibilityRole="button" accessibilityLabel="Chọn ngày bắt đầu">
@@ -379,22 +469,37 @@ export default function NutritionCreatePage() {
             ) : (
               <Text style={styles.durationHint}>Nên chọn ngắn hạn (7–14 ngày) để dễ theo dõi và điều chỉnh; lộ trình dài nên chia thành nhiều đợt.</Text>
             )}
-            <View style={{ height: spacing.md }} />
-            <AppInput label="Mục tiêu dinh dưỡng (tùy chọn)" value={goal} onChangeText={setGoal} placeholder="Ví dụ: giảm mỡ nhẹ, đủ đạm, ăn chay" helperText="Để trống sẽ dùng Mục tiêu dinh dưỡng trong Hồ sơ dinh dưỡng của bạn." />
-            <View style={{ height: spacing.sm }} />
-            <AppInput label="Khẩu vị / dị ứng (tùy chọn)" value={preferences} onChangeText={setPreferences} placeholder="Món không thích, dị ứng đã xác nhận..." multiline />
-            <View style={{ height: spacing.sm }} />
-            <AppInput label="Ưu tiên ngắn hạn theo tuần (tùy chọn)" value={weeklyNote} onChangeText={setWeeklyNote} placeholder={'Mỗi dòng một tuần, ví dụ:\nTuần 1: giảm tinh bột\nTuần 2: tăng đạm'} helperText="Mỗi dòng ứng với một tuần theo thứ tự; AI sẽ nhắc đúng ưu tiên của tuần đó trong ghi chú từng ngày." multiline />
-            <View style={{ height: spacing.sm }} />
-            <AppInput label="Ngân sách / điều kiện nấu (tùy chọn)" value={budgetNote} onChangeText={setBudgetNote} placeholder="Ví dụ: ăn ngoài trưa, ngân sách tiết kiệm" multiline />
+          </Card>
+          <Card>
+            <Text style={styles.fieldLabel}>Giờ bữa ăn</Text>
+            <Text style={styles.meta}>AI sắp thực đơn và gợi ý theo đúng nhịp sinh hoạt của bạn. Mặc định 07:00 / 12:00 / 18:30.</Text>
+            <View style={styles.mealTimeRow}>
+              {([
+                { key: 'breakfast', label: 'Sáng' },
+                { key: 'lunch', label: 'Trưa' },
+                { key: 'dinner', label: 'Tối' },
+              ] as const).map((meal) => (
+                <View key={meal.key} style={styles.mealTimeField}>
+                  <AppInput
+                    label={meal.label}
+                    value={mealTimes[meal.key]}
+                    onChangeText={(value) => setMealTimes((current) => ({ ...current, [meal.key]: value }))}
+                    placeholder="HH:mm"
+                    maxLength={5}
+                    keyboardType="numbers-and-punctuation"
+                  />
+                </View>
+              ))}
+            </View>
+            {mealTimeError(mealTimes) ? <Text style={styles.fieldError}>{mealTimeError(mealTimes)}</Text> : null}
           </Card>
           <View style={styles.actionsRow}>
             <View style={{ flex: 1 }}><AppButton label="Quay lại" variant="secondary" onPress={() => setStep(2)} /></View>
             <View style={{ flex: 1 }}>
-              <AppButton label="AI tạo xem trước" icon="sparkles-outline" variant="ai" loading={previewMutation.isPending} disabled={selectedDocumentIds.length === 0} onPress={() => previewMutation.mutate()} />
+              <AppButton label="AI tạo xem trước" icon="sparkles-outline" variant="ai" loading={previewMutation.isPending} disabled={!!mealTimeError(mealTimes)} onPress={() => previewMutation.mutate()} />
             </View>
           </View>
-          {selectedDocumentIds.length === 0 ? <Text style={styles.aiHint}>Chọn ít nhất một tài liệu ở Bước 2 để AI tạo lộ trình.</Text> : null}
+          <Text style={styles.aiHint}>AI dùng toàn bộ tài liệu Dinh dưỡng đã duyệt, ưu tiên tài liệu theo bệnh lý trong hồ sơ của bạn.</Text>
           {previewMutation.isPending ? (
             <Card>
               <Text style={styles.cardTitle}>AI đang tạo lộ trình… {progress}%</Text>
@@ -439,7 +544,7 @@ export default function NutritionCreatePage() {
 }
 
 function StepBar({ step }: { step: Step }) {
-  const labels = ['Hồ sơ', 'Tài liệu', 'Thiết lập', 'Xem trước'];
+  const labels = ['Hồ sơ', 'Mục tiêu', 'Thời gian', 'Xem trước'];
   return (
     <View style={styles.stepBar}>
       {labels.map((label, index) => {
@@ -552,6 +657,21 @@ const styles = StyleSheet.create({
   docCardChecked: { borderColor: colors.primary, backgroundColor: colors.primarySofter },
   docTitle: { ...typography.bodyMedium, color: colors.textPrimary },
   badgeRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 5, marginTop: 6 },
+  docActions: { flexDirection: 'row', justifyContent: 'flex-end', gap: spacing.md, marginBottom: spacing.xs },
+  docActionText: { ...typography.caption, color: colors.primary, fontWeight: '700' },
+  chipWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: spacing.sm },
+  choiceChip: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 12, paddingVertical: 8, borderRadius: radius.xl, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface },
+  choiceChipActive: { backgroundColor: colors.primary, borderColor: colors.primary },
+  choiceChipText: { ...typography.caption, color: colors.textPrimary, fontWeight: '700' },
+  choiceChipTextActive: { color: colors.textInverse },
+  choiceChipFromProfile: { ...typography.micro, color: colors.textTertiary },
+  fieldError: { ...typography.caption, color: colors.error, marginTop: 6 },
+  targetRow: { flexDirection: 'row', gap: spacing.sm, marginTop: spacing.sm, marginBottom: spacing.sm },
+  targetItem: { flex: 1, alignItems: 'center', paddingVertical: spacing.sm, borderRadius: radius.md, backgroundColor: colors.surfaceRaised },
+  targetValue: { ...typography.label, color: colors.textPrimary },
+  targetLabel: { ...typography.micro, color: colors.textSecondary },
+  mealTimeRow: { flexDirection: 'row', gap: spacing.sm, marginTop: spacing.sm },
+  mealTimeField: { flex: 1 },
   fieldLabel: { ...typography.label, color: colors.textPrimary, marginBottom: spacing.sm },
   aiHint: { ...typography.caption, color: colors.aiAccent, textAlign: 'center', marginTop: spacing.sm },
   previewName: { ...typography.heading2, color: colors.textPrimary },
