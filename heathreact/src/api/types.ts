@@ -11,6 +11,9 @@ export interface LoginResponse { token: string; username: string; role: Role }
 export interface ProfileUser { username: string; role: Role }
 export interface Point3D { x: number; y: number; z: number; visibility: number }
 export type PostureView = 'FRONT' | 'SIDE';
+/** Góc ảnh tư thế gửi lên AI: chính diện hoặc nghiêng trái/phải (backend nhận FRONT/SIDE). */
+export type PostureAngle = 'FRONT' | 'LEFT' | 'RIGHT';
+export const postureAngleView = (angle: PostureAngle): PostureView => (angle === 'FRONT' ? 'FRONT' : 'SIDE');
 export interface PostureAssessmentResponse {
   view: PostureView;
   reliable: boolean;

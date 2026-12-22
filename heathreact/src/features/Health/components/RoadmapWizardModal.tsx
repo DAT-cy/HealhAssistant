@@ -1,17 +1,14 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Image, KeyboardAvoidingView, Modal, Platform, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
+import { KeyboardAvoidingView, Modal, Platform, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import * as Haptics from 'expo-haptics';
-import * as ImagePicker from 'expo-image-picker';
-import type { ImagePickerAsset } from 'expo-image-picker';
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import RoadmapReferences from '@/components/common/RoadmapReferences';
 import RoadmapDaySchedule from './RoadmapDaySchedule';
-import { postureService } from '@/api/services/posture.service';
-import type { PostureImageAssessmentResponse } from '@/api/types';
+import PostureStep from './PostureStep';
 import { coachService } from '@/api/services/coach.service';
 import { Pressable } from '@/components/ui/Pressable';
 import ConfirmDialog, { type ConfirmOptions } from '@/components/ui/ConfirmDialog';
@@ -135,7 +132,7 @@ export default function RoadmapWizardModal({ visible, onClose, onCompleted, goal
   const step5Error = scheduleError(weeklySlots) || (weekdaysSelected.some((day) => !weeklySlots.some((slot) => slot.dayOfWeek === day)) ? 'Mỗi ngày đã chọn cần ít nhất một khung giờ tập.' : '');
   // Bước 4 (Dinh dưỡng) là bước riêng, bỏ qua được: chỉ chặn khi người dùng đã bật mà chưa chọn ngày.
   const step4Error = !nutritionEnabled ? '' : nutritionDates.length === 0 ? 'Chọn ít nhất một ngày để áp dụng dinh dưỡng.' : nutritionDates.some((date) => mealTimeError(mealTimes[date] ?? defaultMealTimes())) ? 'Giờ bữa ăn chưa hợp lệ: cần đúng dạng HH:mm và sáng < trưa < tối.' : '';
-  const valid = step === 1 ? Boolean(title.trim()) : step === 2 ? Boolean(postureSummary) : step === 3 ? weeks > 0 && selectedDates.length > 0 : step === 4 ? !step4Error : step === 5 ? weekdaysSelected.length > 0 && !step5Error : true;
+  const valid = step === 1 ? Boolean(title.trim()) : step === 2 ? true : step === 3 ? weeks > 0 && selectedDates.length > 0 : step === 4 ? !step4Error : step === 5 ? weekdaysSelected.length > 0 && !step5Error : true;
   const haptic = () => { void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {}); };
   const go = (next: Step) => { haptic(); setDirection(next > step ? 1 : -1); setStep(next); };
 
@@ -290,7 +287,7 @@ export default function RoadmapWizardModal({ visible, onClose, onCompleted, goal
 
   const stepText: Record<Step, { title: string; detail: string }> = {
     1: { title: 'Lộ trình này tên là gì?', detail: 'Đặt tên để bạn dễ theo dõi mục tiêu.' },
-    2: { title: 'Quét tư thế trước khi lên lịch', detail: 'Tuỳ chọn: kết quả giúp AI chọn bài tập phù hợp dáng người.' },
+    2: { title: 'Quét tư thế trước khi lên lịch', detail: 'Chọn ảnh chính diện và 2 bên để AI đánh giá dáng người, đánh giá xong mới đi tiếp.' },
     3: { title: 'Bạn muốn theo trong bao lâu?', detail: `Mục tiêu: ${goalLabel(goal)}` },
     4: { title: 'Dinh dưỡng kèm theo', detail: 'Tuỳ chọn: chọn chế độ ăn và ngày áp dụng. Bạn có thể bỏ qua để chỉ tạo lộ trình tập luyện.' },
     5: { title: 'Tập lúc nào trong ngày?', detail: 'Tạo ít nhất một khung giờ cho mỗi ngày đã chọn.' },
@@ -378,7 +375,7 @@ export default function RoadmapWizardModal({ visible, onClose, onCompleted, goal
         {step === 9 ? (loadingDays || !dayDetails ? <GeneratingDaysState onCancel={cancelBuildDays} /> : <RoadmapDaySchedule days={dayDetails} pendingDoctor={Boolean(roadmap.routingDecision && roadmap.routingDecision !== 'AUTO_ROADMAP')} doctorNote={roadmap.routingMessage} submitting={confirmingDays} confirmDisabled={Boolean(scheduleMismatch(weeklySlots, dayDetails))} confirmLabel={mergeIntoRoadmapId && !(roadmap.routingDecision && roadmap.routingDecision !== 'AUTO_ROADMAP') ? 'Tạo lộ trình tiếp theo' : undefined} onBack={() => go(8)} onConfirm={() => void confirmDays()} />) : null}
       </Animated.View>
       {step < 6 ? <View style={[styles.bottomBar, { paddingBottom: insets.bottom + 10 }]}>
-        <Text style={[styles.hint, Boolean(step === 5 ? step5Error : step === 4 ? step4Error : '') && styles.hintError]}>{step === 4 ? step4Error || 'Chọn chế độ ăn kèm lộ trình, hoặc bỏ qua để chỉ tập luyện.' : step === 5 ? step5Error || 'Bạn có thể dùng cùng lịch cho các ngày đã chọn.' : step === 2 ? 'Quét tư thế để AI đánh giá tình trạng cơ thể trước khi lên lịch.' : 'Bạn có thể chỉnh lại ở bước trước.'}</Text>
+        <Text style={[styles.hint, Boolean(step === 5 ? step5Error : step === 4 ? step4Error : '') && styles.hintError]}>{step === 4 ? step4Error || 'Chọn chế độ ăn kèm lộ trình, hoặc bỏ qua để chỉ tập luyện.' : step === 5 ? step5Error || 'Bạn có thể dùng cùng lịch cho các ngày đã chọn.' : step === 2 ? 'Có thể bỏ qua: chọn ít nhất 1 ảnh và để AI đánh giá xong để có thêm ngữ cảnh, hoặc bấm Tiếp tục.' : 'Bạn có thể chỉnh lại ở bước trước.'}</Text>
         {step === 4 ? <Pressable onPress={() => { haptic(); go(5); }} accessibilityRole="button" accessibilityLabel="Bỏ qua dinh dưỡng" style={styles.skipButton}><Text style={styles.skipText}>Bỏ qua</Text></Pressable> : null}
         <NextFab disabled={!valid} onPress={() => { if (step === 1) go(2); else if (step === 2) go(3); else if (step === 3) go(4); else if (step === 4) go(5); else if (step === 5) afterSchedule(); }} />
       </View> : null}
@@ -550,146 +547,6 @@ function hapticLocal() { void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Li
 
 /** Chọn giờ sáng/trưa/tối cho từng ngày ăn; có nút áp dụng giờ của ngày đang chọn cho mọi ngày. */
 
-/**
- * Bước 2: đánh giá tình trạng cơ thể hiện tại từ ảnh. Người dùng có 2 lựa chọn: chụp ảnh trực tiếp
- * hoặc tải ảnh lên; AI phân tích ảnh và kết quả được áp dụng ngay vào lộ trình.
- */
-function PostureStep({ setSummary }: { setSummary: (value: string) => void }) {
-  const [view, setView] = useState<'FRONT' | 'SIDE'>('FRONT');
-  const [status, setStatus] = useState<'idle' | 'loading' | 'success' | 'error'>('idle');
-  const [result, setResult] = useState<PostureImageAssessmentResponse | null>(null);
-  const [pending, setPending] = useState<ImagePickerAsset | null>(null);
-  const [message, setMessage] = useState('');
-
-  const apply = (response: PostureImageAssessmentResponse) => {
-    setResult(response);
-    setStatus('success');
-    // Ảnh chưa đủ rõ → không áp dụng vào lộ trình, buộc người dùng chọn/chụp ảnh tốt hơn.
-    if (!response.reliable) { setSummary(''); return; }
-    const metrics = response.shoulderImbalanceDegrees !== null
-      ? `Vai lệch ${response.shoulderImbalanceDegrees.toFixed(1)}°, chậu nghiêng ${(response.pelvicTiltDegrees ?? 0).toFixed(1)}°, đầu đưa trước ${(response.forwardHeadDegrees ?? 0).toFixed(1)}°. `
-      : '';
-    setSummary(`${metrics}${response.overallCondition}${response.recommendations.length ? ` Gợi ý: ${response.recommendations.slice(0, 3).join('; ')}` : ''}`);
-  };
-
-  /** Chỉ chọn ảnh; AI chỉ chạy sau khi người dùng bấm xác nhận. */
-  const choose = (asset: ImagePickerAsset) => {
-    setPending(asset);
-    setResult(null);
-    setStatus('idle');
-    setMessage('');
-    setSummary('');
-  };
-
-  const analyze = async () => {
-    if (!pending) return;
-    setStatus('loading');
-    setMessage('');
-    try {
-      apply(await postureService.assessImage(pending, view));
-    } catch (error) {
-      setStatus('error');
-      setMessage(error instanceof ApiError ? error.message : 'Không thể phân tích ảnh tư thế.');
-    }
-  };
-
-  const pickLibrary = async () => {
-    const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (!permission.granted) { setStatus('error'); setMessage('Cần quyền truy cập ảnh để tải ảnh lên.'); return; }
-    const picked = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], allowsEditing: true, aspect: [3, 4], quality: 0.6 });
-    if (!picked.canceled && picked.assets?.[0]) choose(picked.assets[0]);
-  };
-
-  const capture = async () => {
-    const permission = await ImagePicker.requestCameraPermissionsAsync();
-    if (!permission.granted) { setStatus('error'); setMessage('Cần quyền camera để chụp ảnh tư thế.'); return; }
-    const shot = await ImagePicker.launchCameraAsync({ mediaTypes: ['images'], allowsEditing: true, aspect: [3, 4], quality: 0.6, cameraType: view === 'FRONT' ? ImagePicker.CameraType.front : ImagePicker.CameraType.back });
-    if (!shot.canceled && shot.assets?.[0]) choose(shot.assets[0]);
-  };
-
-  const [scanFallback] = useState(Platform.OS === 'web');
-  const scan = scanFallback ? pickLibrary : capture;
-
-  return <ScrollView contentContainerStyle={styles.stepBody}>
-    <Card style={styles.postureViewer}>
-      {pending ? <Image source={{ uri: pending.uri }} style={styles.posturePhoto} resizeMode="cover" /> : <Ionicons name="scan-outline" size={54} color={colors.aiAccent} />}
-      <Text style={styles.postureViewerTitle}>{pending ? 'Ảnh tư thế đã chọn' : 'Khung kiểm tra tư thế'}</Text>
-      <Text style={styles.postureViewerText}>{pending ? 'Ảnh chưa được phân tích. Bấm xác nhận bên dưới để AI đánh giá.' : 'Chụp hoặc tải ảnh toàn thân, đủ sáng, đứng thẳng để AI đánh giá tình trạng cơ thể hiện tại.'}</Text>
-      <View style={styles.postureModeBadge}><Ionicons name="sparkles-outline" size={13} color={colors.aiAccent} /><Text style={[styles.postureModeText, { color: colors.aiAccent }]}>AI đánh giá từ ảnh</Text></View>
-    </Card>
-
-    <View style={styles.postureSegment}>
-      <Pressable onPress={() => setView('FRONT')} accessibilityRole="button" accessibilityState={{ selected: view === 'FRONT' }} style={[styles.postureSegmentItem, view === 'FRONT' && styles.postureSegmentActive]}>
-        <Text style={[styles.postureSegmentText, view === 'FRONT' && styles.selectedPrimary]}>Chính diện</Text>
-      </Pressable>
-      <Pressable onPress={() => setView('SIDE')} accessibilityRole="button" accessibilityState={{ selected: view === 'SIDE' }} style={[styles.postureSegmentItem, view === 'SIDE' && styles.postureSegmentActive]}>
-        <Text style={[styles.postureSegmentText, view === 'SIDE' && styles.selectedPrimary]}>Nghiêng bên</Text>
-      </Pressable>
-    </View>
-
-    <View style={styles.postureActions}>
-      <View style={{ flex: 1 }}><AppButton label={scanFallback ? 'Chọn ảnh' : 'Chụp ảnh'} icon="camera-outline" variant="ai" onPress={() => void scan()} disabled={status === 'loading'} /></View>
-      <View style={{ flex: 1 }}><AppButton label="Tải ảnh lên" icon="image-outline" variant="secondary" onPress={() => void pickLibrary()} disabled={status === 'loading'} /></View>
-    </View>
-
-    {pending ? <AppButton label={result ? 'Đánh giá lại' : 'Xác nhận & đánh giá'} icon="checkmark-circle-outline" onPress={() => void analyze()} loading={status === 'loading'} /> : null}
-
-    {status === 'loading' ? <Text style={styles.postureHint}>AI đang đánh giá tình trạng cơ thể, vui lòng đợi...</Text> : null}
-    {status === 'error' ? <Text style={styles.error}>{message}</Text> : null}
-
-    {result ? <Card>
-      <View style={styles.postureResultRow}>
-        <Text style={styles.postureResultTitle}>Tình trạng cơ thể hiện tại</Text>
-        <Text style={[styles.postureReliable, { color: result.reliable ? colors.success : colors.warning }]}>{result.reliable ? 'Đủ tin cậy' : 'Độ tin cậy thấp'}</Text>
-      </View>
-      {result.shoulderImbalanceDegrees !== null ? <View style={styles.postureMetrics}>
-        <MetricTile label="Chênh lệch vai" value={`${result.shoulderImbalanceDegrees.toFixed(1)}°`} />
-        <MetricTile label="Nghiêng chậu" value={`${(result.pelvicTiltDegrees ?? 0).toFixed(1)}°`} />
-        <MetricTile label="Đầu đưa trước" value={`${(result.forwardHeadDegrees ?? 0).toFixed(1)}°`} />
-      </View> : <Text style={styles.postureUnreliable}>Chưa đủ rõ để đo chính xác. Hãy chụp lại toàn thân, đủ sáng.</Text>}
-      <View style={styles.postureSummaryBox}>
-        <Ionicons name="sparkles-outline" size={14} color={colors.aiAccent} />
-        <View style={{ flex: 1 }}>
-          <Text style={styles.postureSummaryTitle}>Đánh giá tình trạng cơ thể</Text>
-          <Text style={styles.postureSummaryText}>{result.overallCondition}</Text>
-        </View>
-      </View>
-      {result.observedIssues.length ? <View style={styles.postureFindings}>
-        {result.observedIssues.map((issue) => <View key={issue} style={styles.postureFindingRow}>
-          <View style={styles.postureFindingDot} />
-          <Text style={styles.postureFindingText}>{issue}</Text>
-        </View>)}
-      </View> : null}
-      {result.recommendations.length ? <View style={styles.postureFindings}>
-        {result.recommendations.map((item) => <View key={item} style={styles.postureFindingRow}>
-          <Ionicons name="fitness-outline" size={11} color={colors.primary} style={{ marginTop: 4 }} />
-          <Text style={styles.postureFindingText}>{item}</Text>
-        </View>)}
-      </View> : null}
-      {result.reliable ? <View style={styles.postureApplied}>
-        <Ionicons name="checkmark-circle" size={14} color={colors.success} />
-        <Text style={styles.postureAppliedText}>Đã áp dụng vào lộ trình của bạn</Text>
-      </View> : <View style={styles.postureApplied}>
-        <Ionicons name="alert-circle" size={14} color={colors.warning} />
-        <Text style={[styles.postureAppliedText, { color: colors.warning }]}>Chưa áp dụng: hãy chọn ảnh toàn thân rõ hơn rồi đánh giá lại</Text>
-      </View>}
-      <Pressable onPress={() => { setResult(null); setPending(null); setStatus('idle'); setSummary(''); }} accessibilityRole="button" style={styles.postureClear}>
-        <Ionicons name="trash-outline" size={14} color={colors.error} />
-        <Text style={styles.postureClearText}>Xoá kết quả và đánh giá lại</Text>
-      </Pressable>
-    </Card> : null}
-
-    <Text style={styles.postureHint}>Kết quả chỉ hỗ trợ chọn bài tập, không thay thế chẩn đoán y khoa.</Text>
-  </ScrollView>;
-}
-
-function MetricTile({ label, value }: { label: string; value: string }) {
-  return <View style={styles.metricTile}>
-    <Text style={styles.metricValue}>{value}</Text>
-    <Text style={styles.metricLabel}>{label}</Text>
-  </View>;
-}
-
 const styles = StyleSheet.create({
   profileNote: { flexDirection: 'row', gap: 10, marginTop: 18, padding: 14, borderRadius: 14, backgroundColor: colors.primarySoft },
   profileNoteTitle: { color: colors.textPrimary, fontSize: 14, fontWeight: '800', marginBottom: 4 },
@@ -720,37 +577,6 @@ const styles = StyleSheet.create({
   draftInput: { flex: 1, minHeight: 40, paddingHorizontal: 10, borderRadius: 8, backgroundColor: colors.surface, color: colors.textPrimary, fontSize: 12 },
   draftSave: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center', borderRadius: 8, backgroundColor: colors.primary },
   draftCancel: { width: 34, height: 40, alignItems: 'center', justifyContent: 'center' },
-  postureViewer: { alignItems: 'center', justifyContent: 'center', paddingVertical: 30, gap: 6, borderWidth: 1, borderColor: colors.aiAccentSoft, backgroundColor: colors.surface },
-  postureViewerTitle: { color: colors.textPrimary, fontSize: 15, fontWeight: '800', marginTop: 8 },
-  postureViewerText: { color: colors.textSecondary, fontSize: 12, textAlign: 'center', lineHeight: 18 },
-  postureModeBadge: { flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 10, paddingHorizontal: 11, paddingVertical: 6, borderRadius: 999, backgroundColor: colors.secondarySoft },
-  postureModeText: { color: colors.textSecondary, fontSize: 11, fontWeight: '600' },
-  postureSegment: { flexDirection: 'row', gap: 8, padding: 4, borderRadius: radius.lg, backgroundColor: colors.secondarySoft },
-  postureSegmentItem: { flex: 1, paddingVertical: 11, borderRadius: radius.md, alignItems: 'center' },
-  postureSegmentActive: { backgroundColor: colors.surface },
-  postureSegmentText: { color: colors.textSecondary, fontSize: 13, fontWeight: '700' },
-  postureResultRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  postureResultTitle: { color: colors.textPrimary, fontSize: 16, fontWeight: '800' },
-  postureReliable: { fontSize: 11, fontWeight: '800' },
-  postureMetrics: { flexDirection: 'row', gap: 8, marginTop: 12 },
-  metricTile: { flex: 1, alignItems: 'center', paddingVertical: 14, borderRadius: radius.lg, backgroundColor: colors.primarySofter },
-  metricValue: { color: colors.primary, fontSize: 17, fontWeight: '800' },
-  metricLabel: { color: colors.textSecondary, fontSize: 10, marginTop: 4, textAlign: 'center' },
-  postureUnreliable: { color: colors.warning, lineHeight: 20, marginTop: 13, fontSize: 13 },
-  postureFindings: { marginTop: 14, gap: 7 },
-  postureFindingRow: { flexDirection: 'row', gap: 8, alignItems: 'flex-start' },
-  postureFindingDot: { width: 5, height: 5, borderRadius: 3, backgroundColor: colors.primary, marginTop: 7 },
-  postureFindingText: { flex: 1, color: colors.textSecondary, lineHeight: 20, fontSize: 12 },
-  postureSummaryBox: { flexDirection: 'row', alignItems: 'flex-start', gap: 7, marginTop: 14, padding: 10, borderRadius: radius.sm, backgroundColor: colors.aiAccentSoft },
-  postureSummaryTitle: { color: colors.aiAccent, fontSize: 11, fontWeight: '800', marginBottom: 3 },
-  postureSummaryText: { flex: 1, color: colors.textPrimary, fontSize: 11, lineHeight: 17 },
-  postureClear: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, marginTop: 12, minHeight: 36 },
-  postureClearText: { color: colors.error, fontSize: 11, fontWeight: '700' },
-  postureHint: { color: colors.textSecondary, fontSize: 11, lineHeight: 17, textAlign: 'center' },
-  posturePhoto: { width: '100%', height: 220, borderRadius: radius.md, marginBottom: 6 },
-  postureActions: { flexDirection: 'row', gap: 10 },
-  postureApplied: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 12 },
-  postureAppliedText: { color: colors.success, fontSize: 11, fontWeight: '700' },
   nutritionWrap: { paddingBottom: 18 },
   nutritionCard: { gap: 8 },
   nutritionHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
