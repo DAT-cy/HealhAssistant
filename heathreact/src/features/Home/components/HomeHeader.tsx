@@ -147,7 +147,7 @@ export default function HomeHeader({ username, avatarUrl, gender, onLogout, topI
               accessibilityRole="button"
               accessibilityLabel="Mở menu module"
             >
-              <Ionicons name="menu-outline" size={21} color="#3A3339" />
+              <Ionicons name="menu-outline" size={21} color="#1E3D56" />
             </Pressable>
           ) : null}
           <Pressable
@@ -159,7 +159,7 @@ export default function HomeHeader({ username, avatarUrl, gender, onLogout, topI
             accessibilityRole="button"
             accessibilityLabel="Xem thông báo"
           >
-            <Ionicons name="notifications-outline" size={21} color="#3A3339" />
+            <Ionicons name="notifications-outline" size={21} color="#1E3D56" />
           </Pressable>
         </View>
       </View>
@@ -202,7 +202,7 @@ export default function HomeHeader({ username, avatarUrl, gender, onLogout, topI
                 onPress={() => setShowNotificationModal(false)}
                 hitSlop={8}
               >
-                <Ionicons name="close" size={18} color="#8B8189" />
+                <Ionicons name="close" size={18} color="#5B7890" />
               </Pressable>
             </View>
 
@@ -338,7 +338,7 @@ function AccountSheet({ visible, username, avatarUrl, gender, profile, onClose, 
 
           <Text style={styles.sheetSectionLabel}>TÀI KHOẢN</Text>
           <View style={styles.sheetGroup}>
-            <SheetRow icon="medkit" tint="#5EB187" title="Hồ sơ sức khỏe" subtitle="Chỉ số cơ thể, bệnh lý, dị ứng" onPress={onOpenHealthRecord} />
+            <SheetRow icon="medkit" tint="#16A34A" title="Hồ sơ sức khỏe" subtitle="Chỉ số cơ thể, bệnh lý, dị ứng" onPress={onOpenHealthRecord} />
             <View style={styles.sheetSeparator} />
             <SheetRow icon="options" tint={fitnessTheme.primary} title="Cài đặt cá nhân" subtitle="Mục tiêu, thời gian rảnh, thói quen" onPress={onOpenPersonalSettings} />
           </View>
@@ -363,7 +363,7 @@ function SheetRow({ icon, tint, title, subtitle, onPress }: { icon: keyof typeof
         <Text style={styles.sheetRowTitle}>{title}</Text>
         <Text style={styles.sheetRowSubtitle}>{subtitle}</Text>
       </View>
-      <Ionicons name="chevron-forward" size={18} color="#CFC6CC" />
+      <Ionicons name="chevron-forward" size={18} color="#AEC5D8" />
     </Pressable>
   );
 }
@@ -371,23 +371,23 @@ function SheetRow({ icon, tint, title, subtitle, onPress }: { icon: keyof typeof
 const styles = StyleSheet.create({
   /* Bottom sheet tài khoản */
   sheetRoot: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(15, 23, 42, 0.45)' },
-  sheet: { paddingHorizontal: 18, paddingTop: 10, borderTopLeftRadius: 28, borderTopRightRadius: 28, backgroundColor: '#F8F5F8', shadowColor: '#000', shadowOffset: { width: 0, height: -6 }, shadowOpacity: 0.12, shadowRadius: 18, elevation: 16 },
-  sheetHandle: { alignSelf: 'center', width: 40, height: 5, borderRadius: 3, backgroundColor: '#DDD5DA', marginBottom: 14 },
+  sheet: { paddingHorizontal: 18, paddingTop: 10, borderTopLeftRadius: 28, borderTopRightRadius: 28, backgroundColor: '#EDF5FC', shadowColor: '#000', shadowOffset: { width: 0, height: -6 }, shadowOpacity: 0.12, shadowRadius: 18, elevation: 16 },
+  sheetHandle: { alignSelf: 'center', width: 40, height: 5, borderRadius: 3, backgroundColor: '#C2D7E7', marginBottom: 14 },
   sheetProfile: { alignItems: 'center', gap: 6, paddingBottom: 18 },
-  sheetName: { marginTop: 4, color: '#2A2429', fontSize: 20, fontWeight: '800', maxWidth: '90%' },
-  sheetRoleChip: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 10, paddingVertical: 5, borderRadius: 12, backgroundColor: '#FBE9F2' },
+  sheetName: { marginTop: 4, color: '#122B42', fontSize: 20, fontWeight: '800', maxWidth: '90%' },
+  sheetRoleChip: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 10, paddingVertical: 5, borderRadius: 12, backgroundColor: '#E3F0FB' },
   sheetRoleText: { color: fitnessTheme.primary, fontSize: 12, fontWeight: '700' },
   sheetStats: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 2 },
-  sheetStatText: { color: '#6B6169', fontSize: 13, fontWeight: '600' },
-  sheetStatDot: { width: 4, height: 4, borderRadius: 2, backgroundColor: '#DDD5DA' },
-  sheetSectionLabel: { marginLeft: 6, marginBottom: 6, color: '#9C9299', fontSize: 11, fontWeight: '700', letterSpacing: 0.6 },
+  sheetStatText: { color: '#46647D', fontSize: 13, fontWeight: '600' },
+  sheetStatDot: { width: 4, height: 4, borderRadius: 2, backgroundColor: '#C2D7E7' },
+  sheetSectionLabel: { marginLeft: 6, marginBottom: 6, color: '#708EA6', fontSize: 11, fontWeight: '700', letterSpacing: 0.6 },
   sheetGroup: { overflow: 'hidden', borderRadius: 16, backgroundColor: '#FFFFFF' },
   sheetRow: { minHeight: 64, flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 14 },
-  sheetRowPressed: { backgroundColor: '#FAF7FA' },
+  sheetRowPressed: { backgroundColor: '#F6FAFE' },
   sheetRowIcon: { width: 34, height: 34, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
-  sheetRowTitle: { color: '#2A2429', fontSize: 15, fontWeight: '700' },
-  sheetRowSubtitle: { marginTop: 2, color: '#9C9299', fontSize: 12 },
-  sheetSeparator: { height: StyleSheet.hairlineWidth, marginLeft: 60, backgroundColor: '#EDE6EC' },
+  sheetRowTitle: { color: '#122B42', fontSize: 15, fontWeight: '700' },
+  sheetRowSubtitle: { marginTop: 2, color: '#708EA6', fontSize: 12 },
+  sheetSeparator: { height: StyleSheet.hairlineWidth, marginLeft: 60, backgroundColor: '#D8E8F4' },
   sheetLogout: { minHeight: 54, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
   sheetLogoutText: { color: fitnessTheme.danger, fontSize: 15, fontWeight: '700' },
   container: {
@@ -411,7 +411,7 @@ const styles = StyleSheet.create({
     borderRadius: 24,
     overflow: 'hidden',
     borderWidth: 1.5,
-    borderColor: '#E4D8E2',
+    borderColor: '#C3DCEF',
   },
   avatarBtnPressed: {
     opacity: 0.8,
@@ -421,18 +421,18 @@ const styles = StyleSheet.create({
   },
   greetingLight: {
     fontSize: 13,
-    color: '#8B8189',
+    color: '#5B7890',
     fontWeight: '500',
   },
   greetingName: {
     fontSize: 20,
     fontWeight: '800',
-    color: '#2A2429',
+    color: '#122B42',
     letterSpacing: -0.3,
   },
   greetingSubtitle: {
     fontSize: 12,
-    color: '#8B8189',
+    color: '#5B7890',
     marginTop: 2,
     lineHeight: 17,
     maxWidth: 220,
@@ -448,7 +448,7 @@ const styles = StyleSheet.create({
     borderRadius: 20,
     backgroundColor: '#FFFFFF',
     borderWidth: 1,
-    borderColor: '#F1EAF1',
+    borderColor: '#E1EEF8',
     alignItems: 'center',
     justifyContent: 'center',
     position: 'relative',
@@ -475,7 +475,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#FFFFFF',
     borderRadius: 20,
     borderWidth: 1,
-    borderColor: '#E4D8E2',
+    borderColor: '#C3DCEF',
     padding: 16,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 8 },
@@ -492,15 +492,15 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   dropdownUserName: {
-    color: '#2A2429',
+    color: '#122B42',
     fontSize: 15,
     fontWeight: '800',
   },
-  dropdownUserCaption: { color: '#8B8189', fontSize: 11, marginTop: 3 },
-  profileSummary: { paddingHorizontal: 6, paddingVertical: 5 }, profileSummaryTitle: { color: '#2A2429', fontSize: 12, fontWeight: '800' }, profileSummaryValue: { color: '#3A3339', fontSize: 12, marginTop: 4 }, profileSummaryMeta: { color: '#8B8189', fontSize: 10.5, marginTop: 3 }, medicalPreviewHeader: { flexDirection: 'row', alignItems: 'center', gap: 7, paddingHorizontal: 6, marginBottom: 3 }, healthSummary: { paddingHorizontal: 6, color: '#8B8189', fontSize: 11, lineHeight: 16 }, profileAction: { minHeight: 38, flexDirection: 'row', alignItems: 'center', gap: 7, paddingHorizontal: 8, marginTop: 8, borderRadius: 9, backgroundColor: '#FBE9F2' }, profileActionText: { flex: 1, color: fitnessTheme.primary, fontSize: 11, fontWeight: '800' },
+  dropdownUserCaption: { color: '#5B7890', fontSize: 11, marginTop: 3 },
+  profileSummary: { paddingHorizontal: 6, paddingVertical: 5 }, profileSummaryTitle: { color: '#122B42', fontSize: 12, fontWeight: '800' }, profileSummaryValue: { color: '#1E3D56', fontSize: 12, marginTop: 4 }, profileSummaryMeta: { color: '#5B7890', fontSize: 10.5, marginTop: 3 }, medicalPreviewHeader: { flexDirection: 'row', alignItems: 'center', gap: 7, paddingHorizontal: 6, marginBottom: 3 }, healthSummary: { paddingHorizontal: 6, color: '#5B7890', fontSize: 11, lineHeight: 16 }, profileAction: { minHeight: 38, flexDirection: 'row', alignItems: 'center', gap: 7, paddingHorizontal: 8, marginTop: 8, borderRadius: 9, backgroundColor: '#E3F0FB' }, profileActionText: { flex: 1, color: fitnessTheme.primary, fontSize: 11, fontWeight: '800' },
   dropdownDivider: {
     height: 1,
-    backgroundColor: '#F1EAF1',
+    backgroundColor: '#E1EEF8',
     marginVertical: 10,
   },
   dropdownItem: {
@@ -512,7 +512,7 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   dropdownItemPressed: {
-    backgroundColor: '#FAF7FA',
+    backgroundColor: '#F6FAFE',
   },
   dropdownItemIcon: {
     width: 32,
@@ -525,12 +525,12 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   dropdownItemTitle: {
-    color: '#2A2429',
+    color: '#122B42',
     fontSize: 13,
     fontWeight: '700',
   },
   dropdownItemSub: {
-    color: '#8B8189',
+    color: '#5B7890',
     fontSize: 10.5,
     marginTop: 1,
   },
@@ -538,9 +538,9 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#FCEDEF',
+    backgroundColor: '#FEECEC',
     borderWidth: 1,
-    borderColor: '#FCEDEF',
+    borderColor: '#FEECEC',
     paddingVertical: 9,
     borderRadius: 10,
     gap: 6,
@@ -562,7 +562,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#FFFFFF',
     borderRadius: 20,
     borderWidth: 1,
-    borderColor: '#E4D8E2',
+    borderColor: '#C3DCEF',
     padding: 16,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 8 },
@@ -570,10 +570,10 @@ const styles = StyleSheet.create({
     shadowRadius: 18,
     elevation: 10,
   },
-  medicalField: { paddingVertical: 9, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: '#E4D8E2' },
-  medicalLabel: { color: '#8B8189', fontSize: 10.5, fontWeight: '800', textTransform: 'uppercase', letterSpacing: 0.4 },
-  medicalValue: { color: '#2A2429', fontSize: 13, lineHeight: 19, marginTop: 4 },
-  medicalWarning: { color: '#D0924E' },
+  medicalField: { paddingVertical: 9, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: '#C3DCEF' },
+  medicalLabel: { color: '#5B7890', fontSize: 10.5, fontWeight: '800', textTransform: 'uppercase', letterSpacing: 0.4 },
+  medicalValue: { color: '#122B42', fontSize: 13, lineHeight: 19, marginTop: 4 },
+  medicalWarning: { color: '#B45309' },
   notificationHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
@@ -585,19 +585,19 @@ const styles = StyleSheet.create({
     gap: 7,
   },
   notificationTitle: {
-    color: '#2A2429',
+    color: '#122B42',
     fontSize: 14.5,
     fontWeight: '800',
   },
   notificationsEmpty: { minHeight: 128, alignItems: 'center', justifyContent: 'center', gap: 7, paddingHorizontal: 12 },
-  notificationsEmptyIcon: { width: 42, height: 42, borderRadius: 15, backgroundColor: '#FBE9F2', alignItems: 'center', justifyContent: 'center', marginBottom: 3 },
+  notificationsEmptyIcon: { width: 42, height: 42, borderRadius: 15, backgroundColor: '#E3F0FB', alignItems: 'center', justifyContent: 'center', marginBottom: 3 },
   tipHeadline: {
-    color: '#2A2429',
+    color: '#122B42',
     fontSize: 12.5,
     fontWeight: '700',
   },
   tipBody: {
-    color: '#8B8189',
+    color: '#5B7890',
     fontSize: 11,
     lineHeight: 15,
     marginTop: 1,
@@ -628,9 +628,9 @@ const styles = StyleSheet.create({
     width: 60,
     height: 60,
     borderRadius: 30,
-    backgroundColor: '#FCEDEF',
+    backgroundColor: '#FEECEC',
     borderWidth: 1.5,
-    borderColor: '#FCEDEF',
+    borderColor: '#FEECEC',
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: 16,
@@ -638,13 +638,13 @@ const styles = StyleSheet.create({
   logoutDialogTitle: {
     fontSize: 18,
     fontWeight: '800',
-    color: '#2A2429',
+    color: '#122B42',
     marginBottom: 8,
     textAlign: 'center',
   },
   logoutDialogDesc: {
     fontSize: 13,
-    color: '#8B8189',
+    color: '#5B7890',
     textAlign: 'center',
     lineHeight: 19,
     marginBottom: 20,

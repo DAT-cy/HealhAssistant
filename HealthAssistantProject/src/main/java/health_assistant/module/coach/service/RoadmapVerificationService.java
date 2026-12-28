@@ -50,6 +50,7 @@ public class RoadmapVerificationService {
     public static final String VERIFIED = RoadmapSlotGuard.VERIFIED;
 
     private static final int MAX_IMAGES = 4;
+    private static final GeminiClient.Options VERIFY_OPTIONS = new GeminiClient.Options(2048, java.time.Duration.ofSeconds(50), 1);
 
     private final RoadmapRecordRepository roadmapRepository;
     private final RoadmapPlanSlotRepository slotRepository;
@@ -108,11 +109,11 @@ public class RoadmapVerificationService {
         Extracted extracted;
         String rawJson = null;
         try {
-            rawJson = geminiClient.generateJson(verificationPrompt(slot, target, required), verificationSchema(), mimeTypes.get(0), base64.get(0), GeminiClient.Options.DEFAULT);
+            rawJson = generateWithRetry(slot, target, required, mimeTypes.get(0), base64.get(0));
             extracted = parseExtraction(rawJson);
             // Ảnh thứ 2 trở đi: đọc thêm và lấy giá trị lớn nhất cho từng chỉ số (nhiều ảnh có thể là từng phần buổi tập).
             for (int index = 1; index < base64.size(); index++) {
-                String extraRaw = geminiClient.generateJson(verificationPrompt(slot, target, required), verificationSchema(), mimeTypes.get(index), base64.get(index), GeminiClient.Options.DEFAULT);
+                String extraRaw = generateWithRetry(slot, target, required, mimeTypes.get(index), base64.get(index));
                 extracted = extracted.merge(parseExtraction(extraRaw));
             }
         } catch (RuntimeException exception) {
@@ -183,6 +184,13 @@ public class RoadmapVerificationService {
             log.warn("target_json không đọc được của slot {}", slot.getId());
             return null;
         }
+    }
+
+    /** Gọi AI đọc 1 ảnh bằng chứng: 50s/lần, thử lại 1 lần khi proxy treo/5xx. */
+    private String generateWithRetry(RoadmapPlanSlot slot, RoadmapDayDetail.TargetMetrics target,
+                                     List<String> required, String mimeType, String imageBase64) {
+        return geminiClient.generateJson(verificationPrompt(slot, target, required), verificationSchema(),
+                mimeType, imageBase64, VERIFY_OPTIONS);
     }
 
     private String verificationPrompt(RoadmapPlanSlot slot, RoadmapDayDetail.TargetMetrics target, List<String> required) {

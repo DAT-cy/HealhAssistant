@@ -66,7 +66,7 @@ export default function NutritionPage() {
             size={116}
             thickness={11}
             trackColor="rgba(255,255,255,0.22)"
-            gradient={{ from: '#FFFFFF', to: '#F7DCE9' }}
+            gradient={{ from: '#FFFFFF', to: '#D5EAFB' }}
           >
             <Text style={styles.calorieValue}>{consumed}</Text>
             <Text style={styles.calorieUnit}>kcal</Text>

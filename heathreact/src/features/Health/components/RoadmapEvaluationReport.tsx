@@ -80,7 +80,7 @@ function ReportList({ title, items, tone, icon }: { title: string; items: string
 }
 
 const styles = StyleSheet.create({
-  card: { padding: spacing.md, gap: spacing.sm, borderRadius: radius.lg, borderWidth: 1, borderColor: '#EAE2F8', backgroundColor: colors.surface },
+  card: { padding: spacing.md, gap: spacing.sm, borderRadius: radius.lg, borderWidth: 1, borderColor: '#CFDFFD', backgroundColor: colors.surface },
   header: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   icon: { width: 36, height: 36, alignItems: 'center', justifyContent: 'center', borderRadius: 18, backgroundColor: colors.aiAccentSoft },
   title: { ...typography.heading3, color: colors.textPrimary },

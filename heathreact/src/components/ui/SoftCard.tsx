@@ -27,7 +27,7 @@ const tones: Record<Tone, readonly string[]> = {
 };
 
 /**
- * Card phong cách "Soft Light UI": nền chuyển màu rất nhạt, bo góc lớn,
+ * Card phong cách "Sport Blue UI": nền chuyển màu rất nhạt, bo góc lớn,
  * shadow cực nhẹ. Dùng cho các card cần nổi nhẹ mà không gắt.
  */
 export default function SoftCard({ children, style, tone = 'surface', padded = true, bordered = true }: Props) {

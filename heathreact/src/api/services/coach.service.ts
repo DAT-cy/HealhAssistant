@@ -4,6 +4,7 @@ import { apiVersion } from '@/config/api.config';
 import { Platform } from 'react-native';
 import type { ImagePickerAsset } from 'expo-image-picker';
 import { appendFile } from '@/utils/formFile';
+import { normalizeImage } from '@/utils/imageFile';
 
 /** Gắn ảnh đã chọn vào FormData cho cả web (Blob) và điện thoại (đọc byte qua expo-file-system). */
 async function appendPickedFile(form: FormData, field: string, asset: ImagePickerAsset, fallbackName: string) {
@@ -384,18 +385,20 @@ export const coachService = {
   /** Tự xác nhận hoàn thành (gym, yoga…) – backend chặn với chạy bộ/đi bộ. */
   confirmSlot: (roadmapId: number, slotId: number, body: { actualDurationMinutes?: number; notes?: string }) =>
     apiClient.request<RoadmapPlanSlot>(`${apiVersion}/coach/roadmaps/${roadmapId}/schedule/${slotId}/confirm`, { method: 'POST', body: JSON.stringify(body) }),
-  /** Gửi ảnh kết quả cho AI xác minh (chỉ chạy bộ/đi bộ). */
+  /** Gửi ảnh kết quả cho AI xác minh (chỉ chạy bộ/đi bộ). Tự chuẩn hoá JPEG nhẹ cho từng ảnh. */
   uploadEvidence: async (roadmapId: number, slotId: number, assets: ImagePickerAsset[]) => {
     const form = new FormData();
     for (const asset of assets) {
+      const normalized = await normalizeImage(asset.uri, asset.fileName ?? 'evidence.jpg');
+      const upload = { ...asset, uri: normalized.uri, fileName: normalized.name, mimeType: normalized.type };
       if (Platform.OS === 'web') {
-        const image = asset.file ?? await (await fetch(asset.uri)).blob();
-        form.append('files', image, asset.fileName ?? 'evidence.jpg');
+        const image = upload.file ?? await (await fetch(upload.uri)).blob();
+        form.append('files', image, upload.fileName);
       } else {
-        await appendFile(form, 'files', { uri: asset.uri, name: asset.fileName ?? 'evidence.jpg', type: asset.mimeType ?? 'image/jpeg' });
+        await appendFile(form, 'files', { uri: upload.uri, name: upload.fileName, type: upload.mimeType });
       }
     }
-    return apiClient.request<RoadmapVerification>(`${apiVersion}/coach/roadmaps/${roadmapId}/schedule/${slotId}/evidence`, { method: 'POST', body: form, ai: true, timeoutMs: 150000 });
+    return apiClient.request<RoadmapVerification>(`${apiVersion}/coach/roadmaps/${roadmapId}/schedule/${slotId}/evidence`, { method: 'POST', body: form, ai: true, timeoutMs: 240000 });
   },
   evidenceHistory: (roadmapId: number, slotId: number) =>
     apiClient.request<RoadmapVerification[]>(`${apiVersion}/coach/roadmaps/${roadmapId}/schedule/${slotId}/evidence`),

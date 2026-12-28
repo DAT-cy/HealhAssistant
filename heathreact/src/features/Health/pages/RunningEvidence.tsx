@@ -191,7 +191,7 @@ const styles = {
   icon: { width: 38, height: 38, alignItems: 'center', justifyContent: 'center', borderRadius: 19, backgroundColor: colors.primarySoft } as const,
   time: { color: colors.textPrimary, fontSize: 13, fontWeight: '800' } as const,
   name: { marginTop: 2, color: colors.textSecondary, fontSize: 12 } as const,
-  targetBox: { marginTop: 10, padding: 10, borderRadius: radius.md, backgroundColor: colors.aiAccentSoft, borderWidth: 1, borderColor: '#EAE2F8', gap: 7 } as const,
+  targetBox: { marginTop: 10, padding: 10, borderRadius: radius.md, backgroundColor: colors.aiAccentSoft, borderWidth: 1, borderColor: '#CFDFFD', gap: 7 } as const,
   targetLabelRow: { flexDirection: 'row', alignItems: 'center', gap: 5 } as const,
   targetLabel: { color: colors.aiAccent, fontSize: 10, fontWeight: '800' } as const,
   targetChipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 } as const,

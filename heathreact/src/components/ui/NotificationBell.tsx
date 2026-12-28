@@ -12,7 +12,7 @@ import { useUserStore } from '@/stores/user';
 import { colors, radius } from '@/theme/tokens';
 
 interface Props {
-  /** Màu chủ đạo (người dùng: hồng, bác sĩ: màu bác sĩ). */
+  /** Màu chủ đạo (người dùng: xanh thể thao, bác sĩ: màu bác sĩ). */
   tint?: string;
   /** Hiện danh sách ngay (dùng trong modal có sẵn) thay vì chỉ icon + dropdown. */
   compact?: boolean;
@@ -133,12 +133,12 @@ export default function NotificationBell({ tint = colors.primary, compact = fals
 }
 
 const styles = StyleSheet.create({
-  bell: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#F1EAF1' },
+  bell: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#E1EEF8' },
   badge: { position: 'absolute', top: 2, right: 2, minWidth: 17, height: 17, paddingHorizontal: 4, borderRadius: 9, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.error },
   badgeText: { color: '#FFFFFF', fontSize: 9.5, fontWeight: '800' },
   container: { zIndex: 60, ...Platform.select({ web: { position: 'relative' as const }, default: {} }) },
   dropdown: { position: 'absolute', right: 0, top: 46, width: 310, maxHeight: 430, padding: 14, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, zIndex: 60, elevation: 12,
-    ...Platform.select({ web: { boxShadow: '0 14px 36px rgba(20, 10, 30, 0.22)' } as object, default: { shadowColor: '#1F1220', shadowOpacity: 0.18, shadowRadius: 18, shadowOffset: { width: 0, height: 8 } } }) },
+    ...Platform.select({ web: { boxShadow: '0 14px 36px rgba(7, 69, 122, 0.22)' } as object, default: { shadowColor: '#0D2438', shadowOpacity: 0.18, shadowRadius: 18, shadowOffset: { width: 0, height: 8 } } }) },
   dropdownCompact: { position: 'relative', top: 0, right: undefined, width: '100%', maxHeight: undefined, borderWidth: 0 },
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   headerActions: { flexDirection: 'row', alignItems: 'center', gap: 10 },

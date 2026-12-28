@@ -35,7 +35,7 @@ interface Props {
   finished?: boolean;
   /**
    * Ngày của các buổi ĐÃ HOÀN THÀNH (yyyy-mm-dd) → tô xanh lá.
-   * Quy ước màu: đã xong = xanh lá, còn đang chạy = hồng thương hiệu.
+   * Quy ước màu: đã xong = xanh lá, còn đang chạy = xanh thương hiệu thương hiệu.
    */
   completedDates?: string[];
   /**
@@ -244,7 +244,7 @@ export default function RoadmapMonthCalendar({ days, roadmapId, startDate, weeks
         const isToday = iso === today;
         const isSelected = iso === selected;
         // Quy ước màu: ngày đã hoàn thành xong → xanh lá; ngày đã trôi qua → trung tính;
-        // phần lộ trình tiếp theo → xanh dương nhạt; còn lại (đang chạy) → hồng thương hiệu.
+        // phần lộ trình tiếp theo → xanh dương nhạt; còn lại (đang chạy) → xanh thương hiệu.
         const isDone = completedSet.has(iso);
         const isNext = nextDates.has(iso) && !currentDates.has(iso);
         const isPast = !isDone && !isNext && isPastDay(iso, sessions, today, nowMinutes);
@@ -302,7 +302,7 @@ const styles = StyleSheet.create({
   weekday: { flex: 1, textAlign: 'center', ...typography.micro, color: colors.textTertiary, fontWeight: '700' },
   grid: { flexDirection: 'row', flexWrap: 'wrap' },
   cell: { width: `${100 / 7}%`, aspectRatio: 1, alignItems: 'center', justifyContent: 'center', borderRadius: radius.md, gap: 3 },
-  // Quy ước màu: buổi còn đang chạy → hồng thương hiệu; ngày đã qua → trung tính; buổi đã xong → xanh lá; phần tiếp theo → xanh dương nhạt.
+  // Quy ước màu: buổi còn đang chạy → xanh thương hiệu; ngày đã qua → trung tính; buổi đã xong → xanh lá; phần tiếp theo → xanh dương nhạt.
   sessionCell: { backgroundColor: colors.primarySoft },
   doneSessionCell: { backgroundColor: colors.successSoft },
   todayCell: { borderWidth: 1.5, borderColor: colors.primary },

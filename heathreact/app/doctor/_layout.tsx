@@ -11,7 +11,7 @@ export default function DoctorLayout() {
   const initialized = useUserStore((state) => state.initialized);
   const tab = useDoctorTab((state) => state.tab);
   React.useEffect(() => { if (!initialized) return; if (!token) router.replace('/login'); else if (role !== 'ROLE_DOCTOR') router.replace('/(user)'); }, [initialized, role, token]);
-  if (!initialized || !token || role !== 'ROLE_DOCTOR') return <View style={styles.loading}><ActivityIndicator color="#635BFF" /></View>;
+  if (!initialized || !token || role !== 'ROLE_DOCTOR') return <View style={styles.loading}><ActivityIndicator color="#0B5FA5" /></View>;
 
   // Menu cố định gắn một lần cho cả khu vực Bác sĩ: chuyển trang chỉ đổi nội dung phía trên.
   return (

@@ -201,5 +201,5 @@ const styles = {
   inactiveBox: { flexDirection: 'row', alignItems: 'flex-start', gap: 7, padding: 11, borderRadius: radius.sm, backgroundColor: colors.infoSoft } as const,
   inactiveText: { flex: 1, color: colors.textPrimary, fontSize: 11, lineHeight: 17 } as const,
   restBox: { flexDirection: 'row', alignItems: 'center', gap: 8, padding: 12, borderRadius: radius.md, backgroundColor: colors.warningSoft } as const,
-  restText: { color: '#8A6A3C', fontSize: 12, flex: 1 } as const,
+  restText: { color: '#92400E', fontSize: 12, flex: 1 } as const,
 };

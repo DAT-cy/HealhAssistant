@@ -307,7 +307,7 @@ const styles = {
   duration: { color: colors.textSecondary, fontSize: 10, fontWeight: '700' as const },
 
   restCard: { flexDirection: 'row' as const, alignItems: 'center' as const, gap: 10, backgroundColor: colors.warningSoft, borderColor: colors.warningSoft },
-  restText: { flex: 1, color: '#8A6A3C', fontSize: 12, lineHeight: 18 },
+  restText: { flex: 1, color: '#92400E', fontSize: 12, lineHeight: 18 },
 
   sectionTitleRow: { flexDirection: 'row' as const, alignItems: 'center' as const, justifyContent: 'space-between' as const, gap: 8, marginTop: spacing.lg, marginBottom: spacing.xs },
   sectionTitle: { flex: 1, color: colors.textPrimary, fontSize: 15, fontWeight: '800' as const },
@@ -323,12 +323,12 @@ const styles = {
   mealCard: { backgroundColor: colors.warningSoft, borderColor: colors.warningSoft },
   mealHeading: { flexDirection: 'row' as const, alignItems: 'center' as const, gap: 10, marginBottom: 10 },
   mealIcon: { width: 40, height: 40, borderRadius: 13, alignItems: 'center' as const, justifyContent: 'center' as const, backgroundColor: colors.surface },
-  mealTitle: { color: '#4A3F33', fontSize: 13, fontWeight: '800' as const },
-  mealSubtitle: { color: '#8B8189', fontSize: 10, marginTop: 2 },
+  mealTitle: { color: '#5C4317', fontSize: 13, fontWeight: '800' as const },
+  mealSubtitle: { color: '#5B7890', fontSize: 10, marginTop: 2 },
   mealRow: { flexDirection: 'row' as const, gap: 10, alignItems: 'flex-start' as const, marginTop: 9 },
   mealDot: { width: 21, height: 21, borderRadius: 11, alignItems: 'center' as const, justifyContent: 'center' as const, backgroundColor: colors.surface },
   mealDotText: { color: colors.warning, fontSize: 10, fontWeight: '800' as const },
-  mealText: { flex: 1, color: '#8B8189', fontSize: 11, lineHeight: 17 },
+  mealText: { flex: 1, color: '#5B7890', fontSize: 11, lineHeight: 17 },
 
   poseButton: { flexDirection: 'row' as const, alignItems: 'center' as const, gap: 12, padding: spacing.md, borderRadius: radius.xl, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, ...shadows.card },
   poseIcon: { width: 42, height: 42, borderRadius: 14, alignItems: 'center' as const, justifyContent: 'center' as const, backgroundColor: colors.primarySoft },
@@ -341,8 +341,8 @@ const styles = {
 
   safetyCard: { backgroundColor: colors.warningSoft, borderColor: colors.warningSoft },
   safetyHeading: { flexDirection: 'row' as const, alignItems: 'center' as const, gap: 7, marginBottom: 6 },
-  safetyTitle: { color: '#B58444', fontSize: 12, fontWeight: '800' as const },
-  safetyText: { color: '#8B8189', fontSize: 11, lineHeight: 17, marginTop: 4 },
+  safetyTitle: { color: '#B45309', fontSize: 12, fontWeight: '800' as const },
+  safetyText: { color: '#5B7890', fontSize: 11, lineHeight: 17, marginTop: 4 },
 
   error: { color: colors.error, fontSize: 12, lineHeight: 18 },
   moreSlots: { color: colors.textSecondary, fontSize: 11, marginBottom: spacing.sm },

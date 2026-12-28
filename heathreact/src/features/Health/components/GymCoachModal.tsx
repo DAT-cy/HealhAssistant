@@ -134,12 +134,12 @@ export default function GymCoachModal({ visible, roadmapId, slot, onClose, onSav
         </View> : null}
         <View style={{ marginTop: 14 }}><AppButton label="Bắt đầu buổi tập" onPress={() => void beginWorkout()} disabled={!selectedExercise || busy} loading={busy} /></View>
       </> : <>
-        <View style={{ padding: 11, marginTop: 14, borderRadius: 8, backgroundColor: '#EDF4FA' }}>
+        <View style={{ padding: 11, marginTop: 14, borderRadius: 8, backgroundColor: '#E1F1FC' }}>
           <Text style={{ color: colors.textPrimary, fontSize: 11, fontWeight: '800' }}>Chế độ ảnh tĩnh, không phải pose realtime</Text>
           <Text style={{ color: colors.textSecondary, fontSize: 10, lineHeight: 16, marginTop: 4 }}>Camera chỉ xem trước trực tiếp. AI phân tích ảnh khi bạn chụp; không đo góc khớp, không đếm lần lặp và không lưu ảnh.</Text>
         </View>
         {selectedExercise ? <View style={{ padding: 12, marginTop: 10, borderRadius: 8, backgroundColor: colors.surfaceRaised }}><Text style={{ color: colors.textPrimary, fontSize: 11, fontWeight: '800' }}>Hướng dẫn · {selectedExercise.name}</Text><Text style={{ color: colors.textSecondary, fontSize: 10, lineHeight: 16, marginTop: 5 }}>{selectedExercise.instructions}</Text><Text style={{ color: colors.warning, fontSize: 10, lineHeight: 15, marginTop: 5 }}>{selectedExercise.safetyNotes}</Text></View> : null}
-        {cameraActive ? <View style={{ height: 300, marginTop: 12, overflow: 'hidden', borderRadius: 8, backgroundColor: '#2A2429' }}>
+        {cameraActive ? <View style={{ height: 300, marginTop: 12, overflow: 'hidden', borderRadius: 8, backgroundColor: '#122B42' }}>
           <CameraView ref={camera} style={{ flex: 1 }} facing={facing} mode="picture" mute onMountError={(event) => setMessage(`Không mở được camera: ${event.message}`)} />
           <View style={{ position: 'absolute', top: 9, left: 9, right: 9, flexDirection: 'row', justifyContent: 'space-between' }}>
             <View style={{ paddingHorizontal: 8, paddingVertical: 5, borderRadius: 6, backgroundColor: 'rgba(0,0,0,0.62)' }}><Text style={{ color: '#FFF', fontSize: 10 }}>Đặt toàn thân vào khung · đủ sáng</Text></View>
@@ -153,7 +153,7 @@ export default function GymCoachModal({ visible, roadmapId, slot, onClose, onSav
         {<Text style={{ color: colors.primary, fontSize: 10, marginTop: 8 }}>Tối đa 10 ảnh/buổi, cách nhau ít nhất 5 giây ({10 - (feedback?.analysesRemaining ?? 10)} đã dùng)</Text>}
         {capturedUri ? <Image source={{ uri: capturedUri }} accessibilityLabel="Ảnh tư thế vừa chụp" resizeMode="cover" style={{ width: 110, height: 110, marginTop: 10, borderRadius: 7 }} /> : null}
         {busy ? <ActivityIndicator color={colors.primary} style={{ marginTop: 12 }} /> : null}
-        {feedback ? <View style={{ padding: 12, marginTop: 10, borderRadius: 8, backgroundColor: feedback.safetyConcern ? '#FCEDEF' : colors.surfaceRaised }}>
+        {feedback ? <View style={{ padding: 12, marginTop: 10, borderRadius: 8, backgroundColor: feedback.safetyConcern ? '#FEECEC' : colors.surfaceRaised }}>
           <Text style={{ color: feedback.safetyConcern ? colors.error : colors.primary, fontSize: 11, fontWeight: '800' }}>{feedback.confidence === 'LOW' ? 'Chưa đủ góc nhìn' : feedback.safetyConcern ? 'Ưu tiên dừng và kiểm tra an toàn' : `Nhận xét ảnh · độ tin cậy ${feedback.confidence}`}</Text>
           <Text style={{ color: colors.textPrimary, fontSize: 11, lineHeight: 17, marginTop: 6 }}>{feedback.feedback}</Text>
           {feedback.corrections.map((correction) => <Text key={correction} style={{ color: colors.textSecondary, fontSize: 10, lineHeight: 15, marginTop: 5 }}>• {correction}</Text>)}

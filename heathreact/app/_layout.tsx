@@ -35,7 +35,7 @@ export default function RootLayout() {
 
   React.useEffect(() => {
     void init();
-    void SystemUI.setBackgroundColorAsync('#F6F3F7').catch(() => {});
+    void SystemUI.setBackgroundColorAsync('#F1F7FC').catch(() => {});
     // Xin quyền thông báo hệ thống một lần (web/thiết bị không hỗ trợ thì bỏ qua im lặng).
     void ensureNotificationPermission();
   }, [init]);

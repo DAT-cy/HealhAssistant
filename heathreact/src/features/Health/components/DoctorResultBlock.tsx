@@ -32,7 +32,7 @@ export default function DoctorResultBlock({ request, onOpenApproved, onRetryRevi
   const chatUnread = useRequestChatUnread(request.id);
   const view = userReviewView(request.status, request.appliedAt, request.previousRequestId, request.revisionStartedAt);
   const tone = view.tone === 'success' ? colors.success
-    : view.tone === 'warning' ? '#B58444'
+    : view.tone === 'warning' ? '#B45309'
       : view.tone === 'danger' ? colors.error : colors.primary;
   const toneBg = view.tone === 'success' ? colors.successSoft
     : view.tone === 'warning' ? colors.warningSoft

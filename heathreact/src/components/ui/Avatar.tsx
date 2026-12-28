@@ -11,14 +11,14 @@ interface Props {
 }
 
 const appearance = {
-  MALE: { icon: 'man' as const, background: '#EDF4FA', color: '#5F9CCC', label: 'Ảnh đại diện nam mặc định' },
-  FEMALE: { icon: 'woman' as const, background: '#F2EEFC', color: '#9578DE', label: 'Ảnh đại diện nữ mặc định' },
-  NEUTRAL: { icon: 'person-outline' as const, background: '#FAF7FA', color: '#9C9299', label: 'Ảnh đại diện mặc định' },
+  MALE: { icon: 'man' as const, background: '#E1F1FC', color: '#0284C7', label: 'Ảnh đại diện nam mặc định' },
+  FEMALE: { icon: 'woman' as const, background: '#EAF1FE', color: '#2563EB', label: 'Ảnh đại diện nữ mặc định' },
+  NEUTRAL: { icon: 'person-outline' as const, background: '#F6FAFE', color: '#708EA6', label: 'Ảnh đại diện mặc định' },
 };
 
 export default function Avatar({ gender, imageUrl, size }: Props) {
   if (imageUrl) {
-    return <Image source={{ uri: imageUrl }} accessibilityLabel="Ảnh đại diện" style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: '#FAF7FA' }} />;
+    return <Image source={{ uri: imageUrl }} accessibilityLabel="Ảnh đại diện" style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: '#F6FAFE' }} />;
   }
 
   const style = gender ? appearance[gender] : appearance.NEUTRAL;

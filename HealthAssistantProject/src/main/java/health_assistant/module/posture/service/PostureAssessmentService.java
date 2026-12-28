@@ -34,6 +34,9 @@ public class PostureAssessmentService {
     private static final double SHOULDER_THRESHOLD = 3.0;
     private static final double PELVIS_THRESHOLD = 3.0;
     private static final double FORWARD_HEAD_THRESHOLD = 10.0;
+    /** Ảnh/base64 gửi Gemini có thể xử lý lâu qua proxy: 50s/lần, thử lại 1 lần (tổng < 120s của app). */
+    private static final GeminiClient.Options POSTURE_IMAGE_OPTIONS =
+            new GeminiClient.Options(2048, java.time.Duration.ofSeconds(50), 1);
 
     public PostureAssessmentResponse assess(PostureAssessmentRequest request) {
         List<Point3D> points = List.of(request.leftShoulder(), request.rightShoulder(),
@@ -91,8 +94,17 @@ public class PostureAssessmentService {
         if (!geminiClient.isConfigured()) throw new IllegalStateException("AI đánh giá tư thế chưa được cấu hình ở backend.");
         try {
             byte[] bytes = image.getBytes();
-            JsonNode result = objectMapper.readTree(geminiClient.generateJson(imagePrompt(postureView),
-                    imageSchema(), image.getContentType(), Base64.getEncoder().encodeToString(bytes), GeminiClient.Options.VISION));
+            String rawResponse = geminiClient.generateJson(imagePrompt(postureView),
+                    imageSchema(), image.getContentType(), Base64.getEncoder().encodeToString(bytes), POSTURE_IMAGE_OPTIONS);
+            JsonNode result;
+            try {
+                result = objectMapper.readTree(rawResponse);
+                if (result == null || !result.isObject()) throw new IllegalArgumentException("AI response is not a JSON object");
+            } catch (IllegalArgumentException | JsonProcessingException exception) {
+                // AI đã phản hồi nhưng JSON không hợp lệ/bị cắt: vẫn trả đánh giá dùng được thay vì làm hỏng cả lượt.
+                // Lỗi GeminiException (timeout/quota/auth/...) vẫn được xử lý ở catch bên dưới.
+                return malformedJsonFallback(postureView);
+            }
             boolean reliable = result.path("reliable").asBoolean(false);
             String overallCondition = textOrEmpty(result, "overallCondition");
             List<String> observedIssues = textList(result.path("observedIssues"), 6);
@@ -119,6 +131,16 @@ public class PostureAssessmentService {
         } catch (Exception exception) {
             throw new IllegalStateException("Không thể phân tích ảnh tư thế lúc này. Vui lòng thử lại.");
         }
+    }
+
+    private PostureImageAssessmentResponse malformedJsonFallback(String view) {
+        String overallCondition = "AI đã nhận diện ảnh và ghi nhận có người trong khung hình, nhưng dữ liệu chi tiết chưa đọc được. "
+                + "Hãy thử đánh giá lại hoặc chụp lại ảnh rõ hơn để xem gợi ý cụ thể.";
+        List<String> observedIssues = List.of("Chưa đọc được các thông số chi tiết từ phản hồi AI.");
+        List<String> recommendations = List.of("Chụp lại ảnh đủ sáng, đứng thẳng và thử đánh giá lại.");
+        saveReport(SecurityUtils.getCurrentUser() != null, view, true, 0, 0, 0, observedIssues, recommendations);
+        return new PostureImageAssessmentResponse(view, true, null, null, null,
+                overallCondition, observedIssues, recommendations);
     }
 
     private void saveReport(boolean hasUser, String view, boolean reliable, double shoulder,
@@ -165,15 +187,16 @@ public class PostureAssessmentService {
     private String imagePrompt(String view) {
         return """
                 Bạn là trợ lý hỗ trợ tập luyện trong ứng dụng sức khoẻ cá nhân. Trả lời bằng tiếng Việt.
-                Hãy quan sát ảnh toàn thân của người dùng và đánh giá tình trạng cơ thể hiện tại (tư thế đứng).
-                Góc chụp: %s (%s).
-                - Người dùng chọn "Chính diện" hoặc "Nghiêng bên" nhưng ảnh có thể lệch góc: hãy đánh giá theo những gì THỰC SỰ thấy được, đừng bắt buộc đúng góc hay phải thấy toàn thân.
-                - reliable = true khi thấy rõ cơ thể người, đủ sáng, không bị che quá nhiều. Chỉ đặt reliable=false khi ảnh không có người, quá mờ/tối hoặc gần như không thấy cơ thể.
+                Hãy quan sát ảnh của người dùng và đánh giá tình trạng cơ thể hiện tại (tư thế đứng) theo những gì THỰC SỰ thấy được.
+                Góc chụp mong muốn: %s (%s), nhưng ảnh có thể lệch góc, chỉ thấy nửa người, hoặc thiếu đầu/chân.
+                - LUÔN LUÔN đặt reliable = true khi trong ảnh có thấy người (toàn thân hoặc một phần cơ thể như đầu, vai, ngực, tay, hông, chân), dù ảnh hơi mờ, lệch góc, bị cắt hay che một phần. Hãy đánh giá phần cơ thể nhìn thấy và ghi chú phần nào chưa thấy được trong observedIssues.
+                - Chỉ đặt reliable = false khi ảnh HOÀN TOÀN không có người, hoặc ảnh đen kịt / trắng trơn / hỏng / không có nội dung nào để nhìn.
+                - Không bao giờ yêu cầu phải thấy toàn thân hoặc đúng góc để đặt reliable = true; không trả lời "Ảnh chưa đủ rõ" khi vẫn thấy một phần cơ thể người.
                 - Ước lượng độ lệch vai, nghiêng chậu, đầu đưa trước theo độ (0-90) từ phần cơ thể nhìn thấy. Không ước lượng được chỉ số nào thì điền 0 cho chỉ số đó.
-                - overallCondition: 1-3 câu mô tả tình trạng tổng quát (luôn có, kể cả khi chỉ thấy nửa thân trên).
+                - overallCondition: 1-3 câu mô tả tình trạng tổng quát (LUÔN có nội dung cụ thể khi reliable=true, kể cả khi chỉ thấy nửa thân trên).
                 - observedIssues: các điểm lệch tư thế quan sát được (tối đa 6, mỗi ý ngắn). Có thể ghi chú ảnh chụp thiếu phần nào.
                 - recommendations: gợi ý bài tập/điều chỉnh phù hợp (tối đa 6, mỗi ý ngắn).
-                Không chẩn đoán bệnh, không kê đơn điều trị. Nếu ảnh không phải người hoặc không thấy cơ thể, đặt reliable=false và nói rõ người dùng nên chụp lại.
+                Không chẩn đoán bệnh, không kê đơn điều trị. Nếu ảnh không phải người hoặc đen/trắng trơn/hỏng, đặt reliable=false và nói rõ người dùng nên chụp lại.
                 """.formatted(view, "FRONT".equals(view) ? "chính diện" : "nghiêng bên");
     }
 

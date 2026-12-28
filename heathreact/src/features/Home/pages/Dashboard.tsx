@@ -218,7 +218,7 @@ export default function DashboardPage() {
               size={92}
               thickness={9}
               trackColor="rgba(255,255,255,0.22)"
-              gradient={{ from: '#FFFFFF', to: '#F7DCE9' }}
+              gradient={{ from: '#FFFFFF', to: '#D5EAFB' }}
               style={styles.scoreRing}
             >
               <Text style={styles.scoreValue}>{healthScore}</Text>

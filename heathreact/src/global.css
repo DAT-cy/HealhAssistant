@@ -6,7 +6,7 @@ html,
 body,
 #root {
   min-height: 100%;
-  background-color: #f6f3f7;
+  background-color: #F1F7FC;
 }
 
 /* Sonner wrapper nen khong chan thao tac (tap) cua nguoi dung. */
@@ -19,7 +19,7 @@ body,
 #auth-screen input:-webkit-autofill:focus,
 #auth-screen input:-webkit-autofill:active {
   -webkit-box-shadow: 0 0 0 1000px #ffffff inset !important;
-  -webkit-text-fill-color: #2a2429 !important;
-  caret-color: #2a2429;
+  -webkit-text-fill-color: #122B42 !important;
+  caret-color: #122B42;
   transition: background-color 99999s ease-out 0s;
 }

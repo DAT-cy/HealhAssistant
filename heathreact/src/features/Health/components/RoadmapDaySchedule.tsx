@@ -35,9 +35,9 @@ type PeriodKey = 'MORNING' | 'AFTERNOON' | 'EVENING';
 const PERIOD_ICON: Record<PeriodKey, 'sunny-outline' | 'partly-sunny-outline' | 'moon-outline'> = { MORNING: 'sunny-outline', AFTERNOON: 'partly-sunny-outline', EVENING: 'moon-outline' };
 const PERIOD_LABEL: Record<PeriodKey, string> = { MORNING: 'Sáng', AFTERNOON: 'Chiều', EVENING: 'Tối' };
 const PERIOD_TINT: Record<PeriodKey, { icon: string; bg: string }> = {
-  MORNING: { icon: '#E7AC5E', bg: '#FDF5E9' },
-  AFTERNOON: { icon: '#5F9CCC', bg: '#EDF4FA' },
-  EVENING: { icon: '#9578DE', bg: '#F2EEFC' },
+  MORNING: { icon: '#D97706', bg: '#FEF5E7' },
+  AFTERNOON: { icon: '#0284C7', bg: '#E1F1FC' },
+  EVENING: { icon: '#2563EB', bg: '#EAF1FE' },
 };
 /** Ngày chỉ ăn (không có buổi tập): nhãn dinh dưỡng thay cho khung giờ tập. */
 const isTraining = (day: RoadmapDayDetail) => Boolean(day.startTime && day.endTime);

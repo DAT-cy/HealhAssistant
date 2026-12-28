@@ -254,7 +254,7 @@ export default function SlotActionList({ roadmapId, active, slots, onChanged, ac
         </View>
 
         {detailOpen ? <>
-          {/* Mục tiêu của chính khung giờ này: ngay dưới dòng thời gian, gọn một vùng nền tím/hồng nhạt. */}
+          {/* Mục tiêu của chính khung giờ này: ngay dưới dòng thời gian, gọn một vùng nền xanh nhạt. */}
           {targetChips(slot).length ? <View style={styles.targetBox}>
             <View style={styles.targetLabelRow}>
               <Ionicons name="locate-outline" size={13} color={colors.aiAccent} />
@@ -422,7 +422,7 @@ const styles = {
   sessionCard: { flexDirection: 'row', alignItems: 'flex-start', gap: 8, marginTop: 10, padding: 10, borderRadius: radius.md, backgroundColor: colors.surfaceRaised, borderWidth: 1, borderColor: colors.border } as const,
   sessionAccent: { width: 3, alignSelf: 'stretch', borderRadius: 2, backgroundColor: colors.primary } as const,
   sessionKicker: { color: colors.primary, fontSize: 9, fontWeight: '800', letterSpacing: 0.4 } as const,
-  targetBox: { marginTop: 10, padding: 10, borderRadius: radius.md, backgroundColor: colors.aiAccentSoft, borderWidth: 1, borderColor: '#EAE2F8', gap: 7 } as const,
+  targetBox: { marginTop: 10, padding: 10, borderRadius: radius.md, backgroundColor: colors.aiAccentSoft, borderWidth: 1, borderColor: '#CFDFFD', gap: 7 } as const,
   targetLabelRow: { flexDirection: 'row', alignItems: 'center', gap: 5 } as const,
   targetLabel: { color: colors.aiAccent, fontSize: 10, fontWeight: '800', letterSpacing: 0.2 } as const,
   targetChipRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 7 } as const,

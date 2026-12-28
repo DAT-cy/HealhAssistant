@@ -158,7 +158,7 @@ export default function RoadmapDetailPage() {
   // Mở bằng requestId: dùng lộ trình cha làm mốc lịch của cả nhánh.
   const record = (roadmapQuery.data ?? branchQuery.data) as RoadmapRecord | undefined;
 
-  // Ngày đã hoàn thành buổi tập (để lịch tháng tô xanh: đã xong = xanh, đang chạy = hồng).
+  // Ngày đã hoàn thành buổi tập (để lịch tháng tô xanh: đã xong = xanh, đang chạy = xanh thương hiệu).
   // Mở bằng requestId thì lấy lịch của lộ trình cha (mốc của cả nhánh).
   const branchRoadmapId = record?.id ?? roadmapId;
   const scheduleQuery = useQuery({

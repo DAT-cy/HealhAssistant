@@ -6,6 +6,7 @@ import health_assistant.module.ai.service.GeminiException;
 import health_assistant.module.media.service.CloudinaryUploadService;
 import health_assistant.module.posture.dto.PostureImageAssessmentResponse;
 import health_assistant.module.posture.repository.PostureReportRepository;
+import org.mockito.ArgumentCaptor;
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockMultipartFile;
 
@@ -14,6 +15,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 class PostureImageAssessmentTest {
@@ -92,5 +94,67 @@ class PostureImageAssessmentTest {
         org.assertj.core.api.Assertions.assertThatThrownBy(() -> service.assessImage(image(), "FRONT"))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("quá lâu");
+    }
+
+    @Test
+    void usesDedicatedVisionOptionsWith50sTimeoutAndOneRetry() throws Exception {
+        when(gemini.isConfigured()).thenReturn(true);
+        when(gemini.generateJson(anyString(), any(), eq("image/jpeg"), anyString(), any())).thenReturn("""
+                {"reliable":true,"shoulderImbalanceDegrees":0,"pelvicTiltDegrees":0,
+                 "forwardHeadDegrees":0,"overallCondition":"Ước lượng hình thể ổn định.",
+                 "observedIssues":[],"recommendations":[]}
+                """);
+
+        service.assessImage(image(), "FRONT");
+
+        ArgumentCaptor<GeminiClient.Options> options = ArgumentCaptor.forClass(GeminiClient.Options.class);
+        verify(gemini).generateJson(anyString(), any(), eq("image/jpeg"), anyString(), options.capture());
+        assertThat(options.getValue().timeout()).isEqualTo(java.time.Duration.ofSeconds(50));
+        assertThat(options.getValue().retries()).isEqualTo(1);
+        assertThat(options.getValue().maxOutputTokens()).isEqualTo(2048);
+    }
+
+    @Test
+    void promptAlwaysRequiresReliableWhenAnyPartOfBodyIsVisible() throws Exception {
+        when(gemini.isConfigured()).thenReturn(true);
+        when(gemini.generateJson(anyString(), any(), anyString(), anyString(), any())).thenReturn("""
+                {"reliable":true,"shoulderImbalanceDegrees":0,"pelvicTiltDegrees":0,
+                 "forwardHeadDegrees":0,"overallCondition":"Thấy nửa thân trên, vai cân đối.",
+                 "observedIssues":[],"recommendations":[]}
+                """);
+
+        service.assessImage(image(), "FRONT");
+
+        ArgumentCaptor<String> prompt = ArgumentCaptor.forClass(String.class);
+        verify(gemini).generateJson(prompt.capture(), any(), anyString(), anyString(), any());
+        assertThat(prompt.getValue()).contains("LUÔN LUÔN đặt reliable = true")
+                .contains("một phần cơ thể")
+                .contains("Không bao giờ yêu cầu phải thấy toàn thân")
+                .contains("đen kịt / trắng trơn / hỏng");
+    }
+
+    @Test
+    void returnsFallbackReliableAssessmentWhenAiRespondsWithMalformedJson() throws Exception {
+        when(gemini.isConfigured()).thenReturn(true);
+        when(gemini.generateJson(anyString(), any(), anyString(), anyString(), any()))
+                .thenReturn("{\"reliable\":true, \"overallCondition\": \"Vai hơi lệch");
+
+        PostureImageAssessmentResponse response = service.assessImage(image(), "SIDE");
+
+        assertThat(response.reliable()).isTrue();
+        assertThat(response.view()).isEqualTo("SIDE");
+        assertThat(response.overallCondition()).isNotBlank();
+        assertThat(response.recommendations()).isNotEmpty();
+    }
+
+    @Test
+    void keepsGeminiTimeoutHandlingWithoutJsonFallback() throws Exception {
+        when(gemini.isConfigured()).thenReturn(true);
+        when(gemini.generateJson(anyString(), any(), anyString(), anyString(), any()))
+                .thenThrow(new GeminiException(GeminiException.Kind.INVALID_RESPONSE, "Gemini returned no valid content."));
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> service.assessImage(image(), "FRONT"))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("Không thể phân tích ảnh tư thế");
     }
 }

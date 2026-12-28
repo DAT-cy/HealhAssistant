@@ -504,13 +504,13 @@ const styles = StyleSheet.create({
   header: { alignItems: 'center', marginBottom: spacing.xl, paddingHorizontal: spacing.md },
   logoIconBox: { width: 64, height: 64, borderRadius: radius.xl, marginBottom: spacing.lg, backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center', ...shadows.raised },
   sparkleDot: { position: 'absolute', top: -4, right: -4, width: 22, height: 22, borderRadius: 11, backgroundColor: colors.aiAccent, alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: colors.background },
-  aiTagPill: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: spacing.md, paddingHorizontal: spacing.md, paddingVertical: 6, borderRadius: radius.pill, backgroundColor: colors.primarySoft, borderWidth: 1, borderColor: '#F0D9E4' },
+  aiTagPill: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: spacing.md, paddingHorizontal: spacing.md, paddingVertical: 6, borderRadius: radius.pill, backgroundColor: colors.primarySoft, borderWidth: 1, borderColor: '#C3DCEF' },
   aiTagText: { ...typography.micro, color: colors.primary, letterSpacing: 0.9 },
   title: { ...typography.largeTitle, color: colors.textPrimary, textAlign: 'center', marginBottom: 6 },
   subtitle: { ...typography.body, color: colors.textSecondary, textAlign: 'center', lineHeight: 21, maxWidth: 320 },
 
   card: { width: '100%', maxWidth: 420, padding: spacing.xl, borderRadius: radius.xxl, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, ...shadows.card },
-  errorBox: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, marginBottom: spacing.lg, paddingHorizontal: spacing.md, paddingVertical: spacing.md, borderRadius: radius.md, backgroundColor: colors.errorSoft, borderWidth: 1, borderColor: '#F5D9DD' },
+  errorBox: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, marginBottom: spacing.lg, paddingHorizontal: spacing.md, paddingVertical: spacing.md, borderRadius: radius.md, backgroundColor: colors.errorSoft, borderWidth: 1, borderColor: '#F7CACA' },
   errorText: { flex: 1, ...typography.caption, color: colors.error, lineHeight: 18, fontWeight: '500' },
 
   fieldLabelRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: spacing.xs },

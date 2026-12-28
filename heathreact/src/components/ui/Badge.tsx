@@ -5,12 +5,12 @@ import { colors, radius, typography } from '@/theme/tokens';
 type Tone = 'success' | 'warning' | 'danger' | 'info' | 'primary' | 'ai' | 'neutral';
 
 const tone: Record<Tone, { fg: string; bg: string; border: string }> = {
-  success: { fg: colors.success, bg: colors.successSoft, border: '#D6EFE1' },
-  warning: { fg: colors.warning, bg: colors.warningSoft, border: '#F6E5C9' },
-  danger: { fg: colors.error, bg: colors.errorSoft, border: '#F5D9DD' },
-  info: { fg: colors.info, bg: colors.infoSoft, border: '#D8E9F5' },
-  primary: { fg: colors.primary, bg: colors.primarySoft, border: '#F0D9E4' },
-  ai: { fg: colors.aiAccent, bg: colors.aiAccentSoft, border: '#EAE2F8' },
+  success: { fg: colors.success, bg: colors.successSoft, border: '#C6EED5' },
+  warning: { fg: colors.warning, bg: colors.warningSoft, border: '#FBE0B2' },
+  danger: { fg: colors.error, bg: colors.errorSoft, border: '#F7CACA' },
+  info: { fg: colors.info, bg: colors.infoSoft, border: '#C7E2F5' },
+  primary: { fg: colors.primary, bg: colors.primarySoft, border: '#C3DCEF' },
+  ai: { fg: colors.aiAccent, bg: colors.aiAccentSoft, border: '#CFDFFD' },
   neutral: { fg: colors.textSecondary, bg: colors.secondarySoft, border: colors.border },
 };
 

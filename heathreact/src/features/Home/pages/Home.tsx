@@ -40,11 +40,11 @@ const actions: {
   background: string;
   route: HomeRoute;
 }[] = [
-  { title: 'Tạo lộ trình cá nhân', detail: 'Kế hoạch tập luyện và dinh dưỡng riêng cho bạn.', icon: 'locate-outline', color: '#B25C8D', background: '#FBE9F2', route: 'Roadmap' },
-  { title: 'Theo dõi tiến độ', detail: 'Ghi nhận và xem lại kết quả mỗi ngày.', icon: 'barbell-outline', color: '#5F9CCC', background: '#EDF4FA', route: 'Progress' },
-  { title: 'Dinh dưỡng khoa học', detail: 'Theo dõi bữa ăn và thông tin dinh dưỡng.', icon: 'restaurant-outline', color: '#E7AC5E', background: '#FDF5E9', route: 'Nutrition' },
-  { title: 'Tập luyện cá nhân hóa', detail: 'Xem bài tập theo thể trạng và mục tiêu.', icon: 'walk-outline', color: '#DB7683', background: '#FCEDEF', route: 'Workout' },
-  { title: 'Kiến thức sức khỏe', detail: 'Hỏi trợ lý về vận động và thói quen khỏe.', icon: 'book-outline', color: '#5F9CCC', background: '#EDF4FA', route: 'Coach' },
+  { title: 'Tạo lộ trình cá nhân', detail: 'Kế hoạch tập luyện và dinh dưỡng riêng cho bạn.', icon: 'locate-outline', color: '#0B5FA5', background: '#E3F0FB', route: 'Roadmap' },
+  { title: 'Theo dõi tiến độ', detail: 'Ghi nhận và xem lại kết quả mỗi ngày.', icon: 'barbell-outline', color: '#0284C7', background: '#E1F1FC', route: 'Progress' },
+  { title: 'Dinh dưỡng khoa học', detail: 'Theo dõi bữa ăn và thông tin dinh dưỡng.', icon: 'restaurant-outline', color: '#D97706', background: '#FEF5E7', route: 'Nutrition' },
+  { title: 'Tập luyện cá nhân hóa', detail: 'Xem bài tập theo thể trạng và mục tiêu.', icon: 'walk-outline', color: '#DC2626', background: '#FEECEC', route: 'Workout' },
+  { title: 'Kiến thức sức khỏe', detail: 'Hỏi trợ lý về vận động và thói quen khỏe.', icon: 'book-outline', color: '#0284C7', background: '#E1F1FC', route: 'Coach' },
 ];
 
 export default function HomePage() {
@@ -148,7 +148,7 @@ export default function HomePage() {
       <StatusBar barStyle="dark-content" />
       <ScrollView
         showsVerticalScrollIndicator={false}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#B25C8D" colors={['#B25C8D']} />}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#0B5FA5" colors={['#0B5FA5']} />}
         contentContainerStyle={[styles.scrollContainer, { paddingTop: insets.top + 12, paddingBottom: insets.bottom + 92 }]}
       >
         <View style={styles.mainWrapper}>
@@ -171,7 +171,7 @@ export default function HomePage() {
           <View style={styles.hero}>
             <View style={styles.heroCopy}>
               <View style={styles.brandBadge}>
-                <Ionicons name="heart" size={15} color="#B25C8D" />
+                <Ionicons name="heart" size={15} color="#0B5FA5" />
                 <Text style={styles.brandBadgeText}>Health Assistant</Text>
               </View>
               <Text style={styles.heroTitle}>Khỏe hơn hôm nay, tốt hơn ngày mai!</Text>
@@ -216,7 +216,7 @@ export default function HomePage() {
             <View style={styles.recentHeading}><Text style={styles.sectionTitle}>Lộ trình gần đây</Text><Pressable onPress={() => navigate('Roadmap')} accessibilityRole="button"><Text style={styles.recentAll}>Xem tất cả</Text></Pressable></View>
             {roadmapHistory.slice(0, 3).map((roadmap) => <Pressable key={roadmap.id} onPress={() => navigate('Roadmap')} style={({ pressed }) => [styles.recentRoadmap, pressed && styles.pressed]} accessibilityRole="button">
               <View style={styles.recentRoadmapHeader}>
-                <View style={[styles.recentRoadmapIcon, roadmap.status === 'ACTIVE' && styles.recentRoadmapIconActive]}><Ionicons name={roadmap.status === 'ACTIVE' ? 'sparkles' : 'archive-outline'} size={18} color={roadmap.status === 'ACTIVE' ? '#FFFFFF' : '#B25C8D'} /></View>
+                <View style={[styles.recentRoadmapIcon, roadmap.status === 'ACTIVE' && styles.recentRoadmapIconActive]}><Ionicons name={roadmap.status === 'ACTIVE' ? 'sparkles' : 'archive-outline'} size={18} color={roadmap.status === 'ACTIVE' ? '#FFFFFF' : '#0B5FA5'} /></View>
                 <Text style={styles.recentRoadmapTitle} numberOfLines={1}>{roadmap.title}</Text>
               </View>
               <Text style={styles.recentRoadmapMeta}>{roadmap.status === 'ACTIVE' ? 'Đang theo dõi' : 'Đã lưu'} · {roadmap.durationWeeks ?? 0} tuần</Text>
@@ -228,7 +228,7 @@ export default function HomePage() {
           ) : (
             <Pressable onPress={() => navigate('Roadmap')} style={({ pressed }) => [styles.roadmapBanner, pressed && styles.pressed]} accessibilityRole="button">
               <View style={styles.bannerHeader}>
-                <View style={styles.bannerHeaderIcon}><Ionicons name="sparkles" size={20} color="#B25C8D" /></View>
+                <View style={styles.bannerHeaderIcon}><Ionicons name="sparkles" size={20} color="#0B5FA5" /></View>
                 <Text style={styles.bannerTitle}>Hiện tại bạn chưa có lộ trình nào</Text>
               </View>
               <Text style={styles.bannerDetail}>Hãy tạo lộ trình để bắt đầu hành trình khỏe mạnh của mình.</Text>
@@ -238,12 +238,12 @@ export default function HomePage() {
           {errorMessage ? <Text accessibilityLiveRegion="polite" style={styles.errorText}>{errorMessage}</Text> : null}
 
           <View style={styles.quoteBanner}>
-            <View style={styles.quoteMark}><Ionicons name="chatbox-ellipses" size={19} color="#B25C8D" /></View>
+            <View style={styles.quoteMark}><Ionicons name="chatbox-ellipses" size={19} color="#0B5FA5" /></View>
             <View style={styles.quoteCopy}>
               <Text style={styles.quoteText}>“Sức khỏe không phải là đích đến, mà là một hành trình.”</Text>
               <Text style={styles.quoteCaption}>Hãy bắt đầu ngay hôm nay!</Text>
             </View>
-            <Ionicons name="heart-outline" size={30} color="#7FB4D8" />
+            <Ionicons name="heart-outline" size={30} color="#38BDF8" />
           </View>
         </View>
       </ScrollView>
@@ -262,10 +262,10 @@ export default function HomePage() {
       <AppSidebar visible={sidebarOpen} onClose={() => setSidebarOpen(false)} activeRouteName="home" />
 
       <AppModal visible={showRoadmapSetup} animationType="slide" presentationStyle="pageSheet" onRequestClose={() => setShowRoadmapSetup(false)}>
-        <View style={{ flex: 1, backgroundColor: '#F6F3F7' }}>
-          <View style={{ minHeight: 62, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 20, borderBottomWidth: 1, borderColor: '#F1EAF1', backgroundColor: '#FFFFFF' }}>
-            <View><Text style={{ color: '#2A2429', fontSize: 18, fontWeight: '800' }}>Thiết lập lộ trình</Text><Text style={{ color: '#8B8189', fontSize: 11, marginTop: 2 }}>Thông tin dùng để tạo phương án phù hợp</Text></View>
-            <Pressable onPress={() => setShowRoadmapSetup(false)} accessibilityRole="button" accessibilityLabel="Đóng"><Ionicons name="close" size={24} color="#2A2429" /></Pressable>
+        <View style={{ flex: 1, backgroundColor: '#F1F7FC' }}>
+          <View style={{ minHeight: 62, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 20, borderBottomWidth: 1, borderColor: '#E1EEF8', backgroundColor: '#FFFFFF' }}>
+            <View><Text style={{ color: '#122B42', fontSize: 18, fontWeight: '800' }}>Thiết lập lộ trình</Text><Text style={{ color: '#5B7890', fontSize: 11, marginTop: 2 }}>Thông tin dùng để tạo phương án phù hợp</Text></View>
+            <Pressable onPress={() => setShowRoadmapSetup(false)} accessibilityRole="button" accessibilityLabel="Đóng"><Ionicons name="close" size={24} color="#122B42" /></Pressable>
           </View>
           <ScrollView contentContainerStyle={{ padding: 20, gap: 16 }} keyboardShouldPersistTaps="handled">
             <SetupField label="Mục tiêu" value={setupGoal} onChangeText={setSetupGoal} placeholder="Ví dụ: giảm cân, tăng sức bền" />
@@ -282,15 +282,15 @@ export default function HomePage() {
             <SetupField label="Nơi tập" value={setupLocation} onChangeText={setSetupLocation} placeholder="Ví dụ: tại nhà, phòng gym" />
             <SetupField label="Dụng cụ sẵn có" value={setupEquipment} onChangeText={setSetupEquipment} placeholder="Ví dụ: tạ đơn 5kg, thảm tập" />
             <View style={{ gap: 8 }}>
-              <Text style={{ color: '#2A2429', fontSize: 13, fontWeight: '700' }}>Ngày bạn rảnh để tập</Text>
+              <Text style={{ color: '#122B42', fontSize: 13, fontWeight: '700' }}>Ngày bạn rảnh để tập</Text>
               <View style={{ flexDirection: 'row', gap: 6 }}>
                 {['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'].map((label, index) => {
                   const day = index + 1;
                   const selected = setupDays.includes(day);
-                  return <Pressable key={day} onPress={() => setSetupDays((days) => selected ? days.filter((item) => item !== day) : [...days, day])} accessibilityRole="checkbox" accessibilityState={{ checked: selected }} style={{ flex: 1, minHeight: 42, alignItems: 'center', justifyContent: 'center', borderRadius: 8, borderWidth: 1, borderColor: selected ? '#B25C8D' : '#E4D8E2', backgroundColor: selected ? '#FBE9F2' : '#FFFFFF' }}><Text style={{ color: selected ? '#8E4468' : '#6B6169', fontSize: 11, fontWeight: '700' }}>{label}</Text></Pressable>;
+                  return <Pressable key={day} onPress={() => setSetupDays((days) => selected ? days.filter((item) => item !== day) : [...days, day])} accessibilityRole="checkbox" accessibilityState={{ checked: selected }} style={{ flex: 1, minHeight: 42, alignItems: 'center', justifyContent: 'center', borderRadius: 8, borderWidth: 1, borderColor: selected ? '#0B5FA5' : '#C3DCEF', backgroundColor: selected ? '#E3F0FB' : '#FFFFFF' }}><Text style={{ color: selected ? '#07457A' : '#46647D', fontSize: 11, fontWeight: '700' }}>{label}</Text></Pressable>;
                 })}
               </View>
-              {setupDays.length === 0 ? <Text style={{ color: '#DB7683', fontSize: 11 }}>Chọn ít nhất một ngày rảnh.</Text> : null}
+              {setupDays.length === 0 ? <Text style={{ color: '#DC2626', fontSize: 11 }}>Chọn ít nhất một ngày rảnh.</Text> : null}
             </View>
             <View style={{ flexDirection: 'row', gap: 10 }}>
               <View style={{ flex: 1 }}><SetupField label="Bắt đầu" value={setupStartTime} onChangeText={setSetupStartTime} placeholder="18:00" /></View>
@@ -303,9 +303,9 @@ export default function HomePage() {
             <SetupField label="Bài tập bạn thích hoặc không muốn tập" value={setupActivities} onChangeText={setSetupActivities} placeholder="Ví dụ: thích đi bộ, không muốn nhảy" />
             <SetupField label="Giấc ngủ và khả năng phục hồi" value={setupSleep} onChangeText={setSetupSleep} placeholder="Ví dụ: ngủ 6 giờ, thường mệt buổi tối" />
             <SetupField label="Lưu ý sức khỏe khác" value={setupMedicalNotes} onChangeText={setSetupMedicalNotes} placeholder="Ví dụ: huyết áp, bệnh nền, thuốc đang dùng" />
-            <Text style={{ color: '#2A2429', fontSize: 13, fontWeight: '700', marginTop: 4 }}>Thời lượng lộ trình</Text>
-            <View style={{ flexDirection: 'row', gap: 8 }}>{[2, 4, 8].map((value) => <Pressable key={value} onPress={() => setSetupWeeks(value)} accessibilityRole="radio" accessibilityState={{ selected: setupWeeks === value }} style={{ flex: 1, minHeight: 44, alignItems: 'center', justifyContent: 'center', borderRadius: 8, borderWidth: 1, borderColor: setupWeeks === value ? '#B25C8D' : '#E4D8E2', backgroundColor: setupWeeks === value ? '#FBE9F2' : '#FFFFFF' }}><Text style={{ color: setupWeeks === value ? '#8E4468' : '#6B6169', fontWeight: '700' }}>{value} tuần</Text></Pressable>)}</View>
-            <Pressable onPress={continueRoadmapCreation} disabled={!setupGoal.trim() || setupDays.length === 0} accessibilityRole="button" style={{ minHeight: 50, marginTop: 8, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, borderRadius: 8, backgroundColor: '#B25C8D', opacity: setupGoal.trim() && setupDays.length > 0 ? 1 : 0.45 }}>
+            <Text style={{ color: '#122B42', fontSize: 13, fontWeight: '700', marginTop: 4 }}>Thời lượng lộ trình</Text>
+            <View style={{ flexDirection: 'row', gap: 8 }}>{[2, 4, 8].map((value) => <Pressable key={value} onPress={() => setSetupWeeks(value)} accessibilityRole="radio" accessibilityState={{ selected: setupWeeks === value }} style={{ flex: 1, minHeight: 44, alignItems: 'center', justifyContent: 'center', borderRadius: 8, borderWidth: 1, borderColor: setupWeeks === value ? '#0B5FA5' : '#C3DCEF', backgroundColor: setupWeeks === value ? '#E3F0FB' : '#FFFFFF' }}><Text style={{ color: setupWeeks === value ? '#07457A' : '#46647D', fontWeight: '700' }}>{value} tuần</Text></Pressable>)}</View>
+            <Pressable onPress={continueRoadmapCreation} disabled={!setupGoal.trim() || setupDays.length === 0} accessibilityRole="button" style={{ minHeight: 50, marginTop: 8, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, borderRadius: 8, backgroundColor: '#0B5FA5', opacity: setupGoal.trim() && setupDays.length > 0 ? 1 : 0.45 }}>
               <Ionicons name="locate-outline" size={18} color="#FFFFFF" />
               <Text style={{ color: '#FFFFFF', fontSize: 14, fontWeight: '800' }}>Tạo lộ trình cá nhân</Text>
             </Pressable>
@@ -317,99 +317,99 @@ export default function HomePage() {
 }
 
 function SetupField({ label, value, onChangeText, placeholder, keyboardType = 'default' }: { label: string; value: string; onChangeText: (value: string) => void; placeholder: string; keyboardType?: 'default' | 'number-pad' | 'decimal-pad' }) {
-  return <View style={{ gap: 6 }}><Text style={{ color: '#2A2429', fontSize: 13, fontWeight: '700' }}>{label}</Text><TextInput value={value} onChangeText={onChangeText} placeholder={placeholder} placeholderTextColor="#B4ABB2" keyboardType={keyboardType} style={{ minHeight: 46, paddingHorizontal: 12, borderWidth: 1, borderColor: '#E4D8E2', borderRadius: 8, backgroundColor: '#FFFFFF', color: '#2A2429' }} /></View>;
+  return <View style={{ gap: 6 }}><Text style={{ color: '#122B42', fontSize: 13, fontWeight: '700' }}>{label}</Text><TextInput value={value} onChangeText={onChangeText} placeholder={placeholder} placeholderTextColor="#92ABBE" keyboardType={keyboardType} style={{ minHeight: 46, paddingHorizontal: 12, borderWidth: 1, borderColor: '#C3DCEF', borderRadius: 8, backgroundColor: '#FFFFFF', color: '#122B42' }} /></View>;
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: '#F6F3F7' },
+  screen: { flex: 1, backgroundColor: '#F1F7FC' },
   scrollContainer: { paddingHorizontal: 16 },
   mainWrapper: { width: '100%' },
-  hero: { backgroundColor: '#FDF3F7', borderRadius: 20, borderWidth: 1, borderColor: '#F6E2EC', padding: 16, overflow: 'hidden' },
+  hero: { backgroundColor: '#E4F1FC', borderRadius: 20, borderWidth: 1, borderColor: '#C3DCEF', padding: 16, overflow: 'hidden' },
   heroCopy: { alignItems: 'flex-start' },
-  brandBadge: { flexDirection: 'row', alignItems: 'center', gap: 7, paddingHorizontal: 12, paddingVertical: 7, backgroundColor: '#F6E2EC', borderRadius: 18, marginBottom: 12 },
-  brandBadgeText: { color: '#8E4468', fontSize: 12, fontWeight: '700' },
-  heroTitle: { color: '#2A2429', fontSize: 21, lineHeight: 27, fontWeight: '800' },
-  heroDescription: { color: '#8B8189', fontSize: 12, lineHeight: 18, marginTop: 8 },
-  heroButton: { width: '100%', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 9, minHeight: 48, paddingHorizontal: 16, backgroundColor: '#B25C8D', borderRadius: 14, marginTop: 16 },
+  brandBadge: { flexDirection: 'row', alignItems: 'center', gap: 7, paddingHorizontal: 12, paddingVertical: 7, backgroundColor: '#C3DCEF', borderRadius: 18, marginBottom: 12 },
+  brandBadgeText: { color: '#07457A', fontSize: 12, fontWeight: '700' },
+  heroTitle: { color: '#122B42', fontSize: 21, lineHeight: 27, fontWeight: '800' },
+  heroDescription: { color: '#5B7890', fontSize: 12, lineHeight: 18, marginTop: 8 },
+  heroButton: { width: '100%', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 9, minHeight: 48, paddingHorizontal: 16, backgroundColor: '#0B5FA5', borderRadius: 14, marginTop: 16 },
   heroButtonText: { color: '#FFFFFF', fontSize: 13, fontWeight: '800' },
   heroArt: { width: '100%', height: 156, marginTop: 16, borderRadius: 14, overflow: 'hidden' },
   heroImage: { width: '100%', height: '100%' },
   sectionHeading: { marginTop: 22, marginBottom: 11 },
-  sectionTitle: { color: '#2A2429', fontSize: 18, fontWeight: '800' },
+  sectionTitle: { color: '#122B42', fontSize: 18, fontWeight: '800' },
   actionGrid: { gap: 10 },
-  actionCard: { width: '100%', gap: 8, padding: 12, borderWidth: 1, borderColor: '#F1EAF1', borderRadius: 14, backgroundColor: '#FFFFFF' },
+  actionCard: { width: '100%', gap: 8, padding: 12, borderWidth: 1, borderColor: '#E1EEF8', borderRadius: 14, backgroundColor: '#FFFFFF' },
   actionCardFeatured: { borderColor: colors.primary, backgroundColor: colors.primarySoft },
   actionHeader: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   actionIcon: { width: 38, height: 38, borderRadius: 10, alignItems: 'center', justifyContent: 'center', flexShrink: 0 },
   actionIconFeatured: { backgroundColor: colors.primary },
-  actionTitle: { flex: 1, minWidth: 0, color: '#2A2429', fontSize: 14, lineHeight: 19, fontWeight: '800' },
+  actionTitle: { flex: 1, minWidth: 0, color: '#122B42', fontSize: 14, lineHeight: 19, fontWeight: '800' },
   actionTitleFeatured: { color: colors.primaryDark },
-  actionDetail: { color: '#8B8189', fontSize: 12, lineHeight: 17 },
+  actionDetail: { color: '#5B7890', fontSize: 12, lineHeight: 17 },
   recentSection: { marginTop: 22 },
   recentHeading: { minHeight: 30, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 },
-  recentAll: { color: '#5F9CCC', fontSize: 12, fontWeight: '800' },
-  recentRoadmap: { gap: 8, padding: 12, marginTop: 8, borderWidth: 1, borderColor: '#F1EAF1', borderRadius: 14, backgroundColor: '#FFFFFF' },
+  recentAll: { color: '#0284C7', fontSize: 12, fontWeight: '800' },
+  recentRoadmap: { gap: 8, padding: 12, marginTop: 8, borderWidth: 1, borderColor: '#E1EEF8', borderRadius: 14, backgroundColor: '#FFFFFF' },
   recentRoadmapHeader: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  recentRoadmapIcon: { width: 38, height: 38, borderRadius: 10, alignItems: 'center', justifyContent: 'center', flexShrink: 0, backgroundColor: '#FBE9F2' },
-  recentRoadmapIconActive: { backgroundColor: '#B25C8D' },
-  recentRoadmapTitle: { flex: 1, minWidth: 0, color: '#2A2429', fontSize: 14, lineHeight: 19, fontWeight: '800' },
-  recentRoadmapMeta: { color: '#8B8189', fontSize: 12, lineHeight: 17 },
-  roadmapBanner: { gap: 8, padding: 12, marginTop: 18, backgroundColor: '#FBE9F2', borderRadius: 16 },
+  recentRoadmapIcon: { width: 38, height: 38, borderRadius: 10, alignItems: 'center', justifyContent: 'center', flexShrink: 0, backgroundColor: '#E3F0FB' },
+  recentRoadmapIconActive: { backgroundColor: '#0B5FA5' },
+  recentRoadmapTitle: { flex: 1, minWidth: 0, color: '#122B42', fontSize: 14, lineHeight: 19, fontWeight: '800' },
+  recentRoadmapMeta: { color: '#5B7890', fontSize: 12, lineHeight: 17 },
+  roadmapBanner: { gap: 8, padding: 12, marginTop: 18, backgroundColor: '#E3F0FB', borderRadius: 16 },
   bannerHeader: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  bannerHeaderIcon: { width: 38, height: 38, borderRadius: 10, backgroundColor: '#F6E2EC', alignItems: 'center', justifyContent: 'center', flexShrink: 0 },
-  bannerIcon: { width: 46, height: 46, borderRadius: 16, backgroundColor: '#F6E2EC', alignItems: 'center', justifyContent: 'center' },
+  bannerHeaderIcon: { width: 38, height: 38, borderRadius: 10, backgroundColor: '#C3DCEF', alignItems: 'center', justifyContent: 'center', flexShrink: 0 },
+  bannerIcon: { width: 46, height: 46, borderRadius: 16, backgroundColor: '#C3DCEF', alignItems: 'center', justifyContent: 'center' },
   bannerCopy: { flex: 1 },
-  bannerTitle: { flex: 1, minWidth: 0, color: '#8E4468', fontSize: 14, lineHeight: 19, fontWeight: '800' },
-  bannerDetail: { color: '#8B8189', fontSize: 12, lineHeight: 17 },
-  quoteBanner: { minHeight: 78, flexDirection: 'row', alignItems: 'center', gap: 10, padding: 13, marginTop: 14, backgroundColor: '#EDF4FA', borderRadius: 16 },
-  quoteMark: { width: 32, height: 32, borderRadius: 12, backgroundColor: '#DCEBF6', alignItems: 'center', justifyContent: 'center' },
+  bannerTitle: { flex: 1, minWidth: 0, color: '#07457A', fontSize: 14, lineHeight: 19, fontWeight: '800' },
+  bannerDetail: { color: '#5B7890', fontSize: 12, lineHeight: 17 },
+  quoteBanner: { minHeight: 78, flexDirection: 'row', alignItems: 'center', gap: 10, padding: 13, marginTop: 14, backgroundColor: '#E1F1FC', borderRadius: 16 },
+  quoteMark: { width: 32, height: 32, borderRadius: 12, backgroundColor: '#CBE4F7', alignItems: 'center', justifyContent: 'center' },
   quoteCopy: { flex: 1 },
-  quoteText: { color: '#4E7A99', fontSize: 12, fontWeight: '700', lineHeight: 17 },
-  quoteCaption: { color: '#8B8189', fontSize: 11, marginTop: 3 },
-  errorText: { color: '#DB7683', fontSize: 12, marginTop: 10 },
+  quoteText: { color: '#0369A1', fontSize: 12, fontWeight: '700', lineHeight: 17 },
+  quoteCaption: { color: '#5B7890', fontSize: 11, marginTop: 3 },
+  errorText: { color: '#DC2626', fontSize: 12, marginTop: 10 },
   pressed: { opacity: 0.82 },
-  roadmapSection: { marginTop: 18, padding: 14, backgroundColor: '#FDF3F7', borderRadius: 20, borderWidth: 1, borderColor: '#F6E2EC' },
+  roadmapSection: { marginTop: 18, padding: 14, backgroundColor: '#E4F1FC', borderRadius: 20, borderWidth: 1, borderColor: '#C3DCEF' },
   roadmapSectionHeading: { gap: 8 },
-  weekSummary: { marginTop: 14, padding: 13, backgroundColor: '#FFFFFF', borderRadius: 14, borderWidth: 1, borderColor: '#F1EAF1' },
+  weekSummary: { marginTop: 14, padding: 13, backgroundColor: '#FFFFFF', borderRadius: 14, borderWidth: 1, borderColor: '#E1EEF8' },
   weekSummaryTop: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 6 },
-  weekSummaryTitle: { color: '#8E4468', fontSize: 14, fontWeight: '800' },
-  weekDate: { color: '#8B8189', fontSize: 11 },
-  weekFocusLabel: { marginTop: 10, color: '#8B8189', fontSize: 11, fontWeight: '600' },
-  weekFocus: { marginTop: 4, color: '#2A2429', fontSize: 13, lineHeight: 19, fontWeight: '600' },
+  weekSummaryTitle: { color: '#07457A', fontSize: 14, fontWeight: '800' },
+  weekDate: { color: '#5B7890', fontSize: 11 },
+  weekFocusLabel: { marginTop: 10, color: '#5B7890', fontSize: 11, fontWeight: '600' },
+  weekFocus: { marginTop: 4, color: '#122B42', fontSize: 13, lineHeight: 19, fontWeight: '600' },
   weekList: { marginTop: 8 },
-  weekRow: { minHeight: 55, flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 7, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: '#F1EAF1' },
-  weekRowCurrent: { backgroundColor: '#F5E3EC', borderRadius: 10, paddingHorizontal: 7 },
-  weekNumber: { width: 27, height: 27, alignItems: 'center', justifyContent: 'center', borderRadius: 14, backgroundColor: '#F1EAF1' },
-  weekNumberCurrent: { backgroundColor: '#B25C8D' },
-  weekNumberText: { color: '#8B8189', fontSize: 11, fontWeight: '700' },
+  weekRow: { minHeight: 55, flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 7, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: '#E1EEF8' },
+  weekRowCurrent: { backgroundColor: '#D8ECFA', borderRadius: 10, paddingHorizontal: 7 },
+  weekNumber: { width: 27, height: 27, alignItems: 'center', justifyContent: 'center', borderRadius: 14, backgroundColor: '#E1EEF8' },
+  weekNumberCurrent: { backgroundColor: '#0B5FA5' },
+  weekNumberText: { color: '#5B7890', fontSize: 11, fontWeight: '700' },
   weekNumberTextCurrent: { color: '#FFFFFF' },
   weekRowCopy: { flex: 1, gap: 2 },
-  weekRowTitle: { color: '#2A2429', fontSize: 11, fontWeight: '700' },
-  weekRowFocus: { color: '#8B8189', fontSize: 11, lineHeight: 16 },
-  currentWeekTag: { color: '#8E4468', fontSize: 10, fontWeight: '800' },
-  scheduleWarning: { marginTop: 12, color: '#E7AC5E', fontSize: 12 },
-  calendarNote: { marginTop: 10, color: '#8B8189', fontSize: 10, lineHeight: 15 },
-  dailyPlanButton: { minHeight: 42, marginTop: 12, paddingHorizontal: 12, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, borderRadius: 12, backgroundColor: '#B25C8D' },
+  weekRowTitle: { color: '#122B42', fontSize: 11, fontWeight: '700' },
+  weekRowFocus: { color: '#5B7890', fontSize: 11, lineHeight: 16 },
+  currentWeekTag: { color: '#07457A', fontSize: 10, fontWeight: '800' },
+  scheduleWarning: { marginTop: 12, color: '#D97706', fontSize: 12 },
+  calendarNote: { marginTop: 10, color: '#5B7890', fontSize: 10, lineHeight: 15 },
+  dailyPlanButton: { minHeight: 42, marginTop: 12, paddingHorizontal: 12, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, borderRadius: 12, backgroundColor: '#0B5FA5' },
   dailyPlanButtonText: { color: '#FFFFFF', fontSize: 12, fontWeight: '700' },
-  calendarPreview: { marginTop: 16, padding: 14, borderWidth: 1, borderColor: '#E2EDF5', borderRadius: 14, backgroundColor: '#FFFFFF' },
+  calendarPreview: { marginTop: 16, padding: 14, borderWidth: 1, borderColor: '#CBE4F7', borderRadius: 14, backgroundColor: '#FFFFFF' },
   calendarPreviewHeading: { minHeight: 50, flexDirection: 'row', alignItems: 'center', gap: 10 },
-  calendarPreviewTitle: { color: '#2A2429', fontSize: 14, fontWeight: '800' },
-  calendarPreviewDate: { color: '#8B8189', fontSize: 10, marginTop: 3 },
+  calendarPreviewTitle: { color: '#122B42', fontSize: 14, fontWeight: '800' },
+  calendarPreviewDate: { color: '#5B7890', fontSize: 10, marginTop: 3 },
   calendarDays: { flexDirection: 'row', justifyContent: 'space-between', gap: 4, marginTop: 12 },
-  calendarDay: { flex: 1, minWidth: 0, minHeight: 72, alignItems: 'center', justifyContent: 'center', gap: 3, borderWidth: 1, borderColor: '#F1EAF1', borderRadius: 8, backgroundColor: '#FFFFFF' },
-  calendarDayToday: { borderColor: '#B25C8D', backgroundColor: '#FBE9F2' },
-  calendarDayLabel: { color: '#8B8189', fontSize: 9, fontWeight: '700' },
-  calendarDayNumber: { color: '#2A2429', fontSize: 14, fontWeight: '800' },
-  calendarDayTime: { color: '#5F9CCC', fontSize: 8, fontWeight: '700' },
-  calendarDayTextToday: { color: '#8E4468' },
-  todaySchedule: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 12, padding: 11, borderRadius: 10, backgroundColor: '#FAF7FA' },
+  calendarDay: { flex: 1, minWidth: 0, minHeight: 72, alignItems: 'center', justifyContent: 'center', gap: 3, borderWidth: 1, borderColor: '#E1EEF8', borderRadius: 8, backgroundColor: '#FFFFFF' },
+  calendarDayToday: { borderColor: '#0B5FA5', backgroundColor: '#E3F0FB' },
+  calendarDayLabel: { color: '#5B7890', fontSize: 9, fontWeight: '700' },
+  calendarDayNumber: { color: '#122B42', fontSize: 14, fontWeight: '800' },
+  calendarDayTime: { color: '#0284C7', fontSize: 8, fontWeight: '700' },
+  calendarDayTextToday: { color: '#07457A' },
+  todaySchedule: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 12, padding: 11, borderRadius: 10, backgroundColor: '#F6FAFE' },
   todayScheduleCopy: { flex: 1, gap: 3 },
-  todayScheduleLabel: { color: '#B25C8D', fontSize: 9, fontWeight: '800' },
-  todayScheduleTitle: { color: '#2A2429', fontSize: 12, fontWeight: '800' },
-  todayScheduleDetail: { color: '#8B8189', fontSize: 10, lineHeight: 14 },
+  todayScheduleLabel: { color: '#0B5FA5', fontSize: 9, fontWeight: '800' },
+  todayScheduleTitle: { color: '#122B42', fontSize: 12, fontWeight: '800' },
+  todayScheduleDetail: { color: '#5B7890', fontSize: 10, lineHeight: 14 },
   todayTime: { alignItems: 'center', gap: 3 },
-  todayTimeText: { color: '#4E7A99', fontSize: 10, fontWeight: '800' },
-  calendarOpenButton: { minHeight: 38, marginTop: 10, paddingHorizontal: 12, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7, borderRadius: 8, backgroundColor: '#5F9CCC' },
+  todayTimeText: { color: '#0369A1', fontSize: 10, fontWeight: '800' },
+  calendarOpenButton: { minHeight: 38, marginTop: 10, paddingHorizontal: 12, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7, borderRadius: 8, backgroundColor: '#0284C7' },
   calendarOpenText: { color: '#FFFFFF', fontSize: 11, fontWeight: '800' },
 });
 
@@ -436,7 +436,7 @@ function ActiveRoadmapSection({
     <View style={styles.roadmapSection}>
       <View style={styles.roadmapSectionHeading}>
         <View style={styles.bannerHeader}>
-          <View style={styles.bannerHeaderIcon}><Ionicons name="sparkles" size={20} color="#B25C8D" /></View>
+          <View style={styles.bannerHeaderIcon}><Ionicons name="sparkles" size={20} color="#0B5FA5" /></View>
           <Text style={styles.bannerTitle} numberOfLines={1}>Lộ trình đang hoạt động</Text>
         </View>
         <Text style={styles.bannerDetail} numberOfLines={2}>{roadmap.title}</Text>
@@ -467,9 +467,9 @@ function WeeklyCalendarPreview({ availability, plan, onOpen, onOpenDate }: { ava
   const todaySlot = availability.filter((slot) => slot.dayOfWeek === todayDay).sort((a, b) => a.startTime.localeCompare(b.startTime))[0];
   return <View style={styles.calendarPreview}>
     <View style={styles.calendarPreviewHeading}>
-      <View style={styles.bannerIcon}><Ionicons name="calendar" size={21} color="#5F9CCC" /></View>
+      <View style={styles.bannerIcon}><Ionicons name="calendar" size={21} color="#0284C7" /></View>
       <View style={styles.bannerCopy}><Text style={styles.calendarPreviewTitle}>Lịch tuần này</Text><Text style={styles.calendarPreviewDate}>{formatDate(monday)} - {formatDate(addDays(monday, 6))}</Text></View>
-      <Pressable onPress={onOpen} accessibilityRole="button" accessibilityLabel="Mở lịch tuần"><Text style={{ color: '#8B8189', fontWeight: '700' }}>Mở</Text></Pressable>
+      <Pressable onPress={onOpen} accessibilityRole="button" accessibilityLabel="Mở lịch tuần"><Text style={{ color: '#5B7890', fontWeight: '700' }}>Mở</Text></Pressable>
     </View>
     <View style={styles.calendarDays}>
       {Array.from({ length: 7 }, (_, index) => {
@@ -490,7 +490,7 @@ function WeeklyCalendarPreview({ availability, plan, onOpen, onOpenDate }: { ava
         <Text style={styles.todayScheduleTitle}>{plan?.title ?? 'Đang tải lịch hôm nay...'}</Text>
         <Text style={styles.todayScheduleDetail} numberOfLines={2}>{plan?.activities[0] ?? (todaySlot ? 'Buổi tập đang được chuẩn bị.' : 'Chưa đặt khung giờ cho hôm nay.')}</Text>
       </View>
-      <View style={styles.todayTime}><Ionicons name="time-outline" size={15} color="#4E7A99" /><Text style={styles.todayTimeText}>{plan?.source === 'safety-rule' || plan?.source === 'rest-day' ? 'Nghỉ' : plan?.scheduledStart && plan.scheduledEnd ? `${plan.scheduledStart} - ${plan.scheduledEnd}` : todaySlot ? `${shortTime(todaySlot.startTime)} - ${shortTime(todaySlot.endTime)}` : 'Nghỉ'}</Text></View>
+      <View style={styles.todayTime}><Ionicons name="time-outline" size={15} color="#0369A1" /><Text style={styles.todayTimeText}>{plan?.source === 'safety-rule' || plan?.source === 'rest-day' ? 'Nghỉ' : plan?.scheduledStart && plan.scheduledEnd ? `${plan.scheduledStart} - ${plan.scheduledEnd}` : todaySlot ? `${shortTime(todaySlot.startTime)} - ${shortTime(todaySlot.endTime)}` : 'Nghỉ'}</Text></View>
     </View>
     <Pressable onPress={onOpen} style={styles.calendarOpenButton} accessibilityRole="button"><Text style={styles.calendarOpenText}>Xem lịch chi tiết</Text></Pressable>
   </View>;

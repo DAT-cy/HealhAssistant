@@ -18,7 +18,7 @@ const variants: Record<Variant, ViewStyle> = {
   surface: { backgroundColor: colors.surface, borderRadius: radius.xl, borderWidth: 1, borderColor: colors.border, ...shadows.card },
   flat: { backgroundColor: colors.surfaceRaised, borderRadius: radius.xl },
   primary: { backgroundColor: colors.primary, borderRadius: radius.xl, ...shadows.raised },
-  ai: { backgroundColor: colors.aiAccentSoft, borderRadius: radius.xl, borderWidth: 1, borderColor: '#EAE2F8' },
+  ai: { backgroundColor: colors.aiAccentSoft, borderRadius: radius.xl, borderWidth: 1, borderColor: '#CFDFFD' },
 };
 
 /** Card dung chung cho toan bo man hinh nguoi dung. */

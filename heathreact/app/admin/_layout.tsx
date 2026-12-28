@@ -16,7 +16,7 @@ export default function AdminLayout() {
   }, [initialized, role, token]);
 
   if (!initialized || !token || role !== 'ROLE_ADMIN') {
-    return <View style={styles.loading}><ActivityIndicator color="#B25C8D" /></View>;
+    return <View style={styles.loading}><ActivityIndicator color="#0B5FA5" /></View>;
   }
 
   // Menu cố định gắn một lần cho cả khu vực Admin: chuyển trang chỉ đổi nội dung phía trên.
@@ -30,5 +30,5 @@ export default function AdminLayout() {
 
 const styles = StyleSheet.create({
   shell: { flex: 1 },
-  loading: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: '#F6F3F7' },
+  loading: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: '#F1F7FC' },
 });

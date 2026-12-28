@@ -285,7 +285,7 @@ export default function NutritionProfilePage() {
             size={104}
             thickness={10}
             trackColor="rgba(255,255,255,0.24)"
-            gradient={{ from: '#FFFFFF', to: '#F7DCE9' }}
+            gradient={{ from: '#FFFFFF', to: '#D5EAFB' }}
           >
             <Text style={styles.heroPercent}>{completion}%</Text>
             <Text style={styles.heroPercentLabel}>hoàn thiện</Text>

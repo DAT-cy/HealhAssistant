@@ -19,7 +19,7 @@ export function Input({ label, error, className, wrapperClassName, ...props }: I
           error && "border-red-500",
           className
         )}
-        placeholderTextColor="#B4ABB2"
+        placeholderTextColor="#92ABBE"
         {...props}
       />
       {error && <Text className="text-xs text-red-500 mt-1">{error}</Text>}

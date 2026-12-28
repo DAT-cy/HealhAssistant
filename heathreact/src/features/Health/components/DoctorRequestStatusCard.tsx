@@ -12,7 +12,7 @@ import { isOpenReview, mergeChatMessages, pickUserRequest, revisionStalled, user
 
 const TONES = {
   info: { color: colors.primary, bg: colors.primarySoft, icon: 'time-outline' },
-  warning: { color: '#B58444', bg: colors.warningSoft, icon: 'alert-circle-outline' },
+  warning: { color: '#B45309', bg: colors.warningSoft, icon: 'alert-circle-outline' },
   success: { color: colors.success, bg: colors.successSoft, icon: 'checkmark-circle-outline' },
   danger: { color: colors.error, bg: colors.errorSoft, icon: 'medkit-outline' },
 } as const;

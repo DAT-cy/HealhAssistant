@@ -3,7 +3,7 @@ import { ActivityIndicator, Image, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
 import type { ImagePickerAsset } from 'expo-image-picker';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useQueryClient } from '@tanstack/react-query';
 import { Pressable } from '@/components/ui/Pressable';
 import { ApiError } from '@/api/client';
 import { coachService, type RoadmapPlanSlot, type RoadmapVerification } from '@/api/services/coach.service';
@@ -48,17 +48,7 @@ export default function RunEvidencePanel({ roadmapId, slot, readOnly, showTarget
     target.intensity ?? null,
   ].filter(Boolean) : [];
 
-  const upload = useMutation({
-    mutationFn: (picked: ImagePickerAsset[]) => coachService.uploadEvidence(roadmapId, slot.id, picked),
-    onSuccess: async (response) => {
-      setResult(response);
-      setMessage('');
-      if (response.outcome === 'MET') setAssets([]);
-      await queryClient.invalidateQueries({ queryKey: ['activity-sessions', roadmapId, slot.id] });
-      onVerified();
-    },
-    onError: (error) => setMessage(error instanceof ApiError ? error.message : 'Chưa gửi được ảnh, vui lòng thử lại.'),
-  });
+  const [submitting, setSubmitting] = useState(false);
 
   const pick = async () => {
     try {
@@ -68,6 +58,28 @@ export default function RunEvidencePanel({ roadmapId, slot, readOnly, showTarget
       setAssets((current) => [...current, ...selection.assets].slice(0, 4));
     } catch {
       setMessage('Không mở được thư viện ảnh.');
+    }
+  };
+
+  /** Gửi nhiều ảnh trong 1 request; lỗi có mã/HTTP/status để biết rõ AI không đánh giá được vì sao. */
+  const submit = async () => {
+    if (submitting || !assets.length) return;
+    setSubmitting(true);
+    setMessage('');
+    setResult(null);
+    try {
+      const response = await coachService.uploadEvidence(roadmapId, slot.id, assets);
+      setResult(response);
+      if (response.outcome === 'MET') setAssets([]);
+      await queryClient.invalidateQueries({ queryKey: ['activity-sessions', roadmapId, slot.id] });
+      onVerified();
+    } catch (error) {
+      const message = error instanceof ApiError
+        ? `${error.message}${error.code || error.status ? ` [${error.code ?? 'HTTP'} ${error.status}]` : ''}`
+        : 'Chưa gửi được ảnh, vui lòng thử lại.';
+      setMessage(message);
+    } finally {
+      setSubmitting(false);
     }
   };
 
@@ -106,14 +118,14 @@ export default function RunEvidencePanel({ roadmapId, slot, readOnly, showTarget
       </View> : null}
 
       <Pressable
-        onPress={() => { setMessage(''); upload.mutate(assets); }}
-        disabled={!assets.length || upload.isPending}
+        onPress={() => void submit()}
+        disabled={!assets.length || submitting}
         accessibilityRole="button"
         accessibilityLabel="Gửi AI xác nhận hoàn thành"
-        style={[styles.submit, (!assets.length || upload.isPending) && styles.submitDisabled]}
+        style={[styles.submit, (!assets.length || submitting) && styles.submitDisabled]}
       >
-        {upload.isPending ? <ActivityIndicator size="small" color={colors.textInverse} /> : <Ionicons name="sparkles" size={14} color={colors.textInverse} />}
-        <Text style={styles.submitText}>{upload.isPending ? 'AI đang đọc ảnh…' : 'Gửi AI xác nhận hoàn thành'}</Text>
+        {submitting ? <ActivityIndicator size="small" color={colors.textInverse} /> : <Ionicons name="sparkles" size={14} color={colors.textInverse} />}
+        <Text style={styles.submitText}>{submitting ? 'AI đang đọc ảnh…' : assets.length > 1 ? `Gửi ${assets.length} ảnh cho AI xác nhận` : 'Gửi AI xác nhận hoàn thành'}</Text>
       </Pressable>
     </View> : null}
 

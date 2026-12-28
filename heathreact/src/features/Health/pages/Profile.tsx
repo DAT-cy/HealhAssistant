@@ -311,7 +311,7 @@ const styles = StyleSheet.create({
     gap: spacing.sm,
     borderRadius: radius.lg,
     borderWidth: 1,
-    borderColor: '#F5D9DD',
+    borderColor: '#F7CACA',
     backgroundColor: colors.errorSoft,
   },
   logoutText: { ...typography.button, color: colors.error },

@@ -217,7 +217,7 @@ const styles = {
   mealOptionList: { gap: 6 } as const,
   mealOptionListLabel: { ...typography.overline, color: colors.textSecondary } as const,
   mealOption: { flexDirection: 'row', alignItems: 'center', gap: 8, padding: 9, borderRadius: radius.md, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border } as const,
-  mealOptionSelected: { borderColor: colors.success, backgroundColor: '#F5FBF7' } as const,
+  mealOptionSelected: { borderColor: colors.success, backgroundColor: '#F0FBF4' } as const,
   mealOptionPick: { width: 20, height: 20, alignItems: 'center', justifyContent: 'center', borderRadius: 10, backgroundColor: colors.surfaceRaised, borderWidth: 1, borderColor: colors.border } as const,
   mealOptionPickSelected: { backgroundColor: colors.success, borderColor: colors.success } as const,
   mealOptionPickIndex: { color: colors.textSecondary, fontSize: 10, fontWeight: '800' } as const,

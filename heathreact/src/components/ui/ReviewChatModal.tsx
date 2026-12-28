@@ -84,7 +84,7 @@ export default function ReviewChatModal({ request, visible, onClose, viewer, onS
 }
 
 const styles = StyleSheet.create({
-  overlay: { flex: 1, backgroundColor: 'rgba(20, 10, 30, 0.28)' },
+  overlay: { flex: 1, backgroundColor: 'rgba(13, 36, 56, 0.28)' },
   bubbleWrap: { position: 'absolute', right: 12, bottom: 12, padding: 14, gap: 10, borderRadius: radius.xxl, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, ...shadows.modal },
   header: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   avatar: { width: 36, height: 36, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.primarySoft },

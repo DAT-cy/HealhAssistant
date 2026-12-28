@@ -28,6 +28,18 @@ const emptySlot = (): Slot => ({ asset: null, status: 'idle', result: null, mess
 
 const angleLabel = (angle: PostureAngle) => ANGLES.find((item) => item.angle === angle)?.label ?? angle;
 
+/** Giới hạn độ dài trường postureSummary (backend @Size(max=500)); chừa biên an toàn sau khi cắt. */
+const MAX_SUMMARY_LENGTH = 480;
+
+/** Cắt ở ranh giới từ/câu để không làm gãy giữa chừng, rồi thêm dấu ba chấm nếu bị cắt. */
+function truncateSummary(text: string, max = MAX_SUMMARY_LENGTH): string {
+  if (text.length <= max) return text;
+  const cut = text.slice(0, max - 1);
+  const boundary = Math.max(cut.lastIndexOf('. '), cut.lastIndexOf('; '), cut.lastIndexOf(' '));
+  const head = boundary > max * 0.7 ? cut.slice(0, boundary + (cut[boundary] === ' ' ? 0 : 1)) : cut;
+  return `${head.trimEnd()}…`;
+}
+
 /** Gộp kết quả các góc đã đánh giá thành một dòng ngữ cảnh gửi cho AI khi lập lộ trình. */
 function buildSummary(slots: Record<PostureAngle, Slot>): string {
   const reliable = ANGLES.map((item) => item.angle).filter((angle) => slots[angle].result?.reliable);
@@ -37,9 +49,26 @@ function buildSummary(slots: Record<PostureAngle, Slot>): string {
     const result = slots[measured].result!;
     return `Vai lệch ${(result.shoulderImbalanceDegrees ?? 0).toFixed(1)}°, chậu nghiêng ${(result.pelvicTiltDegrees ?? 0).toFixed(1)}°, đầu đưa trước ${(result.forwardHeadDegrees ?? 0).toFixed(1)}°. `;
   })() : '';
-  const conditions = reliable.map((angle) => `${angleLabel(angle)}: ${slots[angle].result!.overallCondition}`);
+  const header = `Đã đánh giá ${reliable.length}/3 góc ảnh. ${metrics}`;
+  const conditions = reliable.map((angle) => {
+    const text = slots[angle].result!.overallCondition.replace(/[.!?]+$/, '').trim();
+    return `${angleLabel(angle)}: ${text}`;
+  });
   const recommendations = Array.from(new Set(reliable.flatMap((angle) => slots[angle].result!.recommendations))).slice(0, 3);
-  return `${metrics}Đã đánh giá ${reliable.length}/3 góc ảnh. ${conditions.join(' ')}${recommendations.length ? ` Gợi ý: ${recommendations.join('; ')}` : ''}`;
+  // Giữ nguyên phần đầu (số liệu + "Đã đánh giá N/3 góc ảnh" + điều kiện đầu tiên), cắt dần phần đuôi cho vừa 480 ký tự.
+  const conditionParts = conditions.map((item, index) => index === conditions.length - 1 ? `${item}. ` : `${item}; `);
+  const budget = MAX_SUMMARY_LENGTH - header.length;
+  const keptConditions: string[] = [];
+  let used = 0;
+  for (const part of conditionParts) {
+    if (keptConditions.length && used + part.length > budget) break;
+    keptConditions.push(part);
+    used += part.length;
+  }
+  const recText = recommendations.length ? `Gợi ý: ${recommendations.join('; ')}.` : '';
+  const availableForRecs = MAX_SUMMARY_LENGTH - header.length - used;
+  const recs = recText && availableForRecs > 8 ? truncateSummary(recText, availableForRecs) : '';
+  return truncateSummary(`${header}${keptConditions.join(' ')}${recs ? ` ${recs}` : ''}`);
 }
 
 /**
@@ -108,8 +137,12 @@ export default function PostureStep({ setSummary }: { setSummary: (value: string
           // Ảnh từ album iOS có thể là HEIC/PNG nặng – chuẩn hoá về JPEG nhẹ trước khi gửi AI.
           const normalized = await normalizeImage(asset.uri, asset.fileName ?? 'posture.jpg');
           const upload = { ...asset, uri: normalized.uri, fileName: normalized.name, mimeType: normalized.type };
-          update(angle, { status: 'success', result: await postureService.assessImage(upload, postureAngleView(angle)) });
+          // Chỉ ghi nhận kết quả khi ảnh này vẫn là ảnh đang chọn (người dùng có thể đổi/xoá ảnh giữa chừng).
+          if (slots[angle].asset?.uri !== asset.uri) continue;
+          const result = await postureService.assessImage(upload, postureAngleView(angle));
+          update(angle, { status: 'success', result });
         } catch (error) {
+          if (slots[angle].asset?.uri !== asset.uri) continue;
           // Hiện đầy đủ thông báo backend (kèm mã lỗi + HTTP status) để biết chính xác vì sao thất bại.
           const message = error instanceof ApiError
             ? `${error.message}${error.code || error.status ? ` [${error.code ?? 'HTTP'} ${error.status}]` : ''}`
@@ -132,6 +165,8 @@ export default function PostureStep({ setSummary }: { setSummary: (value: string
   const summary = buildSummary(slots);
   // Có ít nhất một kết quả AI (kể cả khi ảnh chưa đủ rõ) → hiện thẻ để giải thích AI thấy gì.
   const hasResult = ANGLES.some((item) => slots[item.angle].result);
+  const failedAngles = ANGLES.filter((item) => slots[item.angle].status === 'error');
+  const successfulAngles = ANGLES.filter((item) => slots[item.angle].result?.reliable).length;
 
   return <ScrollView contentContainerStyle={styles.body}>
     <View style={styles.grid}>
@@ -155,6 +190,11 @@ export default function PostureStep({ setSummary }: { setSummary: (value: string
 
     <AppButton label={analyzeLabel} icon="checkmark-circle-outline" onPress={() => void analyzeAll()} loading={busy} disabled={busy || waiting || !hasAsset} />
     {busy ? <Text style={styles.hint}>AI đang đánh giá các ảnh đã chọn, vui lòng đợi…</Text> : null}
+    {!busy && failedAngles.length ? <Text style={styles.hint}>
+      {failedAngles.length === ANGLES.length
+        ? 'Chưa đánh giá được ảnh nào do lỗi kết nối AI. Vui lòng kiểm tra mạng và bấm đánh giá lại.'
+        : `${failedAngles.map((item) => angleLabel(item.angle)).join(', ')} chưa đánh giá được (${successfulAngles}/3 góc thành công). Bạn có thể bấm đánh giá lại hoặc tiếp tục với các góc đã có kết quả.`}
+    </Text> : null}
 
     {hasResult ? <Card style={styles.summaryCard}>
       <View style={styles.summaryRow}>

@@ -122,6 +122,6 @@ const styles = {
   targetChip: { paddingHorizontal: 7, paddingVertical: 2, borderRadius: radius.pill, backgroundColor: colors.primarySoft } as const,
   targetChipText: { color: colors.primary, fontSize: 10, fontWeight: '800' } as const,
   noteRow: { flexDirection: 'row', gap: 6, alignItems: 'flex-start' } as const,
-  noteText: { flex: 1, color: '#8B8189', fontSize: 11, lineHeight: 16 } as const,
+  noteText: { flex: 1, color: '#5B7890', fontSize: 11, lineHeight: 16 } as const,
   emptyText: { ...typography.caption, color: colors.textSecondary, lineHeight: 18 } as const,
 };
